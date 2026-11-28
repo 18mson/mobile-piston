@@ -2747,7 +2747,40 @@ kbd {
   }
 
   .screen-heading-row h2 {
-    font-size: 26px;
+    font-size: 20px;
+  }
+
+  .screen-heading-row .eyebrow {
+    display: none;
+  }
+
+  .car-detail,
+  .track-detail {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .car-detail-visual {
+    min-height: 112px;
+  }
+
+  .car-detail-visual .car-thumb {
+    width: 118px;
+  }
+
+  .car-stage-number,
+  .car-detail .car-blurb,
+  .track-detail .car-blurb,
+  .track-stage-kind {
+    display: none;
+  }
+
+  .track-detail-visual {
+    min-height: 104px;
+  }
+
+  .track-detail-visual .track-preview {
+    width: 132px;
   }
 
   .car-grid {
@@ -2755,7 +2788,40 @@ kbd {
   }
 
   .car-card {
-    padding: 8px 12px;
+    min-width: 96px;
+    padding: 6px 10px;
+    gap: 3px;
+  }
+
+  .car-card-visual .car-thumb {
+    width: 44px;
+    height: 44px;
+  }
+
+  .mp-status-pill {
+    margin-left: 0;
+  }
+
+  .mp-card {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .mp-room-code {
+    font-size: 18px;
+  }
+
+  .mp-qr {
+    width: 72px;
+    height: 72px;
+  }
+
+  .mp-join-row {
+    flex-wrap: wrap;
+  }
+
+  .mp-join-row .btn {
+    width: 100%;
   }
 
   .car-card-top {
@@ -3119,31 +3185,39 @@ kbd {
     margin-bottom: 8px;
   }
 
+  .screen-heading-row .eyebrow {
+    display: none;
+  }
+
   .screen-heading-row h2 {
     font-size: 20px;
   }
 
   .garage-layout {
     min-height: 0;
-    gap: 8px;
+    gap: 6px;
   }
 
   .car-detail {
-    grid-template-columns: minmax(144px, 0.72fr) minmax(0, 1.28fr);
-    gap: 12px;
-    padding: 10px 12px;
+    grid-template-columns: minmax(120px, 0.58fr) minmax(0, 1.42fr);
+    gap: 10px;
+    padding: 8px 10px;
   }
 
   .car-detail-visual {
-    min-height: 112px;
+    min-height: 88px;
   }
 
   .car-detail-visual .car-thumb {
-    width: 132px;
+    width: 96px;
+  }
+
+  .car-stage-number {
+    display: none;
   }
 
   .car-detail h3 {
-    font-size: 20px;
+    font-size: 18px;
   }
 
   .car-detail-info {
@@ -3151,7 +3225,10 @@ kbd {
   }
 
   .car-blurb,
-  .detail-note {
+  .detail-note,
+  .car-card-visual,
+  .track-stage-kind,
+  .track-detail .track-records-card.is-compact {
     display: none;
   }
 
@@ -3174,13 +3251,13 @@ kbd {
 
   .car-card {
     flex: 0 0 auto;
-    min-width: 110px;
+    min-width: 104px;
     min-height: 44px;
     scroll-snap-align: start;
     align-items: center;
     justify-content: center;
     text-align: center;
-    padding: 8px 12px;
+    padding: 6px 10px;
   }
 
   .car-card-top {
@@ -3198,26 +3275,26 @@ kbd {
   }
 
   .track-detail {
-    grid-template-columns: minmax(140px, 0.72fr) minmax(0, 1.28fr);
-    gap: 12px;
-    padding: 10px 12px;
+    grid-template-columns: minmax(120px, 0.6fr) minmax(0, 1.4fr);
+    gap: 10px;
+    padding: 8px 10px;
   }
 
   .track-detail-visual {
-    min-height: 112px;
+    min-height: 88px;
   }
 
   .track-detail-visual .track-preview {
-    width: 136px;
+    width: 112px;
   }
 
   .track-detail-info h3 {
-    font-size: 20px;
+    font-size: 18px;
   }
 
   .track-select-card {
-    flex: 0 0 190px;
-    padding: 8px 10px;
+    flex: 0 0 168px;
+    padding: 6px 10px;
   }
 
   .track-select-subtitle {
@@ -3875,6 +3952,39 @@ kbd {
     flex: 0 0 auto;
     width: min(900px, 100%);
   }
+
+  .mp-car-arrow {
+    flex: 0 0 44px;
+    min-height: 44px;
+  }
+
+  .mp-field input,
+  .mp-join-row input,
+  .mp-join-row .btn,
+  .mp-copy-actions .btn,
+  .mp-room-actions .btn {
+    min-height: 44px;
+  }
+
+  .mp-code-bar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .mp-player-row {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .mp-player-ident,
+  .mp-player-meta {
+    min-width: 0;
+  }
+
+  .mp-room-list-item {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
 }
 
 @media (max-height: 560px) and (orientation: landscape) {
@@ -3950,6 +4060,36 @@ kbd {
 
   .results-actions .btn {
     min-height: 44px;
+  }
+
+  .mp-entry-grid,
+  .mp-room-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .mp-card {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .mp-car-mini .car-thumb {
+    width: 52px;
+    height: 52px;
+  }
+
+  .mp-room-code {
+    font-size: 17px;
+  }
+
+  .mp-qr {
+    width: 62px;
+    height: 62px;
+  }
+
+  .mp-player-row {
+    padding: 4px 8px;
+    font-size: 11px;
   }
 }
 

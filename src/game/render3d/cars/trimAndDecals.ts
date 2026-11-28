@@ -57,43 +57,53 @@ function roundedRectShape(length: number, width: number, radius: number): THREE.
 /** Crisp ground-plane border around the player car for top-down visibility. */
 export function createTopdownPlayerBorder(carId: CarId): THREE.Group {
   const [l, w] = SHADOW_DIMS[carId];
-  const innerL = l + 0.5;
-  const innerW = w + 0.5;
-  const border = 0.36;
+  const innerL = l + 0.55;
+  const innerW = w + 0.55;
+  const border = 0.68;
   const outerL = innerL + border * 2;
   const outerW = innerW + border * 2;
 
   const group = new THREE.Group();
   group.visible = false;
 
-  const backingShape = roundedRectShape(outerL + 0.24, outerW + 0.24, 1.05);
-  backingShape.holes.push(roundedRectShape(Math.max(0.5, innerL - 0.14), Math.max(0.5, innerW - 0.14), 0.72));
+  const backingShape = roundedRectShape(outerL + 0.28, outerW + 0.28, 1.15);
+  backingShape.holes.push(roundedRectShape(Math.max(0.5, innerL - 0.16), Math.max(0.5, innerW - 0.16), 0.72));
   const backingMesh = new THREE.Mesh(
     new THREE.ShapeGeometry(backingShape),
     new THREE.MeshBasicMaterial({
       color: '#071016',
-      transparent: true,
-      opacity: 0.78,
+      transparent: false,
       depthWrite: false,
+      fog: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -8,
+      polygonOffsetUnits: -8,
     }),
   );
   backingMesh.rotation.x = -Math.PI / 2;
-  backingMesh.position.y = 0.08;
+  backingMesh.position.y = 0.14;
+  backingMesh.renderOrder = 5;
+  backingMesh.frustumCulled = false;
   group.add(backingMesh);
 
-  const ringShape = roundedRectShape(outerL, outerW, 0.95);
+  const ringShape = roundedRectShape(outerL, outerW, 1.02);
   ringShape.holes.push(roundedRectShape(innerL, innerW, 0.78));
   const ringMesh = new THREE.Mesh(
     new THREE.ShapeGeometry(ringShape),
     new THREE.MeshBasicMaterial({
       color: '#ff8f3d',
-      transparent: true,
-      opacity: 0.96,
+      transparent: false,
       depthWrite: false,
+      fog: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -8,
+      polygonOffsetUnits: -8,
     }),
   );
   ringMesh.rotation.x = -Math.PI / 2;
-  ringMesh.position.y = 0.095;
+  ringMesh.position.y = 0.16;
+  ringMesh.renderOrder = 6;
+  ringMesh.frustumCulled = false;
   group.add(ringMesh);
 
   return group;
