@@ -8,6 +8,7 @@ import { CarEffects } from './cars/effects';
 import { buildCompactCab } from './cars/models/compactCab';
 import { buildCoupeRacer } from './cars/models/coupeRacer';
 import { buildFormulaCar } from './cars/models/formula';
+import { buildPrototypeRacer } from './cars/models/prototypeRacer';
 import { OUTLINE_COLOR, createToonMaterial, getToonRamp } from './cars/primitives';
 import { addDropShadow, createTopdownPlayerBorder } from './cars/trimAndDecals';
 import type { CarBuildContext, CarMaterials, WheelRef } from './cars/types';
@@ -52,7 +53,7 @@ const CAR_BUILDERS: Record<CarId, (ctx: CarBuildContext) => void> = {
   ramone: (ctx) => buildCoupeRacer(ctx, 'ramone'),
   fillmore: (ctx) => buildCompactCab(ctx, 'fillmore'),
   finn: (ctx) => buildCoupeRacer(ctx, 'finn'),
-  shu: (ctx) => buildCoupeRacer(ctx, 'shu'),
+  shu: buildPrototypeRacer,
   king: (ctx) => buildCoupeRacer(ctx, 'king'),
 };
 

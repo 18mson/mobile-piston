@@ -342,13 +342,17 @@ export function createSideVinylTexture(
     ctx.fillStyle = highlightColor;
     ctx.fillRect(12, 50, 232, 7);
   } else if (carId === 'shu') {
-    // Rising-sun crimson radial spokes
+    // Sweeping crimson dragon-flame livery along the LMP1 flank
     ctx.fillStyle = stripeColor;
     ctx.beginPath();
-    ctx.moveTo(12, 68);
-    ctx.lineTo(242, 24);
-    ctx.lineTo(242, 42);
-    ctx.lineTo(54, 72);
+    ctx.moveTo(14, 72);
+    ctx.lineTo(132, 42);
+    ctx.lineTo(242, 16);
+    ctx.lineTo(242, 36);
+    ctx.lineTo(164, 54);
+    ctx.lineTo(212, 68);
+    ctx.lineTo(144, 74);
+    ctx.lineTo(84, 78);
     ctx.closePath();
     ctx.fill();
   } else if (carId === 'finn' || carId === 'king') {
@@ -415,7 +419,28 @@ export function createHoodVinylTexture(
     ctx.fillRect(12, 42, 104, 16);
     ctx.fillStyle = highlightColor;
     ctx.fillRect(12, 70, 104, 16);
-  } else if (carId === 'ramone' || carId === 'shu') {
+  } else if (carId === 'shu') {
+    // Red Hinomaru sun disc + "日本" emblem on the dipped LMP1 nose
+    ctx.fillStyle = stripeColor;
+    ctx.beginPath();
+    ctx.arc(64, 62, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp dark "日本" strokes across the sun disc
+    ctx.fillStyle = '#111822';
+    // 日
+    ctx.fillRect(36, 46, 18, 5);
+    ctx.fillRect(36, 46, 5, 30);
+    ctx.fillRect(49, 46, 5, 30);
+    ctx.fillRect(36, 59, 18, 4);
+    ctx.fillRect(36, 72, 18, 5);
+    // 本
+    ctx.fillRect(62, 50, 30, 5);
+    ctx.fillRect(74, 42, 6, 38);
+    ctx.fillRect(64, 66, 26, 4);
+    ctx.fillRect(62, 56, 6, 14);
+    ctx.fillRect(86, 56, 6, 14);
+  } else if (carId === 'ramone') {
     ctx.fillStyle = stripeColor;
     ctx.beginPath();
     ctx.moveTo(18, 64);

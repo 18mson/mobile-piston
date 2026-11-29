@@ -178,8 +178,8 @@ export const ACCESSORY_ANCHORS: Record<CarId, CarAnchors> = {
     rearWheelX: -1.72,
   },
   shu: {
-    roof: [-0.34, 1.61, 0],
-    hood: [1.88, 0.98, 0],
+    roof: [-0.34, 1.56, 0],
+    hood: [1.88, 0.82, 0],
     nose: [2.94, 0.4, 0],
     rearDeck: [-2.52, 1.12, 0],
     halfWidth: 1.68,
