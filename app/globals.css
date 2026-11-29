@@ -2807,6 +2807,25 @@ kbd {
     gap: 10px;
   }
 
+  .mp-car-mini {
+    flex-wrap: wrap;
+  }
+
+  .mp-car-pickers,
+  .mp-race-options,
+  .mp-race-opt-group {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .mp-race-opt-group .lap-pills {
+    flex-wrap: wrap;
+  }
+
+  .mp-room-actions .btn {
+    width: 100%;
+  }
+
   .mp-room-code {
     font-size: 18px;
   }
@@ -3448,6 +3467,8 @@ kbd {
   flex-direction: column;
   gap: 12px;
   padding: 16px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .mp-field {
@@ -3456,10 +3477,13 @@ kbd {
   gap: 5px;
   font-size: 11px;
   color: var(--bone-dim);
+  min-width: 0;
 }
 
 .mp-field input,
 .mp-join-row input {
+  width: 100%;
+  min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--line-strong);
   background: rgba(8, 16, 22, 0.85);
@@ -3472,6 +3496,8 @@ kbd {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .mp-car-pickers {
@@ -3486,6 +3512,8 @@ kbd {
   display: flex;
   align-items: center;
   gap: 6px;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
 }
 
@@ -3691,7 +3719,7 @@ kbd {
 
   .mp-entry-grid,
   .mp-room-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
