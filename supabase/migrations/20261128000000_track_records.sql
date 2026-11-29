@@ -16,7 +16,7 @@ create table if not exists public.track_records (
     track_id in ('teluk-sore', 'mata-air', 'lereng-kopi', 'pelabuhan', 'rimba-lumpur')
   ),
   constraint track_records_car_valid check (
-    car_id in ('mcqueen', 'luigi', 'guido', 'sally', 'chick', 'mater', 'doc', 'cruz', 'francesco', 'storm')
+    car_id in ('mcqueen', 'luigi', 'guido', 'sally', 'chick', 'mater', 'doc', 'cruz', 'francesco', 'storm', 'ramone', 'fillmore', 'finn', 'shu', 'king')
   ),
   constraint track_records_color_valid check (color_index >= 0 and color_index <= 3),
   constraint track_records_best_lap_valid check (best_lap_ms >= 1000 and best_lap_ms <= 3600000),
