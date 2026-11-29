@@ -617,5 +617,6 @@ export class NetRaceSync {
     dst.wrongWay = src.wrongWay;
     dst.yawRate = src.yawRate;
     dst.longAccel = src.longAccel;
+    if (src.recovery !== undefined) dst.recovery = src.recovery;
   }
 }

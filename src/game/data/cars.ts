@@ -242,6 +242,8 @@ export const CARS: Record<CarId, CarSpec> = {
       rearGrip: 1.24,
       driftBoost: 1.0,
       slideAssist: 0.25,
+      recoverPenalty: 0.6,
+      recoverTime: 1.8,
     },
     collision: { radius: 7.6, axleOffset: 5.3, circleRadius: 6.4 },
     palette: {
@@ -382,6 +384,8 @@ export const CARS: Record<CarId, CarSpec> = {
       rearGrip: 1.14,
       driftBoost: 1.12,
       slideAssist: 0.6,
+      recoverPenalty: 0.5,
+      recoverTime: 1.6,
     },
     collision: { radius: 7.7, axleOffset: 5.3, circleRadius: 6.5 },
     palette: {

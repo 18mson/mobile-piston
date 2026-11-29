@@ -67,6 +67,7 @@ function createRacer(config: RacerConfig, track: Track, slotIndex: number): Race
     wrongWayTime: 0,
     yawRate: 0,
     longAccel: 0,
+    recovery: 0,
     tire: config.tire ?? 'standard',
   };
 }
@@ -265,6 +266,7 @@ export class RaceSim {
         racer.vy = sample.ty * 44;
         racer.yawRate = 0;
         racer.longAccel = 0;
+        racer.recovery = 0;
         racer.stuckTime = 0;
         racer.impact = 0.5;
       }
@@ -375,6 +377,7 @@ export class RaceSim {
     racer.vy = 0;
     racer.yawRate = 0;
     racer.longAccel = 0;
+    racer.recovery = 0;
     racer.prevX = hit.x;
     racer.prevY = hit.y;
     racer.prevAngle = racer.angle;
@@ -476,6 +479,7 @@ export class RaceSim {
       wrongWay: racer.wrongWay,
       yawRate: racer.yawRate,
       longAccel: racer.longAccel,
+      recovery: racer.recovery ?? 0,
     }));
   }
 
@@ -511,6 +515,7 @@ export class RaceSim {
       racer.wrongWay = next.wrongWay;
       racer.yawRate = next.yawRate;
       racer.longAccel = next.longAccel;
+      if (next.recovery !== undefined) racer.recovery = next.recovery;
     }
   }
 }

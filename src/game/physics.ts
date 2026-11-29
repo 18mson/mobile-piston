@@ -62,6 +62,13 @@ const SLIDE_FORCE = 0.86; // fraction of peak force that remains when fully slid
 const SPIN_ANGLE = 0.95; // body slip angle (rad) beyond which the car is "spinning out"
 const PHYSICS_SUBSTEPS = 2;
 
+// Mistake penalty ("recovery"): leaving the asphalt, hitting a wall or taking a hard bump leaves a lingering
+// slowdown that fades out over a few tenths of a second. Per-car strength via CarStats.recoverPenalty / recoverTime,
+// so fast high-grip cars (rarely in trouble, strong exits) pay more for the few mistakes they make.
+const DEFAULT_RECOVER_PENALTY = 0.15; // fraction of acceleration lost at recovery = 1
+const DEFAULT_RECOVER_TIME = 0.6; // seconds for recovery to fade from 1 to 0
+const RECOVER_TOPSPEED_SHARE = 0.25; // top speed loses this fraction of the acceleration loss
+
 /** Max front-wheel steering angle (rad). Shrinks with speed like real steering. */
 export function maxSteerAngle(spec: CarSpec, speed: number): number {
   const base = 0.62 * (spec.stats.steerRate / 2.7);
@@ -121,6 +128,19 @@ export function stepRacer(
   const puddleGrip = 1 - puddleK * 0.34 * (0.35 + 0.65 * wetRelative) * aquaplane;
   const gripMulEff = gripMul * dirtGrip * puddleGrip;
   racer.gripMul = gripMulEff;
+
+  // Lingering mistake penalty: held while tyres are on dirt / grass (scaled by speed and the tyre's off-road grip),
+  // then fades out over the car's recoverTime. Walls and car bumps raise it too (see below / resolvePairCollision).
+  const recoverPenalty = spec.stats.recoverPenalty ?? DEFAULT_RECOVER_PENALTY;
+  const recoverTime = Math.max(0.1, spec.stats.recoverTime ?? DEFAULT_RECOVER_TIME);
+  let recovery = racer.recovery ?? 0;
+  if (offroadRatio > 0.15 || dirtK > 0.3) {
+    const hold = clamp((0.5 + 0.5 * clamp(speedRatio, 0, 1)) * clamp(tire.offroadPenalty, 0.45, 1.25), 0, 1);
+    recovery = Math.max(recovery, hold);
+  } else {
+    recovery = Math.max(0, recovery - dt / recoverTime);
+  }
+  const recoveryLoss = recovery * recoverPenalty;
   const wantNitro = input.nitro && racer.nitro > 0.5 && !racer.finished;
 
   racer.nitroActive = wantNitro;
@@ -128,7 +148,7 @@ export function stepRacer(
     racer.nitro = Math.max(0, racer.nitro - 34 * dt);
   }
 
-  const topSpeed = (spec.stats.topSpeed + (wantNitro ? spec.stats.nitroBoost : 0)) * tire.topSpeed;
+  const topSpeed = (spec.stats.topSpeed + (wantNitro ? spec.stats.nitroBoost : 0)) * tire.topSpeed * (1 - recoveryLoss * RECOVER_TOPSPEED_SHARE);
   const acceleration = spec.stats.acceleration + (wantNitro ? spec.stats.nitroAcceleration : 0);
 
   const isBraking = Boolean(input.brake && !racer.finished);
@@ -150,7 +170,8 @@ export function stepRacer(
     (1 - offroadRatio * 0.22 * tire.offroadPenalty) *
     (0.8 + 0.2 * wetFactor) *
     (1 - dirtK * 0.1 * dirtPenalty) *
-    (1 - puddleK * 0.14);
+    (1 - puddleK * 0.14) *
+    (1 - recoveryLoss);
   const speedFraction = clamp(forward / topSpeed, 0, 1);
   const powerCurve = Math.max(0.18, 1.0 - Math.pow(speedFraction, 1.3));
   const effectiveAcceleration = acceleration * powerCurve * engineFactor;
@@ -275,7 +296,12 @@ export function stepRacer(
   racer.x += racer.vx * dt;
   racer.y += racer.vy * dt;
 
+  const impactBeforeWall = racer.impact;
   applyTrackPenalty(racer, track, spec, dt);
+  if (racer.impactKind === 'wall' && racer.impact > impactBeforeWall + 1e-6) {
+    recovery = Math.max(recovery, clamp(0.4 + racer.impact * 0.6, 0, 1));
+  }
+  racer.recovery = recovery;
 
   const pad = track.boostPads.find(
     (candidate) => Math.abs(candidate.distance - racer.s) < candidate.length && Math.abs(hitBefore.side - candidate.lateral) < 28,
@@ -425,7 +451,11 @@ function resolvePairCollision(a: RacerState, b: RacerState, pushAOnly = false): 
     a.vy *= slowdown;
     a.impact = Math.max(a.impact, strength);
     a.impactKind = 'car';
+    // hard bumps (not light brushes) leave a short lingering slowdown, see stepRacer
+    const bump = clamp(((strength - 0.15) / 0.85) * 0.7, 0, 0.7);
+    a.recovery = Math.max(a.recovery ?? 0, bump);
     if (!pushAOnly) {
+      b.recovery = Math.max(b.recovery ?? 0, bump);
       b.vx *= slowdown;
       b.vy *= slowdown;
       b.impact = Math.max(b.impact, strength);

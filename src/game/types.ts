@@ -34,6 +34,10 @@ export interface CarStats {
   rearGrip?: number;
   driftBoost?: number;
   slideAssist?: number;
+  /** Fraction of acceleration lost right after a mistake (dirt, wall, bump) at full recovery. Default 0.15. */
+  recoverPenalty?: number;
+  /** Seconds the mistake penalty takes to fade out. Default 0.6. */
+  recoverTime?: number;
 }
 
 export type RimStyle = 'disc' | 'spoke' | 'dish';
@@ -205,6 +209,8 @@ export interface RacerState {
   wrongWayTime: number;
   yawRate: number;
   longAccel: number;
+  /** Lingering slowdown after dirt / wall / bump, 1 = just made a mistake, fades to 0 (see physics.ts). Optional, synced in online races. */
+  recovery?: number;
 }
 
 export interface RaceSnapshot {
@@ -335,6 +341,7 @@ export interface NetRacerState {
   wrongWay: boolean;
   yawRate: number;
   longAccel: number;
+  recovery?: number;
 }
 
 export interface SequencedInput {
