@@ -49,10 +49,17 @@ export function buildPrototypeRacer(ctx: CarBuildContext): void {
 
   // Hinomaru sun disc + "日本" nose vinyl tilted to follow the dipped nose cone
   const hoodTex = createHoodVinylTexture(ctx.carId, ctx.palette.stripe, ctx.palette.highlight);
-  const hoodMat = new THREE.MeshBasicMaterial({ map: hoodTex, transparent: true, depthWrite: false });
+  const hoodMat = new THREE.MeshBasicMaterial({
+    map: hoodTex,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+  });
   const hoodGroup = new THREE.Group();
-  hoodGroup.position.set(2.04, 0.81, 0);
-  hoodGroup.rotation.z = -0.18;
+  hoodGroup.position.set(2.04, 0.84, 0);
+  hoodGroup.rotation.z = -0.17;
   const hoodPlane = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 1.32), hoodMat);
   hoodPlane.rotation.x = -Math.PI / 2;
   hoodGroup.add(hoodPlane);
@@ -79,23 +86,23 @@ export function buildPrototypeRacer(ctx: CarBuildContext): void {
       0.045,
     ).position.z = side * 1.32;
 
-    // Crimson racing flash curving over the front fender crown
+    // Crimson racing flash curving cleanly outside the front fender crown (no z-fighting)
     addProfile(
       ctx,
       [
-        [2.64, 0.42],
-        [2.46, 0.66],
-        [1.94, 1.06],
-        [1.42, 1.07],
-        [1.02, 0.86],
-        [0.98, 0.42],
+        [2.54, 0.45],
+        [2.4, 0.78],
+        [1.94, 1.07],
+        [1.36, 1.06],
+        [1.04, 0.84],
+        [1.02, 0.45],
       ],
-      0.24,
+      0.12,
       mats.stripe,
-      0.05,
-      true,
       0.025,
-    ).position.z = side * 1.59;
+      true,
+      0.02,
+    ).position.z = side * 1.71;
 
     // Angled dual-projector headlight housing recessed on front fender face
     const headHousing = addBox(
@@ -156,8 +163,8 @@ export function buildPrototypeRacer(ctx: CarBuildContext): void {
       0.045,
     ).position.z = side * 1.33;
 
-    // Crimson rear fender accent trim
-    addBox(ctx, [1.24, 0.16, 0.14], [-1.72, 1.03, side * 1.64], mats.stripe, true, true, 0.02);
+    // Crimson rear fender accent trim (proud of rear haunch outer face)
+    addBox(ctx, [1.2, 0.14, 0.12], [-1.72, 1.03, side * 1.73], mats.stripe, true, true, 0.02);
 
     // Protruding side cooling scoop ahead of rear wheels
     addBox(ctx, [0.48, 0.24, 0.3], [-0.94, 0.94, side * 1.46], mats.body, true, true, 0.03);
@@ -239,7 +246,7 @@ export function buildPrototypeRacer(ctx: CarBuildContext): void {
 
   // 6. Fender-mounted mirrors, decals, roof number, and LMP1 wheels
   addSideMirrors(ctx, 1.32, 1.15, 1.38, mats.body);
-  addSideVinyls(ctx, -0.15, 0.64, 1.64, 1.95, 0.42);
+  addSideVinyls(ctx, -0.05, 0.61, 1.64, 1.48, 0.38);
   addRoofNumber(ctx, -0.26, 1.65, 0, '#d92929');
 
   addAxlePair(
