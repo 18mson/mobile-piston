@@ -336,11 +336,35 @@ export function createSideVinylTexture(
     ctx.closePath();
     ctx.fill();
   } else if (carId === 'fillmore') {
-    // Organic retro VW bus waistband wave
+    // Psychedelic hippie flower, swirl waves, and peace motif
+    ctx.fillStyle = '#4c7cc7';
+    ctx.beginPath();
+    ctx.moveTo(8, 72);
+    ctx.quadraticCurveTo(64, 34, 134, 62);
+    ctx.quadraticCurveTo(192, 82, 246, 46);
+    ctx.lineTo(246, 78);
+    ctx.lineTo(8, 84);
+    ctx.closePath();
+    ctx.fill();
+
+    // Big orange & gold hippie flower on front door
     ctx.fillStyle = stripeColor;
-    ctx.fillRect(12, 34, 232, 10);
-    ctx.fillStyle = highlightColor;
-    ctx.fillRect(12, 50, 232, 7);
+    for (let p = 0; p < 6; p += 1) {
+      const a = (p * Math.PI) / 3;
+      ctx.beginPath();
+      ctx.arc(184 + Math.cos(a) * 16, 46 + Math.sin(a) * 16, 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#ffd45a';
+    ctx.beginPath();
+    ctx.arc(184, 46, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Coral/orange peace wave accent at rear quarter
+    ctx.fillStyle = stripeColor;
+    ctx.fillRect(14, 36, 56, 10);
+    ctx.fillStyle = '#ffd45a';
+    ctx.fillRect(22, 52, 42, 6);
   } else if (carId === 'shu') {
     // Sweeping crimson dragon-flame livery along the LMP1 flank
     ctx.fillStyle = stripeColor;

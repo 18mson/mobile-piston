@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import type { RacerState, Track } from '../types';
+import type { CarId, CarPalette, RacerState, Track } from '../types';
 import { createWorld, type World3D } from './world';
 import { CarView } from './cars';
 import { CameraRig, type CameraMode } from './cameraRig';
+import { createGarageRoom, GARAGE_CAMERA_PRESETS, type GarageFocus } from './garageRoom';
 import { AI_LIVERIES } from '../data/cars';
 import { nearestOnTrack, sampleAtDistance } from '../track/geometry';
 import { RENDER_HEIGHT, RENDER_WIDTH, ROAD_Y, toSceneX, toSceneZ } from './constants';
@@ -90,6 +91,24 @@ export class Renderer3D {
   private attractCamLook = new THREE.Vector3();
   private attractInitialized = false;
 
+  // 3D Garage Room state
+  private garageRoom = createGarageRoom();
+  private garageCarView: CarView | null = null;
+  private garageCarKey = '';
+  private garageYaw = GARAGE_CAMERA_PRESETS.overview.yaw;
+  private garagePitch = GARAGE_CAMERA_PRESETS.overview.pitch;
+  private garageDist = GARAGE_CAMERA_PRESETS.overview.distance;
+  private garageLook = new THREE.Vector3(0, GARAGE_CAMERA_PRESETS.overview.lookY, 0);
+  private garageFocus: GarageFocus = 'overview';
+  private garageTargetYaw = GARAGE_CAMERA_PRESETS.overview.yaw;
+  private garageTargetPitch = GARAGE_CAMERA_PRESETS.overview.pitch;
+  private garageTargetDist = GARAGE_CAMERA_PRESETS.overview.distance;
+  private garageTargetLook = new THREE.Vector3(0, GARAGE_CAMERA_PRESETS.overview.lookY, 0);
+  private garageUserOrbited = false;
+  private garageIdleTimer = 0;
+  private readonly garageBgColor = new THREE.Color('#091119');
+  private readonly garageFogColor = new THREE.Color('#091119');
+
   constructor(canvas: HTMLCanvasElement, track: Track) {
     this.canvas = canvas;
     this.track = track;
@@ -114,6 +133,7 @@ export class Renderer3D {
     this.scene.fog = new THREE.Fog('#a8cfd5', 210, 720);
     this.world = createWorld(track);
     this.scene.add(this.world.root);
+    this.scene.add(this.garageRoom.root);
     this.scene.add(this.carRoot);
     this.scene.add(this.attractRoot);
     this.scene.add(this.cameraRig.camera);
@@ -537,7 +557,108 @@ export class Renderer3D {
     this.weatherFx.clear();
   }
 
+  setGarageCar(carId: CarId, palette: CarPalette, number: number): void {
+    const key = `${carId}:${number}:${JSON.stringify(palette)}`;
+    if (key === this.garageCarKey && this.garageCarView) return;
+    this.garageCarKey = key;
+    if (this.garageCarView) {
+      this.garageRoom.turntable.remove(this.garageCarView.group);
+      this.garageCarView.dispose();
+      this.garageCarView = null;
+    }
+    const view = new CarView(carId, palette, number, false);
+    view.group.position.set(0, 0.12, 0);
+    view.group.rotation.y = 0;
+    this.garageRoom.turntable.add(view.group);
+    this.garageCarView = view;
+  }
+
+  setGarageFocus(focus: GarageFocus): void {
+    this.garageFocus = focus;
+    const preset = GARAGE_CAMERA_PRESETS[focus];
+    this.garageTargetYaw = preset.yaw;
+    this.garageTargetPitch = preset.pitch;
+    this.garageTargetDist = preset.distance;
+    this.garageTargetLook.set(preset.lookX, preset.lookY, preset.lookZ);
+    this.garageUserOrbited = false;
+    this.garageIdleTimer = 0;
+  }
+
+  orbitGarageCamera(deltaYaw: number, deltaPitch: number): void {
+    this.garageTargetYaw += deltaYaw;
+    this.garageTargetPitch = Math.max(0.08, Math.min(0.78, this.garageTargetPitch + deltaPitch));
+    this.garageUserOrbited = true;
+    this.garageIdleTimer = 0;
+  }
+
+  exitGarage(): void {
+    if (!this.garageRoom.root.visible) return;
+    this.garageRoom.root.visible = false;
+    this.world.root.visible = true;
+    this.skidMesh.visible = true;
+    this.dirtMesh.visible = true;
+    this.wakeMesh.visible = true;
+    this.fx.mesh.visible = true;
+    this.weatherFx.mesh.visible = true;
+    const fog = this.scene.fog as THREE.Fog | null;
+    if (fog) {
+      fog.color.copy(this.clearFogColor).lerp(this.stormFogColor, this.rainLevel);
+      fog.near = 210 - 80 * this.rainLevel;
+      fog.far = 720 - 240 * this.rainLevel;
+    }
+    this.weatherColor.copy(this.clearBackdrop).lerp(this.stormBackdrop, this.rainLevel);
+    this.renderer.setClearColor(this.weatherColor, 1);
+  }
+
+  renderGarage(dt: number): void {
+    this.garageRoom.root.visible = true;
+    this.world.root.visible = false;
+    this.carRoot.visible = false;
+    this.attractRoot.visible = false;
+    this.cockpitRoot.visible = false;
+    this.skidMesh.visible = false;
+    this.dirtMesh.visible = false;
+    this.wakeMesh.visible = false;
+    this.fx.mesh.visible = false;
+    this.weatherFx.mesh.visible = false;
+
+    const fog = this.scene.fog as THREE.Fog | null;
+    if (fog) {
+      fog.color.copy(this.garageFogColor);
+      fog.near = 26;
+      fog.far = 62;
+    }
+    this.renderer.setClearColor(this.garageBgColor, 1);
+
+    if (this.garageUserOrbited) {
+      this.garageIdleTimer += dt;
+    }
+    if (!this.reducedMotion && this.garageFocus === 'overview' && (!this.garageUserOrbited || this.garageIdleTimer > 3.5)) {
+      this.garageTargetYaw += dt * 0.16;
+    }
+
+    const alpha = Math.min(1, dt * 8.5);
+    this.garageYaw += (this.garageTargetYaw - this.garageYaw) * alpha;
+    this.garagePitch += (this.garageTargetPitch - this.garagePitch) * alpha;
+    this.garageDist += (this.garageTargetDist - this.garageDist) * alpha;
+    this.garageLook.lerp(this.garageTargetLook, alpha);
+
+    const cosP = Math.cos(this.garagePitch);
+    const camX = this.garageLook.x + Math.cos(this.garageYaw) * cosP * this.garageDist;
+    const camY = this.garageLook.y + Math.sin(this.garagePitch) * this.garageDist;
+    const camZ = this.garageLook.z + Math.sin(this.garageYaw) * cosP * this.garageDist;
+    this.cameraRig.camera.position.set(camX, camY, camZ);
+    this.cameraRig.camera.lookAt(this.garageLook);
+    this.cameraRig.camera.fov = 44;
+    this.cameraRig.camera.updateProjectionMatrix();
+
+    this.garageCarView?.updateShowcase(dt);
+    setGlassSunLight(new THREE.Vector3(0.45, 0.82, 0.55).normalize(), 1.0, true);
+    this.renderer.render(this.scene, this.cameraRig.camera);
+  }
+
   renderAttract(time: number, dt: number): void {
+    if (this.garageRoom.root.visible) this.exitGarage();
     this.carRoot.visible = false;
     this.attractRoot.visible = true;
     this.cockpitRoot.visible = false;
@@ -638,6 +759,7 @@ export class Renderer3D {
     mode: 'countdown' | 'racing' | 'finished' | 'paused' | RenderMode,
     alpha = 1,
   ): void {
+    if (this.garageRoom.root.visible) this.exitGarage();
     this.player = player;
     this.carRoot.visible = true;
     this.attractRoot.visible = false;

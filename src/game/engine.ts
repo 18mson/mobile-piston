@@ -3,6 +3,7 @@ import { WeatherTimeline, type WeatherConfig } from './weather';
 import { getCar } from './data/cars';
 import { RaceSim, type RaceParticipant } from './race';
 import { Renderer3D, type CameraMode } from './render3d/renderer3d';
+import type { GarageFocus } from './render3d/garageRoom';
 import { InputManager } from './input';
 import { GameAudio } from './audio';
 import { clamp } from './utils';
@@ -15,7 +16,7 @@ export interface NetTransport {
   pingMs?: number | null;
 }
 
-type EngineMode = 'attract' | 'countdown' | 'racing' | 'explore' | 'online' | 'paused' | 'finished' | 'error';
+type EngineMode = 'attract' | 'garage' | 'countdown' | 'racing' | 'explore' | 'online' | 'paused' | 'finished' | 'error';
 
 export interface EngineCallbacks {
   onReady: () => void;
@@ -293,6 +294,7 @@ export class GameEngine {
   }
 
   quitToTitle(): void {
+    this.renderer.exitGarage();
     this.renderer.setWeather(0, 0);
     this.mode = 'attract';
     this.race = null;
@@ -300,6 +302,32 @@ export class GameEngine {
     this.input.clearTouch();
     this.input.clearKeys();
     this.audio.updateEngine(0, 1, false, false, false);
+  }
+
+  enterGarage(carId: CarId, palette: CarPalette, number: number, focus: GarageFocus = 'overview'): void {
+    if (this.destroyed) return;
+    this.mode = 'garage';
+    this.renderer.setGarageCar(carId, palette, number);
+    this.renderer.setGarageFocus(focus);
+  }
+
+  updateGarageCar(carId: CarId, palette: CarPalette, number: number): void {
+    this.renderer.setGarageCar(carId, palette, number);
+  }
+
+  setGarageFocus(focus: GarageFocus): void {
+    this.renderer.setGarageFocus(focus);
+  }
+
+  orbitGarage(deltaYaw: number, deltaPitch: number): void {
+    this.renderer.orbitGarageCamera(deltaYaw, deltaPitch);
+  }
+
+  exitGarage(): void {
+    this.renderer.exitGarage();
+    if (this.mode === 'garage') {
+      this.mode = 'attract';
+    }
   }
 
   debugState(): Record<string, number | string> {
@@ -449,6 +477,8 @@ export class GameEngine {
       }
       if (this.mode === 'attract') {
         this.renderer.renderAttract(this.visualTime, frameDt);
+      } else if (this.mode === 'garage') {
+        this.renderer.renderGarage(frameDt);
       } else if (this.mode === 'countdown') {
         this.updateCountdown(frameDt);
       } else if (this.mode === 'racing' || this.mode === 'explore') {

@@ -2434,7 +2434,7 @@ kbd {
     scroll-snap-type: x mandatory;
     -webkit-overflow-scrolling: touch;
     gap: 8px;
-    padding: 0;
+    padding: 4px 2px;
     scrollbar-width: none;
   }
 
@@ -3265,7 +3265,7 @@ kbd {
     scroll-snap-type: x mandatory;
     -webkit-overflow-scrolling: touch;
     gap: 8px;
-    padding: 0;
+    padding: 4px 2px;
   }
 
   .car-card {

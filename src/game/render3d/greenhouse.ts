@@ -63,9 +63,9 @@ export const GREENHOUSE: Record<CarId, GreenhouseSpec | null> = {
   },
   fillmore: {
     splits: [
-      { at: 0.28, width: 0.12 },
-      { at: 0.56, width: 0.12 },
-      { at: 0.80, width: 0.12 },
+      { at: 0.27, width: 0.11 },
+      { at: 0.51, width: 0.11 },
+      { at: 0.75, width: 0.11 },
     ],
     pillar: 'body',
   },

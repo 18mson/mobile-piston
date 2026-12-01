@@ -168,4 +168,32 @@ export class CarView {
   setAttractVisible(visible: boolean): void {
     this.group.visible = visible;
   }
+
+  updateShowcase(dt: number): void {
+    this.group.visible = true;
+    this.syncGlassSun();
+    this.elapsed += dt;
+    for (const handle of this.accessoryHandles) {
+      handle.update?.(dt, this.elapsed);
+    }
+  }
+
+  dispose(): void {
+    this.group.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+      const material = mesh.material;
+      if (Array.isArray(material)) {
+        for (const item of material) {
+          const typed = item as THREE.MeshLambertMaterial & { map?: THREE.Texture };
+          typed.map?.dispose();
+          item.dispose();
+        }
+      } else if (material) {
+        const typed = material as THREE.MeshLambertMaterial & { map?: THREE.Texture };
+        typed.map?.dispose();
+        material.dispose();
+      }
+    });
+  }
 }

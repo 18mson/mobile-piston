@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { setGlassBounds } from '../glassMaterial';
 import type { CarBuildContext, LoftStation } from './types';
 
@@ -365,4 +366,215 @@ export function addExhaustPipe(
   pipe.position.set(...pos);
   ctx.body.add(pipe);
   return pipe;
+}
+
+
+export interface SmoothProfileOptions {
+  shape: THREE.Shape;
+  width: number;
+  bevelSize?: number;
+  bevelThickness?: number;
+  bevelSegments?: number;
+  curveSegments?: number;
+  beltY: number;
+  roofY: number;
+  bottomY: number;
+  tumblehome?: number;
+  lowerBulge?: number;
+  beltCrease?: number;
+  roofDome?: number;
+  frontBulgeX?: number;
+  frontBulgeAmount?: number;
+  rearBulgeX?: number;
+  rearBulgeAmount?: number;
+}
+
+/** Normalizes and merges static BufferGeometries into a single draw call with smooth normals. */
+export function mergeStaticGeometries(geos: THREE.BufferGeometry[], weld = true): THREE.BufferGeometry {
+  const prepared = geos.map((g) => {
+    const nonIdx = g.index ? g.toNonIndexed() : g.clone();
+    if (nonIdx.attributes.uv) nonIdx.deleteAttribute('uv');
+    if (!nonIdx.attributes.normal) nonIdx.computeVertexNormals();
+    return nonIdx;
+  });
+  const merged = mergeGeometries(prepared, false);
+  for (const g of prepared) g.dispose();
+  if (!merged) return new THREE.BufferGeometry();
+  const result = weld ? mergeVertices(merged, 1e-4) : merged;
+  if (weld) merged.dispose();
+  result.computeVertexNormals();
+  return result;
+}
+
+/** Builds a smooth, rounded, organic car body or roof shell from a 2D side-profile THREE.Shape. */
+export function buildSmoothProfileGeometry(opts: SmoothProfileOptions): THREE.BufferGeometry {
+  const bevelSize = opts.bevelSize ?? opts.width * 0.1;
+  const bevelThickness = opts.bevelThickness ?? opts.width * 0.1;
+  const geo = new THREE.ExtrudeGeometry(opts.shape, {
+    depth: opts.width,
+    bevelEnabled: true,
+    bevelSize,
+    bevelThickness,
+    bevelSegments: opts.bevelSegments ?? 4,
+    curveSegments: opts.curveSegments ?? 10,
+  });
+  geo.translate(0, 0, -opts.width / 2);
+
+  const halfSpan = opts.width / 2 + bevelThickness;
+  const tumble = opts.tumblehome ?? 0.2;
+  const bulge = opts.lowerBulge ?? 0.08;
+  const crease = opts.beltCrease ?? 0.035;
+  const dome = opts.roofDome ?? 0.08;
+  const pos = geo.attributes.position;
+
+  for (let i = 0; i < pos.count; i += 1) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const zNorm = Math.min(1, Math.abs(z) / Math.max(0.01, halfSpan));
+
+    if (y > opts.beltY) {
+      const t = THREE.MathUtils.clamp((y - opts.beltY) / Math.max(0.05, opts.roofY - opts.beltY), 0, 1);
+      const ease = t * t * (3 - 2 * t);
+      z *= 1 - tumble * ease;
+    } else if (y >= opts.bottomY) {
+      const t = THREE.MathUtils.clamp((y - opts.bottomY) / Math.max(0.05, opts.beltY - opts.bottomY), 0, 1);
+      z *= 1 + bulge * Math.sin(Math.PI * t);
+    }
+
+    if (crease > 0) {
+      const d = (y - opts.beltY) / 0.07;
+      z *= 1 - crease * Math.exp(-d * d);
+    }
+
+    if (dome > 0 && y > opts.roofY - 0.24) {
+      const topT = THREE.MathUtils.clamp((y - (opts.roofY - 0.24)) / 0.28, 0, 1);
+      y += dome * topT * Math.cos(zNorm * Math.PI * 0.48);
+    }
+
+    if (opts.frontBulgeX != null && opts.frontBulgeAmount && x > opts.frontBulgeX) {
+      const fx = THREE.MathUtils.clamp((x - opts.frontBulgeX) / 0.45, 0, 1);
+      const yMid = (opts.bottomY + opts.beltY) * 0.52;
+      const yFall = Math.max(0, 1 - Math.abs(y - yMid) / 0.65);
+      x += opts.frontBulgeAmount * fx * Math.cos(zNorm * Math.PI * 0.48) * yFall;
+    }
+
+    if (opts.rearBulgeX != null && opts.rearBulgeAmount && x < opts.rearBulgeX) {
+      const rx = THREE.MathUtils.clamp((opts.rearBulgeX - x) / 0.45, 0, 1);
+      const yMid = (opts.bottomY + opts.beltY) * 0.52;
+      const yFall = Math.max(0, 1 - Math.abs(y - yMid) / 0.65);
+      x -= opts.rearBulgeAmount * rx * Math.cos(zNorm * Math.PI * 0.48) * yFall;
+    }
+
+    pos.setXYZ(i, x, y, z);
+  }
+  pos.needsUpdate = true;
+  const welded = mergeVertices(geo, 1e-4);
+  geo.dispose();
+  welded.computeVertexNormals();
+  return welded;
+}
+
+/** Creates a curved, wrap-around rounded bumper geometry along XZ with rounded end caps. */
+export function createRoundedBumperGeometry(
+  endX: number,
+  wrapX: number,
+  halfWidth: number,
+  y: number,
+  radius: number,
+  dir: 1 | -1,
+): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(wrapX, y, -halfWidth),
+    new THREE.Vector3(endX - dir * 0.04, y, -halfWidth * 0.72),
+    new THREE.Vector3(endX, y, 0),
+    new THREE.Vector3(endX - dir * 0.04, y, halfWidth * 0.72),
+    new THREE.Vector3(wrapX, y, halfWidth),
+  ]);
+  const tube = new THREE.TubeGeometry(curve, 16, radius, 8, false);
+  const capA = new THREE.SphereGeometry(radius, 8, 6);
+  capA.translate(wrapX, y, -halfWidth);
+  const capB = new THREE.SphereGeometry(radius, 8, 6);
+  capB.translate(wrapX, y, halfWidth);
+  const merged = mergeStaticGeometries([tube, capA, capB], true);
+  tube.dispose();
+  capA.dispose();
+  capB.dispose();
+  return merged;
+}
+
+/** Creates a half-torus rounded wheel-arch fender flare flared slightly outward along Z. */
+export function createArchFenderGeometry(
+  radius: number,
+  tubeRadius: number,
+  x: number,
+  y: number,
+  z: number,
+  flareZ = 0.06,
+): THREE.BufferGeometry {
+  const torus = new THREE.TorusGeometry(radius, tubeRadius, 8, 12, Math.PI * 0.92);
+  torus.rotateZ(Math.PI * 0.04);
+  const pos = torus.attributes.position;
+  for (let i = 0; i < pos.count; i += 1) {
+    const py = pos.getY(i);
+    const pz = pos.getZ(i);
+    const topFactor = THREE.MathUtils.clamp(py / Math.max(0.1, radius), 0, 1);
+    pos.setZ(i, pz + Math.sign(z || 1) * flareZ * topFactor);
+  }
+  pos.needsUpdate = true;
+  torus.translate(x, y, z);
+  torus.computeVertexNormals();
+  return torus;
+}
+
+/** Creates a rounded-rectangle Shape centered at (0, 0) for curved window panes or badges. */
+export function createRoundedRectShape(width: number, height: number, radius: number): THREE.Shape {
+  const hw = width / 2;
+  const hh = height / 2;
+  const r = Math.min(radius, hw * 0.9, hh * 0.9);
+  const s = new THREE.Shape();
+  s.moveTo(-hw + r, -hh);
+  s.lineTo(hw - r, -hh);
+  s.quadraticCurveTo(hw, -hh, hw, -hh + r);
+  s.lineTo(hw, hh - r);
+  s.quadraticCurveTo(hw, hh, hw - r, hh);
+  s.lineTo(-hw + r, hh);
+  s.quadraticCurveTo(-hw, hh, -hw, hh - r);
+  s.lineTo(-hw, -hh + r);
+  s.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+  return s;
+}
+
+/** Places a recessed round flattened-sphere headlight inside a thin bezel ring. */
+export function addRoundBezelLamp(
+  ctx: CarBuildContext,
+  radius: number,
+  pos: [number, number, number],
+  bezelMat: THREE.Material,
+): void {
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 8), ctx.mats.light);
+  bulb.scale.set(0.42, 1, 1);
+  bulb.position.set(pos[0], pos[1], pos[2]);
+  ctx.body.add(bulb);
+
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.04, 0.036, 8, 16), bezelMat);
+  ring.rotation.y = Math.PI / 2;
+  ring.position.set(pos[0] + 0.02, pos[1], pos[2]);
+  addOutline(ring, ctx.mats.outline, 0.02);
+  ctx.body.add(ring);
+}
+
+
+/** Adds crisp dark crease lines (e.g. window frames, beltlines, V-nose) via EdgesGeometry. */
+export function addEdgeLines(
+  parent: THREE.Object3D,
+  geo: THREE.BufferGeometry,
+  thresholdAngle = 26,
+  color: string = OUTLINE_COLOR,
+): THREE.LineSegments {
+  const edges = new THREE.EdgesGeometry(geo, thresholdAngle);
+  const mat = new THREE.LineBasicMaterial({ color });
+  const lines = new THREE.LineSegments(edges, mat);
+  parent.add(lines);
+  return lines;
 }

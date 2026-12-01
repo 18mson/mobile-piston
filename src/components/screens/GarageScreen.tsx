@@ -1,14 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AccessorySlot, CarCosmetics, CarId, CarSpec, TireId } from '../../game/types';
+import type { AccessorySlot, CarCosmetics, CarId, CarPalette, CarSpec, TireId } from '../../game/types';
 import { carUnlockDef, isCarUnlocked } from '../../game/progression';
 import styles from '../progression.module.css';
+import customStyles from '../garageCustom.module.css';
 import TirePicker from '../TirePicker';
 import { CARS, CAR_COLORS, CAR_ORDER, deriveCarRole, getCarPalette } from '../../game/data/cars';
 import { applyCosmetics } from '../../game/data/cosmetics';
 import CarThumb from '../CarThumb';
+import CarTechSpecs from '../CarTechSpecs';
 import StatBars from '../StatBars';
+import GarageOrbitStage from '../GarageOrbitStage';
 
 export default function GarageScreen({
   selectedCarId,
@@ -25,6 +28,8 @@ export default function GarageScreen({
   accessories,
   garageUnlocked = false,
   onOpenCustomize,
+  onShowcaseChange,
+  onOrbit,
 }: {
   xp?: number;
   unlocks?: string[];
@@ -36,6 +41,8 @@ export default function GarageScreen({
   accessories?: Partial<Record<CarId, Partial<Record<AccessorySlot, string>>>>;
   garageUnlocked?: boolean;
   onOpenCustomize?: () => void;
+  onShowcaseChange?: (showcase: { carId: CarId; palette: CarPalette; number: number }) => void;
+  onOrbit?: (deltaYaw: number, deltaPitch: number) => void;
   onSelect: (id: CarId) => void;
   onSelectColor: (id: CarId, colorIndex: number) => void;
   onBack: () => void;
@@ -96,6 +103,14 @@ export default function GarageScreen({
   });
 
   useEffect(() => {
+    onShowcaseChange?.({
+      carId: shownId,
+      palette: selected.palette,
+      number: selected.number ?? 1,
+    });
+  }, [shownId, selected.palette, selected.number, onShowcaseChange]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       const active = document.activeElement as HTMLElement | null;
@@ -143,177 +158,182 @@ export default function GarageScreen({
   });
 
   return (
-    <section className="screen garage-screen" data-menu-scope="active" aria-labelledby="garage-heading">
-      <div className="garage-panel">
-        <div className="screen-heading-row">
-          <button className="btn btn-quiet" type="button" onClick={onBack} data-nav data-gamepad-back>
-            Kembali
-          </button>
-          <div>
-            <p className="eyebrow">Langkah 1 / 2</p>
-            <h2 id="garage-heading">Pilih mobil</h2>
-          </div>
-          {onOpenCustomize && (
+    <section
+      className={`screen ${customStyles.hudScreen}`}
+      data-menu-scope="active"
+      aria-labelledby="garage-heading"
+    >
+      <GarageOrbitStage
+        className={customStyles.orbitStage}
+        label={`Ruangan garasi 3D ${selected.name}, geser untuk memutar kamera`}
+        onOrbit={onOrbit}
+      />
+
+      <div className={customStyles.hudTop}>
+        <div className={customStyles.hudTopLeft}>
+          <div className="screen-heading-row">
+            <button className="btn btn-quiet" type="button" onClick={onBack} data-nav data-gamepad-back>
+              Kembali
+            </button>
+            <div>
+              <p className="eyebrow">Langkah 1 / 2 · Pilih mobil</p>
+              <div className={customStyles.titleLine}>
+                <h2 id="garage-heading">{selected.name}</h2>
+                <span className="car-number">#{selected.number ?? 1}</span>
+                <span className="car-stage-role">{deriveCarRole(selected)}</span>
+              </div>
+            </div>
+            {onOpenCustomize && (
+              <button
+                className="btn"
+                type="button"
+                disabled={!garageUnlocked || previewId != null}
+                title={
+                  !garageUnlocked
+                    ? 'Garasi terbuka di Level 3'
+                    : previewId != null
+                      ? 'Pilih mobil yang sudah terbuka dulu'
+                      : 'Kustomisasi jendela, velg, dan aksesori mobil ini'
+                }
+                aria-label={
+                  !garageUnlocked
+                    ? 'Garasi terkunci, capai Level 3'
+                    : previewId != null
+                      ? 'Garasi nonaktif: pilih mobil yang sudah terbuka dulu'
+                      : `Buka Garasi untuk ${selected.name}`
+                }
+                onClick={onOpenCustomize}
+                data-nav
+              >
+                {garageUnlocked ? 'Garasi' : 'Garasi · Lv 3'}
+              </button>
+            )}
             <button
-              className="btn"
+              className="btn btn-primary screen-heading-cta"
               type="button"
-              disabled={!garageUnlocked || previewId != null}
-              title={
-                !garageUnlocked
-                  ? 'Garasi terbuka di Level 3'
-                  : previewId != null
-                    ? 'Pilih mobil yang sudah terbuka dulu'
-                    : 'Kustomisasi jendela dan velg mobil ini'
-              }
-              aria-label={
-                !garageUnlocked
-                  ? 'Garasi terkunci, capai Level 3'
-                  : previewId != null
-                    ? 'Garasi nonaktif: pilih mobil yang sudah terbuka dulu'
-                    : `Buka Garasi untuk ${selected.name}`
-              }
-              onClick={onOpenCustomize}
+              disabled={shownLockLevel != null}
+              title={shownLockLevel != null ? `Capai Level ${shownLockLevel} untuk memakai ${selected.name}` : undefined}
+              onClick={() => {
+                if (shownLockLevel != null) return;
+                onStart();
+              }}
               data-nav
             >
-              {garageUnlocked ? 'Garasi' : 'Garasi · Level 3'}
+              Pilih lintasan
             </button>
-          )}
-          <button
-            className="btn btn-primary screen-heading-cta"
-            type="button"
-            disabled={shownLockLevel != null}
-            title={shownLockLevel != null ? `Capai Level ${shownLockLevel} untuk memakai ${selected.name}` : undefined}
-            onClick={() => {
-              if (shownLockLevel != null) return;
-              onStart();
-            }}
-            data-nav
-          >
-            Pilih lintasan
-          </button>
+          </div>
         </div>
 
-        <div className="garage-layout">
-          <aside className="car-detail panel" aria-label={`Detail ${selected.name}`}>
-            <div className={shownLockLevel != null ? `car-detail-visual ${styles.lockedPreview}` : 'car-detail-visual'}>
-              <span className="car-stage-number" aria-hidden="true">#{selected.number ?? 1}</span>
-              <span className="car-stage-role">{deriveCarRole(selected)}</span>
-              <CarThumb car={selected} number={selected.number ?? 1} scale={6} />
-              {shownLockLevel != null && (
-                <p className={styles.lockStageBadge} role="status">
-                  Terkunci. Capai Level {shownLockLevel} untuk membuka {selected.name}.
-                </p>
-              )}
-            </div>
-
-            <div className="car-detail-info">
-              <div className="car-detail-heading">
-                <div>
-                  <span className="label">{shownLockLevel == null ? 'Mobil terpilih' : 'Pratinjau (terkunci)'}</span>
-                  <h3>{selected.name}</h3>
-                  <p className="car-kind">{selected.kind}</p>
-                </div>
-                <span className="car-number">#{selected.number ?? 1}</span>
-              </div>
-
-              <div className="car-detail-specs">
-                <div className="color-picker" role="group" aria-label={`Variasi warna ${selected.name}`}>
-                  <span className="label">Warna ({colorOptions[activeColorIndex]?.label ?? colorOptions[0].label})</span>
-                  <div className="color-swatches">
-                    {colorOptions.map((option, index) => (
-                      <button
-                        key={option.id}
-                        type="button"
-                        className="color-swatch"
-                        data-active={index === activeColorIndex}
-                        aria-label={`Warna ${option.label}`}
-                        aria-pressed={index === activeColorIndex}
-                        disabled={shownLockLevel != null}
-                        onClick={() => onSelectColor(shownId, index)}
-                        style={{
-                          background: `linear-gradient(135deg, ${option.palette.body} 62%, ${option.palette.stripe} 62%)`,
-                        }}
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                <StatBars car={selected} />
-              </div>
-
-              {onSelectTire && <TirePicker selectedTire={selectedTire} xp={xp} unlocks={unlocks} onSelect={onSelectTire} />}
-            </div>
-
-            <p className="car-blurb">{selected.blurb}</p>
-          </aside>
-
-          <div className="car-carousel">
-            {hasOverflow && (
-              <button
-                type="button"
-                className="car-carousel-btn car-carousel-prev"
-                aria-label="Geser daftar mobil ke kiri"
-                disabled={!canScrollLeft}
-                onClick={() => scrollCars(-1)}
-              >
-                <span aria-hidden="true">&#9664;</span>
-              </button>
-            )}
-            <div
-              ref={gridRef}
-              className="car-grid"
-              role="group"
-              aria-label="Daftar mobil"
-              onScroll={syncScrollState}
-            >
-              {orderedCars.map((id) => {
-                const car = CARS[id];
-                const selectedCard = id === selectedCarId && previewId == null;
-                const needLevel = lockLevel(id);
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    className={needLevel == null ? 'car-card' : `car-card ${styles.lockedCard}`}
-                    data-selected={selectedCard}
-                    data-locked={needLevel != null}
-                    aria-pressed={selectedCard}
-                    onClick={() => {
-                      if (needLevel != null) {
-                        setPreviewId(id);
-                        return;
-                      }
-                      setPreviewId(null);
-                      onSelect(id);
-                    }}
-                    data-nav
-                  >
-                    <span className="car-card-visual">
-                      <CarThumb car={car} number={car.number ?? 1} scale={3} staticView />
-                    </span>
-                    <span className="car-card-top">
-                      <strong>{car.name}</strong>
-                      <span>#{car.number ?? 1}</span>
-                    </span>
-                    <span className="car-card-state">
-                      {needLevel != null ? `Level ${needLevel}` : selectedCard ? 'Terpilih' : car.kind}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            {hasOverflow && (
-              <button
-                type="button"
-                className="car-carousel-btn car-carousel-next"
-                aria-label="Geser daftar mobil ke kanan"
-                disabled={!canScrollRight}
-                onClick={() => scrollCars(1)}
-              >
-                <span aria-hidden="true">&#9654;</span>
-              </button>
-            )}
+        <aside className={`panel ${customStyles.hudInfoCard}`} aria-label={`Detail ${selected.name}`}>
+          <div className={customStyles.hudInfoHead}>
+            <span className="label">
+              {shownLockLevel == null ? `${selected.kind}` : `Terkunci · Level ${shownLockLevel}`}
+            </span>
+            <span className="label">{colorOptions[activeColorIndex]?.label ?? colorOptions[0].label}</span>
           </div>
+
+          <div className="color-swatches" role="group" aria-label={`Variasi warna ${selected.name}`}>
+            {colorOptions.map((option, index) => (
+              <button
+                key={option.id}
+                type="button"
+                className="color-swatch"
+                data-active={index === activeColorIndex}
+                aria-label={`Warna ${option.label}`}
+                aria-pressed={index === activeColorIndex}
+                disabled={shownLockLevel != null}
+                onClick={() => onSelectColor(shownId, index)}
+                style={{
+                  background: `linear-gradient(135deg, ${option.palette.body} 62%, ${option.palette.stripe} 62%)`,
+                }}
+              />
+            ))}
+          </div>
+
+          <StatBars car={selected} compact />
+          <CarTechSpecs car={selected} />
+
+          {shownLockLevel != null && (
+            <p className={styles.lockStageBadge} role="status">
+              Capai Level {shownLockLevel} untuk membuka {selected.name}.
+            </p>
+          )}
+        </aside>
+      </div>
+
+      <div className={`panel ${customStyles.bottomDock}`}>
+        {onSelectTire && (
+          <div className={customStyles.dockSubRow}>
+            <TirePicker selectedTire={selectedTire} xp={xp} unlocks={unlocks} onSelect={onSelectTire} />
+          </div>
+        )}
+
+        <div className="car-carousel">
+          {hasOverflow && (
+            <button
+              type="button"
+              className="car-carousel-btn car-carousel-prev"
+              aria-label="Geser daftar mobil ke kiri"
+              disabled={!canScrollLeft}
+              onClick={() => scrollCars(-1)}
+            >
+              <span aria-hidden="true">&#9664;</span>
+            </button>
+          )}
+          <div
+            ref={gridRef}
+            className="car-grid"
+            role="group"
+            aria-label="Daftar mobil"
+            onScroll={syncScrollState}
+          >
+            {orderedCars.map((id) => {
+              const car = CARS[id];
+              const selectedCard = id === selectedCarId && previewId == null;
+              const needLevel = lockLevel(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={needLevel == null ? 'car-card' : `car-card ${styles.lockedCard}`}
+                  data-selected={selectedCard}
+                  data-locked={needLevel != null}
+                  aria-pressed={selectedCard}
+                  onClick={() => {
+                    if (needLevel != null) {
+                      setPreviewId(id);
+                      return;
+                    }
+                    setPreviewId(null);
+                    onSelect(id);
+                  }}
+                  data-nav
+                >
+                  <span className="car-card-visual">
+                    <CarThumb car={car} number={car.number ?? 1} scale={3} staticView />
+                  </span>
+                  <span className="car-card-top">
+                    <strong>{car.name}</strong>
+                    <span>#{car.number ?? 1}</span>
+                  </span>
+                  <span className="car-card-state">
+                    {needLevel != null ? `Level ${needLevel}` : selectedCard ? 'Terpilih' : car.kind}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {hasOverflow && (
+            <button
+              type="button"
+              className="car-carousel-btn car-carousel-next"
+              aria-label="Geser daftar mobil ke kanan"
+              disabled={!canScrollRight}
+              onClick={() => scrollCars(1)}
+            >
+              <span aria-hidden="true">&#9654;</span>
+            </button>
+          )}
         </div>
       </div>
     </section>

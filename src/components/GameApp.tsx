@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AccessorySlot,
   CarId,
+  CarPalette,
   LapCount,
   RaceResults,
   RaceSnapshot,
@@ -14,6 +15,7 @@ import type {
   TrackId,
   WeatherMode,
 } from '../game/types';
+import type { GarageFocus } from '../game/render3d/garageRoom';
 import { CARS, getCarPalette } from '../game/data/cars';
 import { isAccessoryAvailable } from '../game/data/accessories';
 import { applyCosmetics } from '../game/data/cosmetics';
@@ -527,6 +529,23 @@ export default function GameApp() {
       screen === 'tracks' ||
       screen === 'multiplayer';
     engineRef.current?.audioController.setMenuMusic(inMenu);
+    const inGarageRoom =
+      screen === 'garage' ||
+      screen === 'customize-grid' ||
+      screen === 'customize';
+    if (inGarageRoom) {
+      const currentSave = saveRef.current;
+      const cId = currentSave.selectedCarId;
+      const cIdx = currentSave.selectedColors?.[cId] ?? 0;
+      const palette = applyCosmetics(
+        getCarPalette(cId, cIdx),
+        currentSave.cosmetics?.[cId],
+        currentSave.accessories?.[cId],
+      );
+      engineRef.current?.enterGarage(cId, palette, CARS[cId].number ?? 1, 'overview');
+    } else if (screen === 'title' || screen === 'tracks' || screen === 'multiplayer') {
+      engineRef.current?.exitGarage();
+    }
   }, [screen]);
 
   useEffect(() => {
@@ -754,6 +773,21 @@ export default function GameApp() {
 
   const closeCustomizeDetail = () => setScreen('customize-grid');
   const closeCustomizeGrid = () => setScreen(customizeFrom);
+
+  const handleGarageShowcase = useCallback(
+    (showcase: { carId: CarId; palette: CarPalette; number: number }) => {
+      engineRef.current?.updateGarageCar(showcase.carId, showcase.palette, showcase.number);
+    },
+    [],
+  );
+
+  const handleGarageFocus = useCallback((focus: GarageFocus) => {
+    engineRef.current?.setGarageFocus(focus);
+  }, []);
+
+  const handleGarageOrbit = useCallback((deltaYaw: number, deltaPitch: number) => {
+    engineRef.current?.orbitGarage(deltaYaw, deltaPitch);
+  }, []);
 
   const toggleMute = () => {
     const nextSave: SaveData = { ...saveRef.current, audioMuted: !saveRef.current.audioMuted };
@@ -1288,6 +1322,8 @@ export default function GameApp() {
               accessories={save.accessories}
               garageUnlocked={garageUnlocked}
               onOpenCustomize={() => openCustomize('garage')}
+              onShowcaseChange={handleGarageShowcase}
+              onOrbit={handleGarageOrbit}
               xp={save.xp ?? 0}
               unlocks={save.unlocks}
               selectedTire={save.selectedTire ?? 'standard'}
@@ -1301,12 +1337,17 @@ export default function GameApp() {
           {screen === 'customize-grid' && (
             <GarageCatalogScreen
               selectedCarId={save.selectedCarId}
+              selectedColors={save.selectedColors ?? {}}
+              cosmetics={save.cosmetics ?? {}}
+              accessories={save.accessories ?? {}}
               carUsage={save.carUsage ?? {}}
               xp={save.xp ?? 0}
               unlocks={save.unlocks}
               returnLabel={customizeFrom === 'garage' ? 'Pilih mobil' : 'Kembali'}
               onOpenCar={openCustomizeDetail}
               onBack={closeCustomizeGrid}
+              onShowcaseChange={handleGarageShowcase}
+              onOrbit={handleGarageOrbit}
             />
           )}
           {screen === 'customize' && (
@@ -1324,6 +1365,9 @@ export default function GameApp() {
               onSelectCosmetic={selectCosmetic}
               onSelectAccessory={selectAccessory}
               onBack={closeCustomizeDetail}
+              onShowcaseChange={handleGarageShowcase}
+              onFocusChange={handleGarageFocus}
+              onOrbit={handleGarageOrbit}
             />
           )}
           {screen === 'tracks' && (

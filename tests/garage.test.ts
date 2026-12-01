@@ -10,6 +10,7 @@ import { CAR_COLORS, CAR_ORDER, CARS, deriveCarRole, getCarPalette } from '../sr
 import { applyCosmetics, carHasGlass } from '../src/game/data/cosmetics';
 import { applyCarUsage, describeRequirement, getUsage, isAccessoryUnlocked, isGlassUnlocked, isRimUnlocked } from '../src/game/garage';
 import { ACCESSORY_ANCHORS, ACCESSORY_BUILDERS } from '../src/game/render3d/accessories';
+import { GARAGE_CAMERA_PRESETS, type GarageFocus } from '../src/game/render3d/garageRoom';
 import { GREENHOUSE } from '../src/game/render3d/greenhouse';
 import { mergeSaves } from '../src/game/auth/sync';
 import { isCarUnlocked, isGarageUnlocked, unlocksBetween, xpForLevel } from '../src/game/progression';
@@ -269,5 +270,17 @@ describe('garage feature unlocks, per-car usage, and cosmetics', () => {
 
     const gated = normalizeSave({ version: 2, selectedCarId: 'king', xp: 0 });
     expect(gated.selectedCarId).toBe('mcqueen');
+  });
+
+  it('defines valid 3D garage camera framing presets for every focus angle', () => {
+    const focuses: GarageFocus[] = ['overview', 'glass', 'rim', 'roof', 'front', 'rear', 'side'];
+    for (const focus of focuses) {
+      const preset = GARAGE_CAMERA_PRESETS[focus];
+      expect(preset.distance).toBeGreaterThan(5);
+      expect(preset.distance).toBeLessThan(15);
+      expect(preset.pitch).toBeGreaterThan(0.08);
+      expect(preset.pitch).toBeLessThan(0.8);
+      expect(Number.isFinite(preset.yaw)).toBe(true);
+    }
   });
 });
