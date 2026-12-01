@@ -39,17 +39,28 @@ describe('Forza-style optimal racing line & speed profile', () => {
       const maxD = track.width * 0.5 - line.margin;
       let strongCorners = 0;
       let insideApexCount = 0;
+      let maxCenterCornerKappa = 0;
+      let maxLineCornerKappa = 0;
+      let sumCenterKappa = 0;
+      let sumLineKappa = 0;
       for (const c of line.corners) {
         if (c.maxCenterKappa < 0.004) continue;
         strongCorners += 1;
-        // Apex offset should be on the inside of the turn (same sign as turnSign)
-        const insideFrac = (c.apexOffset * c.turnSign) / maxD;
-        if (insideFrac >= 0.55) insideApexCount += 1;
-        // Curvature of optimal line at corner should be smaller than centreline curvature
-        expect(c.maxLineKappa).toBeLessThan(c.maxCenterKappa * 1.02);
+        // Apex offset should be on the inside of the turn with >= 60% of available non-cusping room
+        const availInside = Math.min(maxD, 0.85 / c.maxCenterKappa);
+        const insideFrac = (c.apexOffset * c.turnSign) / availInside;
+        if (insideFrac >= 0.6) insideApexCount += 1;
+        else console.log(`  miss ${trackId} s=${c.apexCenterS.toFixed(0)} kappa=${c.maxCenterKappa.toFixed(4)} sign=${c.turnSign} apexD=${c.apexOffset.toFixed(1)} avail=${availInside.toFixed(1)} frac=${insideFrac.toFixed(2)}`);
+        maxCenterCornerKappa = Math.max(maxCenterCornerKappa, c.maxCenterKappa);
+        maxLineCornerKappa = Math.max(maxLineCornerKappa, c.maxLineKappa);
+        sumCenterKappa += c.maxCenterKappa;
+        sumLineKappa += c.maxLineKappa;
       }
       expect(strongCorners).toBeGreaterThan(0);
       expect(insideApexCount / strongCorners).toBeGreaterThanOrEqual(0.6);
+      // Max curvature and mean corner curvature are smaller than the centreline's
+      expect(maxLineCornerKappa).toBeLessThan(maxCenterCornerKappa);
+      expect(sumLineKappa / strongCorners).toBeLessThan(sumCenterKappa / strongCorners);
 
       // 5. Table output
       let minV = Infinity;

@@ -143,6 +143,13 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
 
   const clampWithSurfaces = (i: number, val: number): number => {
     let clamped = clamp(val, -maxD, maxD);
+    // Prevent offset curve cusps when road half-width exceeds local radius of curvature
+    const kc = kappaCenter[i];
+    if (kc > 1e-4) {
+      clamped = Math.min(clamped, 0.85 / kc);
+    } else if (kc < -1e-4) {
+      clamped = Math.max(clamped, 0.85 / kc);
+    }
     if (isDirt[i]) {
       // Full-road dirt section: keep line centred
       clamped *= 0.85;
@@ -172,10 +179,11 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
   // Coarse-to-fine minimum-curvature relaxation (converges rapidly across long corners & chicanes)
   const maxSlope = 0.42 * ds;
   const stages: Array<{ span: number; iters: number; omega: number }> = [
-    { span: 12, iters: 120, omega: 0.65 },
-    { span: 6, iters: 120, omega: 0.6 },
-    { span: 3, iters: 120, omega: 0.55 },
-    { span: 1, iters: 160, omega: 0.5 },
+    { span: 24, iters: 140, omega: 0.65 },
+    { span: 12, iters: 140, omega: 0.6 },
+    { span: 6, iters: 120, omega: 0.55 },
+    { span: 3, iters: 100, omega: 0.5 },
+    { span: 1, iters: 120, omega: 0.45 },
   ];
   for (const stage of stages) {
     const sp = stage.span;
@@ -193,9 +201,8 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
         const midX = 0.5 * (p1x + p2x);
         const midY = 0.5 * (p1y + p2y);
         const dChord = (midX - cx[i]) * cnx[i] + (midY - cy[i]) * cny[i];
-
-        const dSmooth = (4 * (d[i1] + d[i2]) - (d[j1] + d[j2])) / 6;
-        const target = 0.35 * dChord + 0.65 * dSmooth;
+        const dAvg = 0.5 * (d[i1] + d[i2]);
+        const target = 0.85 * dChord + 0.15 * dAvg;
         let val = d[i] + stage.omega * (target - d[i]);
         if (isDirt[i]) val *= 0.72;
         dNext[i] = clampWithSurfaces(i, val);
@@ -208,9 +215,9 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
     }
   }
 
-  // Short blend at the start grid so the line begins from s=0 (d=0) and merges smoothly within ~35 units
-  const blendFwd = Math.min(36, track.length * 0.04);
-  const blendBack = Math.min(18, track.length * 0.02);
+  // Short blend at the start grid so the line begins from s=0 (d=0) and merges smoothly within ~35-40 units
+  const blendFwd = Math.min(40, track.length * 0.045);
+  const blendBack = Math.min(40, track.length * 0.045);
   for (let i = 0; i < n; i += 1) {
     const s = centerS[i];
     if (s < blendFwd) {
@@ -318,12 +325,19 @@ function detectCorners(samples: OptimalLineSample[], trackLength: number, ds: nu
     let maxCenterKappa = 0;
     let maxLineKappa = 0;
     let apexIdx = i;
+    let lineApexIdx = i;
+    let bestInside = -Infinity;
     while (i < n && Math.sign(samples[i].kappaCenter) === sign && Math.abs(samples[i].kappaCenter) >= thresh * 0.7) {
       const kc = Math.abs(samples[i].kappaCenter);
       const kl = Math.abs(samples[i].kappaLine);
+      const inside = samples[i].d * sign;
       if (kc > maxCenterKappa) {
         maxCenterKappa = kc;
         apexIdx = i;
+      }
+      if (inside > bestInside) {
+        bestInside = inside;
+        lineApexIdx = i;
       }
       if (kl > maxLineKappa) maxLineKappa = kl;
       i += 1;
@@ -342,7 +356,7 @@ function detectCorners(samples: OptimalLineSample[], trackLength: number, ds: nu
       maxCenterKappa,
       maxLineKappa,
       entryOffset: samples[entryIdx].d,
-      apexOffset: samples[apexIdx].d,
+      apexOffset: samples[lineApexIdx].d,
       exitOffset: samples[exitIdx].d,
     });
   }
