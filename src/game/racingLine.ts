@@ -195,7 +195,7 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
         const dChord = (midX - cx[i]) * cnx[i] + (midY - cy[i]) * cny[i];
 
         const dSmooth = (4 * (d[i1] + d[i2]) - (d[j1] + d[j2])) / 6;
-        const target = 0.72 * dChord + 0.28 * dSmooth;
+        const target = 0.35 * dChord + 0.65 * dSmooth;
         let val = d[i] + stage.omega * (target - d[i]);
         if (isDirt[i]) val *= 0.72;
         dNext[i] = clampWithSurfaces(i, val);
