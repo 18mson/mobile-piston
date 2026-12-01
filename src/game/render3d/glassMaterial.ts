@@ -62,6 +62,9 @@ export function createGlassMaterial(
   const mat = new THREE.MeshToonMaterial({
     color: tintHex,
     gradientMap,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
 
   const instanceUniforms: GlassInstanceUniforms = {

@@ -1,5 +1,21 @@
-import { addBox, addExhaustPipe, addGreenhouse, addLoft, addProfile, addRoundLamp } from '../primitives';
-import { addFlames, addHoodVinyl, addRoofNumber, addSideMirrors, addSideVinyls } from '../trimAndDecals';
+import * as THREE from 'three';
+import {
+  addBox,
+  addExhaustPipe,
+  addOutline,
+  addProfile,
+  addRoundBezelLamp,
+  buildSmoothProfileGeometry,
+  createRoundedBumperGeometry,
+  createRoundedRectShape,
+  createToonMaterial,
+} from '../primitives';
+import {
+  addRoundedSideMirrors,
+  addRoundedTaillights,
+  buildSmoothCarShell,
+} from '../smoothBody';
+import { addFlames, addHoodVinyl, addRoofNumber, addSideVinyls } from '../trimAndDecals';
 import type { CarBuildContext, CarMaterials, LoftStation } from '../types';
 import { addAxlePair } from '../wheels';
 
@@ -24,7 +40,7 @@ interface CoupeSpec {
   sideVinyl: [number, number, number, number, number];
   hoodVinyl: [number, number, number, number, number?];
   roofNumber: { x: number; y: number; color: string };
-  grille: { size: [number, number, number]; pos: [number, number, number]; outline: number };
+  grille?: { size: [number, number, number]; pos: [number, number, number]; outline: number };
   chromeBar?: { size: [number, number, number]; pos: [number, number, number] };
   roundLamps?: { radius: number; depth: number; pos: [number, number, number] };
   headBoxes?: {
@@ -34,6 +50,7 @@ interface CoupeSpec {
     rotY?: number;
     rotZ?: number;
     outline: number;
+    swept?: boolean;
   };
   tail: { size: [number, number, number]; pos: [number, number, number]; outline: number };
   exhaust?: { radius: number; length: number; pos: [number, number, number] };
@@ -50,15 +67,6 @@ const COUPE_SPECS: Record<
   CoupeSpec
 > = {
   mcqueen: {
-    splitter: {
-      mat: 'darkTrim',
-      outline: 0.04,
-      stations: [
-        { x: 2.86, yBot: 0.32, yTop: 0.44, wBot: 1.18, wMid: 1.24, wTop: 1.2, crown: 0.02 },
-        { x: 2.4, yBot: 0.34, yTop: 0.48, wBot: 1.44, wMid: 1.5, wTop: 1.46, crown: 0.02 },
-        { x: -2.65, yBot: 0.34, yTop: 0.48, wBot: 1.44, wMid: 1.5, wTop: 1.46, crown: 0.02 },
-      ],
-    },
     body: [
       { x: 2.82, yBot: 0.44, yTop: 0.78, wBot: 1.18, wMid: 1.26, wTop: 1.12, crown: 0.08 },
       { x: 2.46, yBot: 0.44, yTop: 0.98, wBot: 1.46, wMid: 1.6, wTop: 1.42, crown: 0.1 },
@@ -96,9 +104,16 @@ const COUPE_SPECS: Record<
     mirrors: { x: 0.7, y: 1.22, z: 1.44, mat: 'body' },
     sideVinyl: [-0.05, 0.86, 1.68, 2.2, 0.68],
     hoodVinyl: [1.82, 1.21, 1.35, 1.45, 0],
-    roofNumber: { x: -0.38, y: 1.92, color: '#f7c933' },
-    grille: { size: [0.1, 0.22, 1.42], pos: [2.85, 0.58, 0], outline: 0.03 },
-    headBoxes: { size: [0.14, 0.18, 0.5], pos: [2.78, 0.82, 0.94], mat: 'light', rotY: -0.22, rotZ: -0.25, outline: 0.03 },
+    roofNumber: { x: -0.38, y: 1.81, color: '#f7c933' },
+    headBoxes: {
+      size: [0.06, 0.2, 0.6],
+      pos: [2.8, 0.71, 0.88],
+      mat: 'light',
+      rotY: -0.14,
+      rotZ: -0.2,
+      outline: 0.02,
+      swept: true,
+    },
     tail: { size: [0.12, 0.18, 0.54], pos: [-2.76, 0.92, 0.9], outline: 0.03 },
     exhaust: { radius: 0.08, length: 0.4, pos: [-0.55, 0.42, 1.62] },
     wheels: {
@@ -136,7 +151,7 @@ const COUPE_SPECS: Record<
     sideVinyl: [-0.05, 0.84, 1.6, 1.95, 0.62],
     hoodVinyl: [1.7, 1.19, 1.3, 1.35],
     roofNumber: { x: -0.3, y: 1.94, color: '#15222a' },
-    grille: { size: [0.1, 0.18, 1.36], pos: [2.68, 0.56, 0], outline: 0.025 },
+    grille: { size: [0.05, 0.11, 1.16], pos: [2.65, 0.49, 0], outline: 0.018 },
     headBoxes: { size: [0.34, 0.2, 0.44], pos: [2.46, 0.88, 0.96], mat: 'light', rotY: -0.24, rotZ: -0.26, outline: 0.03 },
     tail: { size: [0.14, 0.18, 0.58], pos: [-2.62, 0.92, 0.9], outline: 0.03 },
     exhaust: { radius: 0.09, length: 0.36, pos: [-2.64, 0.46, 0.7] },
@@ -262,7 +277,7 @@ const COUPE_SPECS: Record<
     sideVinyl: [-0.05, 0.82, 1.63, 2.1, 0.62],
     hoodVinyl: [1.78, 1.18, 1.35, 1.35],
     roofNumber: { x: -0.34, y: 1.79, color: '#15222a' },
-    grille: { size: [0.1, 0.18, 1.42], pos: [2.76, 0.58, 0], outline: 0.025 },
+    grille: { size: [0.05, 0.1, 1.24], pos: [2.73, 0.5, 0], outline: 0.018 },
     headBoxes: { size: [0.14, 0.15, 0.52], pos: [2.7, 0.8, 0.98], mat: 'light', outline: 0.025 },
     tail: { size: [0.12, 0.18, 0.6], pos: [-2.74, 0.88, 0.92], outline: 0.025 },
     wheels: {
@@ -313,7 +328,7 @@ const COUPE_SPECS: Record<
     sideVinyl: [-0.05, 0.8, 1.69, 2.25, 0.6],
     hoodVinyl: [1.88, 1.1, 1.4, 1.45],
     roofNumber: { x: -0.4, y: 1.71, color: '#ffffff' },
-    grille: { size: [0.1, 0.18, 1.46], pos: [2.88, 0.54, 0], outline: 0.025 },
+    grille: { size: [0.05, 0.12, 1.32], pos: [2.85, 0.5, 0], outline: 0.018 },
     headBoxes: { size: [0.14, 0.1, 0.64], pos: [2.82, 0.72, 0.98], mat: 'stripe', outline: 0.025 },
     tail: { size: [0.12, 0.12, 0.7], pos: [-2.86, 0.86, 0.96], outline: 0.025 },
     wheels: {
@@ -461,24 +476,81 @@ export function buildCoupeRacer(
   const { mats, palette } = ctx;
 
   if (spec.splitter) {
-    addLoft(ctx, spec.splitter.stations, mats[spec.splitter.mat], spec.splitter.outline);
-  }
-  if (spec.frontBumper) {
-    addBox(ctx, spec.frontBumper.size, spec.frontBumper.pos, mats.chrome, true, true, spec.frontBumper.outline);
+    const s0 = spec.splitter.stations[0];
+    const s1 = spec.splitter.stations[spec.splitter.stations.length - 1];
+    const halfW = Math.max(...spec.splitter.stations.map((s) => s.wMid));
+    const spShape = new THREE.Shape();
+    spShape.moveTo(s1.x, s1.yBot);
+    spShape.lineTo(s0.x, s0.yBot);
+    spShape.quadraticCurveTo(s0.x + 0.06, (s0.yBot + s0.yTop) * 0.5, s0.x - 0.04, s0.yTop);
+    spShape.lineTo(s1.x, s1.yTop);
+    spShape.closePath();
+    const spGeo = buildSmoothProfileGeometry({
+      shape: spShape,
+      width: Math.max(0.6, (halfW - 0.08) * 2),
+      bevelSize: 0.06,
+      bevelThickness: 0.06,
+      bevelSegments: 3,
+      curveSegments: 8,
+      bottomY: s0.yBot,
+      beltY: s0.yTop,
+      roofY: s0.yTop + 0.04,
+      tumblehome: 0.02,
+      lowerBulge: 0.02,
+      beltCrease: 0,
+      roofDome: 0,
+    });
+    const spMesh = new THREE.Mesh(spGeo, mats[spec.splitter.mat]);
+    spMesh.castShadow = true;
+    spMesh.receiveShadow = true;
+    addOutline(spMesh, mats.outline, spec.splitter.outline);
+    ctx.body.add(spMesh);
   }
 
-  addLoft(ctx, spec.body, mats.body, 0.075);
+  if (spec.frontBumper) {
+    const [bx, by, bz] = spec.frontBumper.pos;
+    const bGeo = createRoundedBumperGeometry(
+      bx + 0.06,
+      bx - 0.34,
+      spec.frontBumper.size[2] * 0.5,
+      by,
+      Math.max(0.06, spec.frontBumper.size[1] * 0.45),
+      1,
+    );
+    const bMesh = new THREE.Mesh(bGeo, mats.chrome);
+    bMesh.castShadow = true;
+    addOutline(bMesh, mats.outline, spec.frontBumper.outline);
+    ctx.body.add(bMesh);
+  }
+
+  buildSmoothCarShell(ctx, {
+    bodyStations: spec.body,
+    greenhouseStations: spec.greenhouse,
+    roofStations: spec.roof.stations,
+    roofMat: mats[spec.roof.mat],
+  });
 
   if (spec.hoodVents) {
     const [vx, vy, vz] = spec.hoodVents.pos;
+    const ventShape = createRoundedRectShape(spec.hoodVents.size[2], spec.hoodVents.size[1], 0.02);
+    const ventGeo = new THREE.ExtrudeGeometry(ventShape, {
+      depth: spec.hoodVents.size[0],
+      bevelEnabled: true,
+      bevelSize: 0.015,
+      bevelThickness: 0.015,
+      bevelSegments: 2,
+      curveSegments: 5,
+    });
+    ventGeo.rotateY(Math.PI / 2);
     for (const side of [-1, 1]) {
-      const vent = addBox(ctx, spec.hoodVents.size, [vx, vy, side * vz], mats.darkTrim, false, false, 0.02);
+      const vent = new THREE.Mesh(ventGeo.clone(), mats.darkTrim);
+      vent.position.set(vx, vy, side * vz);
       vent.rotation.z = spec.hoodVents.rotZ;
+      addOutline(vent, mats.outline, 0.018);
+      ctx.body.add(vent);
     }
+    ventGeo.dispose();
   }
-
-  addGreenhouse(ctx, spec.greenhouse, 0.055);
-  addLoft(ctx, spec.roof.stations, mats[spec.roof.mat], spec.roof.outline);
 
   if (spec.dorsalFin) {
     addProfile(ctx, spec.dorsalFin.points, spec.dorsalFin.width, mats.stripe, 0.02, true, 0.03);
@@ -506,37 +578,121 @@ export function buildCoupeRacer(
     ctx.stockParts['rear-wing'] = parts;
   }
 
-  addSideMirrors(ctx, spec.mirrors.x, spec.mirrors.y, spec.mirrors.z, mats[spec.mirrors.mat]);
+  addRoundedSideMirrors(ctx, spec.mirrors.x, spec.mirrors.y, spec.mirrors.z, mats[spec.mirrors.mat]);
   addSideVinyls(ctx, ...spec.sideVinyl);
   addHoodVinyl(ctx, ...spec.hoodVinyl);
   addRoofNumber(ctx, spec.roofNumber.x, spec.roofNumber.y, 0, spec.roofNumber.color);
 
-  addBox(ctx, spec.grille.size, spec.grille.pos, mats.darkTrim, false, false, spec.grille.outline);
+  if (spec.grille) {
+    // Rounded front grille
+    const gShape = createRoundedRectShape(spec.grille.size[2], spec.grille.size[1], Math.min(0.06, spec.grille.size[1] * 0.32));
+    const gGeo = new THREE.ExtrudeGeometry(gShape, {
+      depth: spec.grille.size[0],
+      bevelEnabled: true,
+      bevelSize: 0.015,
+      bevelThickness: 0.015,
+      bevelSegments: 2,
+      curveSegments: 5,
+    });
+    gGeo.translate(0, 0, -spec.grille.size[0] * 0.5);
+    gGeo.rotateY(Math.PI / 2);
+    const gMesh = new THREE.Mesh(gGeo, mats.darkTrim);
+    gMesh.position.set(...spec.grille.pos);
+    addOutline(gMesh, mats.outline, spec.grille.outline);
+    ctx.body.add(gMesh);
+  }
+
   if (spec.chromeBar) {
-    addBox(ctx, spec.chromeBar.size, spec.chromeBar.pos, mats.chrome, false);
+    const cbGeo = createRoundedBumperGeometry(
+      spec.chromeBar.pos[0] + 0.03,
+      spec.chromeBar.pos[0] - 0.08,
+      spec.chromeBar.size[2] * 0.5,
+      spec.chromeBar.pos[1],
+      Math.max(0.03, spec.chromeBar.size[1] * 0.45),
+      1,
+    );
+    const cbMesh = new THREE.Mesh(cbGeo, mats.chrome);
+    addOutline(cbMesh, mats.outline, 0.02);
+    ctx.body.add(cbMesh);
   }
 
   for (const side of [-1, 1]) {
     if (spec.roundLamps) {
       const [lx, ly, lz] = spec.roundLamps.pos;
-      addRoundLamp(ctx, spec.roundLamps.radius, spec.roundLamps.depth, [lx, ly, side * lz]);
+      addRoundBezelLamp(ctx, spec.roundLamps.radius, [lx, ly, side * lz], mats.chrome);
     }
     if (spec.headBoxes) {
-      const { size, pos, mat, rotY, rotZ, outline } = spec.headBoxes;
-      const head = addBox(ctx, size, [pos[0], pos[1], side * pos[2]], mats[mat], false, false, outline);
-      if (rotY !== undefined) head.rotation.y = side * rotY;
-      if (rotZ !== undefined) head.rotation.z = rotZ;
+      const { size, pos, mat, rotY, rotZ, outline, swept } = spec.headBoxes;
+      if (swept) {
+        // Tapered swept sticker-style headlights: flat straight bottom, slanted top (larger on outer side, smaller inward)
+        const sgn = -side;
+        const hw = size[2] * 0.5;
+        const hh = size[1] * 0.5;
+        const splitU = sgn * hw * 0.44;
+
+        const mainShape = new THREE.Shape();
+        mainShape.moveTo(-sgn * hw, -hh);
+        mainShape.lineTo(splitU, -hh);
+        mainShape.lineTo(splitU, hh * 0.78);
+        mainShape.lineTo(-sgn * hw, -hh * 0.15);
+        mainShape.closePath();
+
+        const amberShape = new THREE.Shape();
+        amberShape.moveTo(splitU, -hh);
+        amberShape.lineTo(sgn * hw * 0.92, -hh);
+        amberShape.quadraticCurveTo(sgn * hw, -hh, sgn * hw, -hh * 0.72);
+        amberShape.lineTo(sgn * hw, hh * 0.75);
+        amberShape.quadraticCurveTo(sgn * hw, hh, sgn * hw * 0.84, hh);
+        amberShape.lineTo(splitU, hh * 0.78);
+        amberShape.closePath();
+
+        const extrudeOpts = {
+          depth: size[0],
+          bevelEnabled: true,
+          bevelSize: 0.008,
+          bevelThickness: 0.008,
+          bevelSegments: 2,
+          curveSegments: 6,
+        };
+
+        const mainGeo = new THREE.ExtrudeGeometry(mainShape, extrudeOpts);
+        mainGeo.translate(0, 0, -size[0] * 0.5);
+        mainGeo.rotateY(Math.PI / 2);
+        const mainMesh = new THREE.Mesh(mainGeo, mats[mat]);
+        mainMesh.position.set(pos[0], pos[1], side * pos[2]);
+        if (rotY !== undefined) mainMesh.rotation.y = side * rotY;
+        if (rotZ !== undefined) mainMesh.rotation.z = rotZ;
+        addOutline(mainMesh, mats.outline, outline);
+        ctx.body.add(mainMesh);
+
+        const amberGeo = new THREE.ExtrudeGeometry(amberShape, extrudeOpts);
+        amberGeo.translate(0, 0, -size[0] * 0.5);
+        amberGeo.rotateY(Math.PI / 2);
+        const amberMesh = new THREE.Mesh(amberGeo, createToonMaterial('#f59e0b'));
+        amberMesh.position.set(pos[0], pos[1], side * pos[2]);
+        if (rotY !== undefined) amberMesh.rotation.y = side * rotY;
+        if (rotZ !== undefined) amberMesh.rotation.z = rotZ;
+        addOutline(amberMesh, mats.outline, outline);
+        ctx.body.add(amberMesh);
+      } else {
+        const hShape = createRoundedRectShape(size[2], size[1], Math.min(0.06, size[1] * 0.35));
+        const hGeo = new THREE.ExtrudeGeometry(hShape, {
+          depth: size[0],
+          bevelEnabled: true,
+          bevelSize: 0.02,
+          bevelThickness: 0.02,
+          bevelSegments: 2,
+          curveSegments: 5,
+        });
+        hGeo.rotateY(Math.PI / 2);
+        const head = new THREE.Mesh(hGeo, mats[mat]);
+        head.position.set(pos[0], pos[1], side * pos[2]);
+        if (rotY !== undefined) head.rotation.y = side * rotY;
+        if (rotZ !== undefined) head.rotation.z = rotZ;
+        addOutline(head, mats.outline, outline);
+        ctx.body.add(head);
+      }
     }
-    const tail = addBox(
-      ctx,
-      spec.tail.size,
-      [spec.tail.pos[0], spec.tail.pos[1], side * spec.tail.pos[2]],
-      mats.tail,
-      false,
-      false,
-      spec.tail.outline,
-    );
-    ctx.brakeLights.push(tail);
     if (spec.exhaust) {
       addExhaustPipe(ctx, spec.exhaust.radius, spec.exhaust.length, [
         spec.exhaust.pos[0],
@@ -545,6 +701,15 @@ export function buildCoupeRacer(
       ]);
     }
   }
+
+  addRoundedTaillights(
+    ctx,
+    spec.tail.pos[0],
+    spec.tail.pos[1],
+    spec.tail.pos[2],
+    spec.tail.size[2],
+    spec.tail.size[1],
+  );
 
   const resolveRim = (key: string) =>
     key === 'body' ? palette.body : key === 'stripe' ? palette.stripe : key;

@@ -42,6 +42,10 @@ export interface WheelSpec {
   z: number;
   rimColor: string;
   whitewall?: boolean;
+  wallOffset?: number;
+  lipWidth?: number;
+  archFlare?: number;
+  archTopTuck?: number;
 }
 
 export interface CarBuildContext {

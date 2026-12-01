@@ -9,13 +9,14 @@ let sharedToonRamp: THREE.DataTexture | null = null;
 
 export function getToonRamp(): THREE.DataTexture {
   if (sharedToonRamp) return sharedToonRamp;
-  // Three crisp cel-shading bands: shadow, midtone, highlight.
+  // Four crisp cel-shading bands: deep shadow, shadow, midtone, highlight.
   const data = new Uint8Array([
-    115, 115, 115, 255,
-    200, 200, 200, 255,
+    92, 92, 92, 255,
+    148, 148, 148, 255,
+    206, 206, 206, 255,
     255, 255, 255, 255,
   ]);
-  const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
+  const tex = new THREE.DataTexture(data, 4, 1, THREE.RGBAFormat);
   tex.minFilter = THREE.NearestFilter;
   tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;

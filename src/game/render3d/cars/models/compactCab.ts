@@ -16,63 +16,91 @@ import {
   mergeStaticGeometries,
 } from '../primitives';
 import { setGlassBounds } from '../../glassMaterial';
-import { addFlames, addRoofNumber, addSideMirrors, addSideVinyls } from '../trimAndDecals';
+import {
+  addRoundedSideMirrors,
+  addRoundedTaillights,
+  buildCurvedGlassGridPane,
+  buildSmoothCarShell,
+} from '../smoothBody';
+import { addFlames, addRoofNumber, addSideVinyls } from '../trimAndDecals';
 import type { CarBuildContext } from '../types';
 import { addAxlePair } from '../wheels';
 
 function buildLuigi(ctx: CarBuildContext): void {
-  const { mats, palette } = ctx;
+  const { mats } = ctx;
   const length = 4.1;
   const width = 2.85;
 
-  addTube(ctx, [2.16, 0.52, -0.95], [2.16, 0.52, 0.95], 0.07, mats.chrome);
-  addTube(ctx, [-2.12, 0.52, -0.95], [-2.12, 0.52, 0.95], 0.07, mats.chrome);
+  const frontBumper = new THREE.Mesh(createRoundedBumperGeometry(2.16, 1.88, 1.02, 0.5, 0.075, 1), mats.chrome);
+  frontBumper.castShadow = true;
+  addOutline(frontBumper, mats.outline, 0.03);
+  ctx.body.add(frontBumper);
 
-  addLoft(
-    ctx,
-    [
+  const rearBumper = new THREE.Mesh(createRoundedBumperGeometry(-2.12, -1.84, 1.02, 0.52, 0.075, -1), mats.chrome);
+  rearBumper.castShadow = true;
+  addOutline(rearBumper, mats.outline, 0.03);
+  ctx.body.add(rearBumper);
+
+  buildSmoothCarShell(ctx, {
+    bodyStations: [
       { x: 2.08, yBot: 0.44, yTop: 0.84, wBot: 0.98, wMid: 1.08, wTop: 0.94, crown: 0.1 },
       { x: 1.65, yBot: 0.44, yTop: 1.1, wBot: 1.2, wMid: 1.32, wTop: 1.18, crown: 0.1 },
       { x: 0.85, yBot: 0.44, yTop: 1.24, wBot: 1.24, wMid: 1.36, wTop: 1.24, crown: 0.08 },
       { x: -1.45, yBot: 0.44, yTop: 1.24, wBot: 1.24, wMid: 1.36, wTop: 1.24, crown: 0.08 },
       { x: -2.05, yBot: 0.48, yTop: 0.98, wBot: 1.04, wMid: 1.14, wTop: 1.0, crown: 0.08 },
     ],
-    mats.body,
-    0.07,
-  );
-
-  addGreenhouse(
-    ctx,
-    [
+    greenhouseStations: [
       { x: 0.92, yBot: 1.22, yTop: 1.32, wBot: 1.12, wMid: 1.06, wTop: 0.98, crown: 0.04 },
       { x: 0.4, yBot: 1.22, yTop: 1.84, wBot: 1.1, wMid: 0.98, wTop: 0.88, crown: 0.08 },
       { x: -1.04, yBot: 1.22, yTop: 1.84, wBot: 1.1, wMid: 0.98, wTop: 0.88, crown: 0.08 },
       { x: -1.68, yBot: 1.22, yTop: 1.32, wBot: 1.1, wMid: 1.04, wTop: 0.96, crown: 0.04 },
     ],
-    0.055,
-  );
-
-  addLoft(
-    ctx,
-    [
+    roofStations: [
       { x: 0.46, yBot: 1.82, yTop: 1.94, wBot: 0.9, wMid: 0.86, wTop: 0.8, crown: 0.06 },
       { x: -0.35, yBot: 1.82, yTop: 1.96, wBot: 0.9, wMid: 0.86, wTop: 0.8, crown: 0.06 },
       { x: -1.1, yBot: 1.82, yTop: 1.93, wBot: 0.9, wMid: 0.86, wTop: 0.8, crown: 0.06 },
     ],
-    mats.body,
-    0.05,
-  );
-  addBox(ctx, [1.0, 0.06, 1.2], [-0.34, 2.01, 0], mats.stripe, true, true, 0.025);
-  addSideMirrors(ctx, 0.74, 1.26, 1.22, mats.chrome);
+    roofMat: mats.body,
+    lowerBulge: 0.09,
+    roofDome: 0.08,
+  });
+
+  const roofStripeGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.18, 0.96, 0.14), {
+    depth: 0.05,
+    bevelEnabled: true,
+    bevelSize: 0.015,
+    bevelThickness: 0.015,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
+  roofStripeGeo.rotateX(-Math.PI / 2);
+  const roofStripe = new THREE.Mesh(roofStripeGeo, mats.stripe);
+  roofStripe.position.set(-0.34, 1.99, 0);
+  addOutline(roofStripe, mats.outline, 0.02);
+  ctx.body.add(roofStripe);
+
+  addRoundedSideMirrors(ctx, 0.74, 1.26, 1.22, mats.chrome);
   addSideVinyls(ctx, -0.05, 0.88, 1.39, 1.65, 0.6);
   addRoofNumber(ctx, -0.34, 2.08, 0, '#15222a');
 
-  addBox(ctx, [0.1, 0.14, 0.7], [2.1, 0.92, 0], mats.chrome, false, false, 0.025);
+  const grilleGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(0.7, 0.13, 0.05), {
+    depth: 0.08,
+    bevelEnabled: true,
+    bevelSize: 0.015,
+    bevelThickness: 0.015,
+    bevelSegments: 2,
+    curveSegments: 5,
+  });
+  grilleGeo.rotateY(Math.PI / 2);
+  const grilleMesh = new THREE.Mesh(grilleGeo, mats.chrome);
+  grilleMesh.position.set(2.08, 0.92, 0);
+  addOutline(grilleMesh, mats.outline, 0.02);
+  ctx.body.add(grilleMesh);
+
   for (const side of [-1, 1]) {
-    addRoundLamp(ctx, 0.17, 0.18, [2.04, 0.94, side * 0.78]);
-    const tail = addBox(ctx, [0.12, 0.22, 0.24], [-2.08, 0.9, side * 0.8], mats.tail, false, false, 0.025);
-    ctx.brakeLights.push(tail);
+    addRoundBezelLamp(ctx, 0.17, [2.04, 0.94, side * 0.78], mats.chrome);
   }
+  addRoundedTaillights(ctx, -2.06, 0.9, 0.8, 0.24, 0.22);
 
   addAxlePair(
     ctx,
@@ -87,38 +115,27 @@ function buildGuido(ctx: CarBuildContext): void {
   const length = 3.7;
   const width = 2.7;
 
-  addLoft(
-    ctx,
-    [
+  buildSmoothCarShell(ctx, {
+    bodyStations: [
       { x: 1.56, yBot: 0.42, yTop: 0.86, wBot: 0.88, wMid: 0.96, wTop: 0.86, crown: 0.06 },
       { x: 0.9, yBot: 0.42, yTop: 1.02, wBot: 1.06, wMid: 1.14, wTop: 1.04, crown: 0.06 },
       { x: -1.35, yBot: 0.42, yTop: 1.08, wBot: 1.08, wMid: 1.16, wTop: 1.06, crown: 0.06 },
       { x: -1.84, yBot: 0.46, yTop: 0.98, wBot: 0.94, wMid: 1.02, wTop: 0.92, crown: 0.05 },
     ],
-    mats.body,
-    0.07,
-  );
-
-  addGreenhouse(
-    ctx,
-    [
+    greenhouseStations: [
       { x: 1.06, yBot: 0.98, yTop: 1.12, wBot: 0.92, wMid: 0.88, wTop: 0.82, crown: 0.03 },
       { x: 0.62, yBot: 1.0, yTop: 1.68, wBot: 0.92, wMid: 0.84, wTop: 0.76, crown: 0.06 },
       { x: -0.76, yBot: 1.0, yTop: 1.68, wBot: 0.92, wMid: 0.84, wTop: 0.76, crown: 0.06 },
       { x: -1.16, yBot: 1.02, yTop: 1.14, wBot: 0.92, wMid: 0.88, wTop: 0.82, crown: 0.03 },
     ],
-    0.05,
-  );
-
-  addLoft(
-    ctx,
-    [
+    roofStations: [
       { x: 0.66, yBot: 1.66, yTop: 1.78, wBot: 0.78, wMid: 0.74, wTop: 0.68, crown: 0.05 },
       { x: -0.8, yBot: 1.66, yTop: 1.78, wBot: 0.78, wMid: 0.74, wTop: 0.68, crown: 0.05 },
     ],
-    mats.stripe,
-    0.045,
-  );
+    roofMat: mats.stripe,
+    lowerBulge: 0.08,
+    roofDome: 0.07,
+  });
 
   addSideVinyls(ctx, -0.15, 0.82, 1.19, 1.45, 0.54);
   addRoofNumber(ctx, -0.1, 1.85, 0, '#15222a');
@@ -127,13 +144,12 @@ function buildGuido(ctx: CarBuildContext): void {
   for (const side of [-1, 1]) {
     addTube(ctx, [1.68, 0.46, side * 0.54], [1.64, 1.62, side * 0.54], 0.07, mats.darkTrim);
     forks.push(addBox(ctx, [0.74, 0.07, 0.16], [2.02, 0.46, side * 0.44], mats.chrome, true, true, 0.025));
-    addRoundLamp(ctx, 0.14, 0.16, [1.62, 0.86, side * 0.74], 0.03);
-    const tail = addBox(ctx, [0.12, 0.22, 0.24], [-1.88, 0.9, side * 0.7], mats.tail, false, false, 0.025);
-    ctx.brakeLights.push(tail);
+    addRoundBezelLamp(ctx, 0.14, [1.62, 0.86, side * 0.74], mats.chrome);
   }
+  addRoundedTaillights(ctx, -1.86, 0.9, 0.7, 0.22, 0.2);
   ctx.stockParts['front-forks'] = forks;
-  addBox(ctx, [0.1, 0.12, 1.16], [1.66, 1.54, 0], mats.darkTrim, true, true, 0.025);
-  addBox(ctx, [0.1, 0.16, 1.16], [1.7, 0.62, 0], mats.darkTrim, true, true, 0.025);
+  addTube(ctx, [1.66, 1.54, -0.58], [1.66, 1.54, 0.58], 0.06, mats.darkTrim);
+  addTube(ctx, [1.7, 0.62, -0.58], [1.7, 0.62, 0.58], 0.07, mats.darkTrim);
 
   addAxlePair(
     ctx,
@@ -148,75 +164,194 @@ function buildMater(ctx: CarBuildContext): void {
   const length = 5.9;
   const width = 3.65;
 
-  addBox(ctx, [0.34, 0.2, 2.86], [2.92, 0.54, 0], mats.chrome, true, true, 0.035);
+  const frontBumper = new THREE.Mesh(createRoundedBumperGeometry(2.98, 2.52, 1.68, 0.52, 0.11, 1), mats.shade);
+  frontBumper.castShadow = true;
+  addOutline(frontBumper, mats.outline, 0.035);
+  ctx.body.add(frontBumper);
 
-  addLoft(
-    ctx,
-    [
-      { x: 2.84, yBot: 0.52, yTop: 1.12, wBot: 1.24, wMid: 1.36, wTop: 1.18, crown: 0.12 },
-      { x: 2.2, yBot: 0.52, yTop: 1.32, wBot: 1.48, wMid: 1.62, wTop: 1.42, crown: 0.12 },
-      { x: 1.15, yBot: 0.52, yTop: 1.42, wBot: 1.54, wMid: 1.66, wTop: 1.5, crown: 0.1 },
-      { x: -0.58, yBot: 0.52, yTop: 1.42, wBot: 1.54, wMid: 1.66, wTop: 1.5, crown: 0.08 },
+  // Continuous full-length dark chassis frame rail & sill so there is no empty space under the cab
+  addBox(ctx, [5.62, 0.14, 2.88], [-0.06, 0.45, 0], mats.darkTrim, true, true, 0.025);
+
+  const bedShape = new THREE.Shape();
+  bedShape.moveTo(-2.9, 0.51);
+  bedShape.lineTo(-0.46, 0.51);
+  bedShape.lineTo(-0.46, 1.07);
+  bedShape.lineTo(-2.9, 1.07);
+  bedShape.closePath();
+  const bedGeo = buildSmoothProfileGeometry({
+    shape: bedShape,
+    width: 3.1,
+    bevelSize: 0.03,
+    bevelThickness: 0.03,
+    bevelSegments: 2,
+    curveSegments: 4,
+    bottomY: 0.48,
+    beltY: 1.06,
+    roofY: 1.1,
+    tumblehome: 0.01,
+    lowerBulge: 0,
+    beltCrease: 0,
+    roofDome: 0,
+  });
+  const bedMesh = new THREE.Mesh(bedGeo, mats.shade);
+  bedMesh.castShadow = true;
+  bedMesh.receiveShadow = true;
+  addOutline(bedMesh, mats.outline, 0.042);
+  addEdgeLines(bedMesh, bedGeo, 32);
+  ctx.body.add(bedMesh);
+  ctx.hulls.push([
+    { x: -0.52, yBot: 0.48, yTop: 1.1, wBot: 1.56, wMid: 1.58, wTop: 1.56, crown: 0.02 },
+    { x: -2.92, yBot: 0.48, yTop: 1.1, wBot: 1.54, wMid: 1.56, wTop: 1.54, crown: 0.02 },
+  ]);
+
+  buildSmoothCarShell(ctx, {
+    roundness: 'boxy',
+    bodyStations: [
+      { x: 2.84, yBot: 0.48, yTop: 1.12, wBot: 1.24, wMid: 1.36, wTop: 1.22, crown: 0.04 },
+      { x: 2.2, yBot: 0.48, yTop: 1.32, wBot: 1.5, wMid: 1.58, wTop: 1.5, crown: 0.04 },
+      { x: 1.15, yBot: 0.48, yTop: 1.42, wBot: 1.56, wMid: 1.58, wTop: 1.56, crown: 0.02 },
+      { x: -0.58, yBot: 0.48, yTop: 1.42, wBot: 1.56, wMid: 1.58, wTop: 1.56, crown: 0.02 },
     ],
-    mats.body,
-    0.075,
-  );
-
-  addLoft(
-    ctx,
-    [
-      { x: -0.52, yBot: 0.54, yTop: 1.06, wBot: 1.54, wMid: 1.64, wTop: 1.58, crown: 0.04 },
-      { x: -2.92, yBot: 0.58, yTop: 1.06, wBot: 1.5, wMid: 1.6, wTop: 1.54, crown: 0.04 },
+    greenhouseStations: [
+      { x: 1.08, yBot: 1.4, yTop: 1.48, wBot: 1.38, wMid: 1.36, wTop: 1.34, crown: 0.02 },
+      { x: 0.62, yBot: 1.4, yTop: 2.08, wBot: 1.38, wMid: 1.34, wTop: 1.3, crown: 0.02 },
+      { x: -0.48, yBot: 1.4, yTop: 2.08, wBot: 1.38, wMid: 1.34, wTop: 1.3, crown: 0.02 },
+      { x: -0.58, yBot: 1.4, yTop: 1.48, wBot: 1.38, wMid: 1.36, wTop: 1.34, crown: 0.02 },
     ],
-    mats.shade,
-    0.065,
-  );
+    roofStations: [
+      { x: 0.64, yBot: 2.06, yTop: 2.16, wBot: 1.3, wMid: 1.28, wTop: 1.24, crown: 0.02 },
+      { x: -0.5, yBot: 2.06, yTop: 2.16, wBot: 1.3, wMid: 1.28, wTop: 1.24, crown: 0.02 },
+    ],
+    roofMat: mats.body,
+    splitWindshield: true,
+  });
 
-  addBox(ctx, [1.05, 0.22, 1.05], [1.85, 1.46, 0], mats.darkTrim, true, true, 0.03);
-  const airCleaner = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 16), mats.chrome);
-  airCleaner.position.set(1.88, 1.68, 0);
-  addOutline(airCleaner, mats.outline, 0.035);
+  // Exposed engine bay & round air cleaner
+  const bayGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(1.16, 1.04, 0.14), {
+    depth: 0.14,
+    bevelEnabled: true,
+    bevelSize: 0.03,
+    bevelThickness: 0.03,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
+  bayGeo.rotateX(-Math.PI / 2);
+  const engineBay = new THREE.Mesh(bayGeo, mats.darkTrim);
+  engineBay.position.set(1.94, 1.26, 0);
+  addOutline(engineBay, mats.outline, 0.028);
+  ctx.body.add(engineBay);
+
+  const airCleaner = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.42, 0.22, 16), mats.shade);
+  airCleaner.position.set(1.96, 1.48, 0);
+  addOutline(airCleaner, mats.outline, 0.03);
   ctx.body.add(airCleaner);
 
-  addGreenhouse(
-    ctx,
-    [
-      { x: 1.12, yBot: 1.4, yTop: 1.52, wBot: 1.36, wMid: 1.3, wTop: 1.24, crown: 0.04 },
-      { x: 0.62, yBot: 1.4, yTop: 2.08, wBot: 1.36, wMid: 1.26, wTop: 1.16, crown: 0.07 },
-      { x: -0.44, yBot: 1.4, yTop: 2.08, wBot: 1.36, wMid: 1.26, wTop: 1.16, crown: 0.07 },
-      { x: -0.6, yBot: 1.4, yTop: 1.52, wBot: 1.36, wMid: 1.3, wTop: 1.24, crown: 0.04 },
-    ],
-    0.055,
-  );
-  addLoft(
-    ctx,
-    [
-      { x: 0.68, yBot: 2.06, yTop: 2.18, wBot: 1.18, wMid: 1.14, wTop: 1.08, crown: 0.07 },
-      { x: -0.5, yBot: 2.06, yTop: 2.18, wBot: 1.18, wMid: 1.14, wTop: 1.08, crown: 0.07 },
-    ],
-    mats.body,
-    0.055,
-  );
+  const airNut = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 10), mats.darkTrim);
+  airNut.position.set(1.96, 1.61, 0);
+  ctx.body.add(airNut);
 
-  addSideVinyls(ctx, 0.3, 1.0, 1.68, 1.45, 0.58);
-  addRoofNumber(ctx, 0.08, 2.27, 0, '#f2e6cf');
+  // Weathered teal patina door patches
+  const patinaMat = createToonMaterial('#5c8a82');
+  for (const side of [-1, 1]) {
+    const patina = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(createRoundedRectShape(1.18, 0.56, 0.06), {
+        depth: 0.03,
+        bevelEnabled: false,
+        curveSegments: 4,
+      }),
+      patinaMat,
+    );
+    patina.position.set(0.3, 0.96, side * 1.565);
+    ctx.body.add(patina);
+  }
 
+  // Asymmetric headlights: working round lamp on driver side (+1), hollow socket on passenger side (-1)
+  addRoundBezelLamp(ctx, 0.19, [2.86, 1.05, 1.08], mats.shade);
+  const deadBezel = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.045, 8, 16), mats.shade);
+  deadBezel.rotation.y = Math.PI / 2;
+  deadBezel.position.set(2.86, 1.05, -1.08);
+  addOutline(deadBezel, mats.outline, 0.02);
+  ctx.body.add(deadBezel);
+  const deadSocket = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.12, 14), mats.darkTrim);
+  deadSocket.rotation.z = Math.PI / 2;
+  deadSocket.position.set(2.82, 1.05, -1.08);
+  ctx.body.add(deadSocket);
+
+  // Orange roof beacon, 3 front marker lights, and rear work spotlight
+  const amberMat = createToonMaterial('#f59e0b');
+  const beaconBase = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.06, 12), mats.darkTrim);
+  beaconBase.position.set(0.24, 2.23, 0);
+  ctx.body.add(beaconBase);
+  const beaconDome = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.18, 12), amberMat);
+  beaconDome.position.set(0.24, 2.34, 0);
+  addOutline(beaconDome, mats.outline, 0.022);
+  ctx.body.add(beaconDome);
+
+  for (const mz of [-0.46, 0, 0.46]) {
+    const marker = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), amberMat);
+    marker.position.set(0.56, 2.2, mz);
+    addOutline(marker, mats.outline, 0.015);
+    ctx.body.add(marker);
+  }
+
+  const rearSpot = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.14, 12), mats.darkTrim);
+  rearSpot.rotation.z = Math.PI / 2;
+  rearSpot.position.set(-0.56, 1.98, 0.56);
+  addOutline(rearSpot, mats.outline, 0.02);
+  ctx.body.add(rearSpot);
+
+  // Tall rectangular trucker mirrors on wire brackets
+  const mirrorShape = createRoundedRectShape(0.18, 0.42, 0.05);
+  const mirrorGeo = new THREE.ExtrudeGeometry(mirrorShape, {
+    depth: 0.07,
+    bevelEnabled: true,
+    bevelSize: 0.015,
+    bevelThickness: 0.015,
+    bevelSegments: 2,
+    curveSegments: 5,
+  });
+  mirrorGeo.center();
+  mirrorGeo.rotateY(Math.PI / 2);
+  for (const side of [-1, 1]) {
+    addTube(ctx, [0.92, 1.9, side * 1.24], [0.92, 1.9, side * 1.58], 0.026, mats.darkTrim);
+    addTube(ctx, [0.92, 1.46, side * 1.38], [0.92, 1.46, side * 1.58], 0.026, mats.darkTrim);
+    addTube(ctx, [0.92, 1.46, side * 1.58], [0.92, 1.9, side * 1.58], 0.026, mats.darkTrim);
+    const mirror = new THREE.Mesh(mirrorGeo, mats.shade);
+    mirror.position.set(0.88, 1.68, side * 1.58);
+    mirror.castShadow = true;
+    addOutline(mirror, mats.outline, 0.024);
+    ctx.body.add(mirror);
+  }
+
+  addSideVinyls(ctx, 0.3, 1.0, 1.61, 1.45, 0.58);
+  addRoofNumber(ctx, -0.08, 2.27, 0, '#f2e6cf');
+
+  // Detailed tow boom, tie-back cables, hanging cable, and hook
   const towParts: THREE.Mesh[] = [];
   for (const side of [-1, 1]) {
-    towParts.push(addTube(ctx, [-0.92, 1.06, side * 0.92], [-2.55, 2.12, 0], 0.095, mats.darkTrim));
-    towParts.push(addTube(ctx, [-2.38, 1.06, side * 0.85], [-2.55, 2.12, 0], 0.08, mats.darkTrim));
-    addBox(ctx, [0.2, 0.26, 0.12], [0.85, 1.72, side * 1.54], mats.chrome, true, true, 0.03);
-    addRoundLamp(ctx, 0.18, 0.2, [2.86, 1.02, side * 1.04]);
-    const tail = addBox(ctx, [0.14, 0.22, 0.42], [-2.96, 0.84, side * 1.08], mats.tail, false, false, 0.025);
-    ctx.brakeLights.push(tail);
+    towParts.push(addTube(ctx, [-0.92, 1.08, side * 0.92], [-2.64, 2.24, 0], 0.09, mats.shade));
+    towParts.push(addTube(ctx, [-2.38, 1.08, side * 0.85], [-2.64, 2.24, 0], 0.075, mats.shade));
+    towParts.push(addTube(ctx, [-0.56, 2.02, side * 0.54], [-2.64, 2.24, 0], 0.025, mats.darkTrim));
   }
-  towParts.push(addTube(ctx, [-2.55, 2.12, 0], [-2.78, 1.44, 0], 0.055, mats.chrome));
-  const hook = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.045, 8, 14), mats.chrome);
-  hook.position.set(-2.78, 1.32, 0);
+  addRoundedTaillights(ctx, -2.96, 0.84, 1.08, 0.42, 0.22);
+
+  const slackCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-2.64, 2.24, 0),
+    new THREE.Vector3(-2.76, 1.72, 0),
+    new THREE.Vector3(-2.88, 1.38, 0),
+  ]);
+  const cable = new THREE.Mesh(new THREE.TubeGeometry(slackCurve, 10, 0.04, 6, false), mats.darkTrim);
+  addOutline(cable, mats.outline, 0.018);
+  ctx.body.add(cable);
+  towParts.push(cable);
+
+  const hook = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.048, 8, 14, Math.PI * 1.5), mats.darkTrim);
+  hook.rotation.z = -Math.PI * 0.75;
+  hook.position.set(-2.9, 1.24, 0);
+  addOutline(hook, mats.outline, 0.02);
   ctx.body.add(hook);
   towParts.push(hook);
   ctx.stockParts['tow-boom'] = towParts;
-  addTube(ctx, [-0.68, 1.08, -1.24], [-0.68, 2.38, -1.24], 0.09, mats.chrome);
 
   addAxlePair(
     ctx,
@@ -420,69 +555,50 @@ function buildFillmore(ctx: CarBuildContext): void {
   rearGeo.computeVertexNormals();
   cabinGeos.push(rearGeo);
 
-  // 3. Recessed individual window glass panes (0.03 units inside cabin holes so they are 100% visible + glint!)
+  // 3. Recessed subdivided curved window glass panes (follow VW bus tumblehome & wraparound curve)
   for (const side of [-1, 1]) {
     for (let wi = 0; wi < 4; wi += 1) {
       const wx = 1.48 - wi * 1.0;
-      const pane = new THREE.ExtrudeGeometry(createRoundedRectShape(0.76, 0.48, 0.08), {
-        depth: 0.04,
-        bevelEnabled: false,
-        curveSegments: 6,
-      });
-      pane.translate(0, 0, -0.02);
-      const pPos = pane.attributes.position;
-      for (let i = 0; i < pPos.count; i += 1) {
-        const px = pPos.getX(i);
-        const py = pPos.getY(i) + 1.63;
-        const pz = pPos.getZ(i);
-        const t = THREE.MathUtils.clamp((py - 1.28) / 0.72, 0, 1);
-        const zInset = THREE.MathUtils.lerp(1.29, 1.1, t * t * (3 - 2 * t));
-        pPos.setXYZ(i, wx + px, py, side * zInset + pz);
-      }
-      pPos.needsUpdate = true;
-      pane.computeVertexNormals();
+      const pane = buildCurvedGlassGridPane(
+        10,
+        6,
+        (u, v, out) => {
+          const px = wx + THREE.MathUtils.lerp(-0.39, 0.39, u);
+          const py = 1.63 + THREE.MathUtils.lerp(-0.25, 0.25, v);
+          const t = THREE.MathUtils.clamp((py - 1.28) / 0.72, 0, 1);
+          const dome = 0.025 * Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
+          const zInset = THREE.MathUtils.lerp(1.29, 1.1, t * t * (3 - 2 * t)) + dome;
+          out.set(px, py, side * zInset);
+        },
+        side > 0,
+      );
       glassGeos.push(pane);
     }
 
-    const fw = new THREE.ExtrudeGeometry(createRoundedRectShape(0.98, 0.5, 0.08), {
-      depth: 0.04,
-      bevelEnabled: false,
-      curveSegments: 6,
-    });
-    fw.translate(0, 0, -0.02);
-    fw.rotateY(Math.PI / 2);
-    const fwPos = fw.attributes.position;
-    for (let i = 0; i < fwPos.count; i += 1) {
-      const px = fwPos.getX(i);
-      const py = fwPos.getY(i) + 1.63;
-      const pz = fwPos.getZ(i) + side * 0.6;
+    const fw = buildCurvedGlassGridPane(12, 8, (u, v, out) => {
+      const pz = side * 0.6 + THREE.MathUtils.lerp(-0.5, 0.5, u);
+      const py = 1.63 + THREE.MathUtils.lerp(-0.26, 0.26, v);
       const t = THREE.MathUtils.clamp((py - 1.28) / 0.72, 0, 1);
-      const curveX = 2.29 - 0.22 * t + 0.06 * Math.cos((pz / 1.32) * Math.PI * 0.48);
-      fwPos.setXYZ(i, curveX + px, py, pz);
-    }
-    fwPos.needsUpdate = true;
-    fw.computeVertexNormals();
+      const dome = 0.04 * Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
+      const px = 2.29 - 0.22 * t + 0.08 * Math.cos((pz / 1.32) * Math.PI * 0.48) + dome;
+      out.set(px, py, pz);
+    });
     glassGeos.push(fw);
   }
 
-  const rw = new THREE.ExtrudeGeometry(createRoundedRectShape(1.56, 0.46, 0.08), {
-    depth: 0.04,
-    bevelEnabled: false,
-    curveSegments: 6,
-  });
-  rw.translate(0, 0, -0.02);
-  rw.rotateY(Math.PI / 2);
-  const rwPos = rw.attributes.position;
-  for (let i = 0; i < rwPos.count; i += 1) {
-    const px = rwPos.getX(i);
-    const py = rwPos.getY(i) + 1.62;
-    const pz = rwPos.getZ(i);
-    const t = THREE.MathUtils.clamp((py - 1.28) / 0.72, 0, 1);
-    const curveX = -2.29 + 0.2 * t - 0.05 * Math.cos((pz / 1.32) * Math.PI * 0.48);
-    rwPos.setXYZ(i, curveX + px, py, pz);
-  }
-  rwPos.needsUpdate = true;
-  rw.computeVertexNormals();
+  const rw = buildCurvedGlassGridPane(
+    12,
+    8,
+    (u, v, out) => {
+      const pz = THREE.MathUtils.lerp(-0.79, 0.79, u);
+      const py = 1.62 + THREE.MathUtils.lerp(-0.24, 0.24, v);
+      const t = THREE.MathUtils.clamp((py - 1.28) / 0.72, 0, 1);
+      const dome = -0.045 * Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
+      const px = -2.29 + 0.2 * t - 0.07 * Math.cos((pz / 1.32) * Math.PI * 0.48) + dome;
+      out.set(px, py, pz);
+    },
+    true,
+  );
   glassGeos.push(rw);
 
   // 4. Domed overhanging roof cap (clean silhouette without sawtooth bevel edges)

@@ -9,6 +9,7 @@ import { buildCompactCab } from './cars/models/compactCab';
 import { buildCoupeRacer } from './cars/models/coupeRacer';
 import { buildFormulaCar } from './cars/models/formula';
 import { buildPrototypeRacer } from './cars/models/prototypeRacer';
+import { buildSally } from './cars/models/sally';
 import { OUTLINE_COLOR, createToonMaterial, getToonRamp } from './cars/primitives';
 import { addDropShadow, createTopdownPlayerBorder } from './cars/trimAndDecals';
 import type { CarBuildContext, CarMaterials, WheelRef } from './cars/types';
@@ -41,7 +42,7 @@ function createCarMaterials(carId: CarId, palette: CarPalette): CarMaterials {
 
 const CAR_BUILDERS: Record<CarId, (ctx: CarBuildContext) => void> = {
   mcqueen: (ctx) => buildCoupeRacer(ctx, 'mcqueen'),
-  sally: (ctx) => buildCoupeRacer(ctx, 'sally'),
+  sally: buildSally,
   chick: (ctx) => buildCoupeRacer(ctx, 'chick'),
   doc: (ctx) => buildCoupeRacer(ctx, 'doc'),
   cruz: (ctx) => buildCoupeRacer(ctx, 'cruz'),

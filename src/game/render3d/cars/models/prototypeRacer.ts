@@ -1,7 +1,16 @@
 import * as THREE from 'three';
-import { addBox, addGreenhouse, addLoft, addProfile } from '../primitives';
+import {
+  addBox,
+  addGreenhouse,
+  addLoft,
+  addOutline,
+  addProfile,
+  buildSmoothProfileGeometry,
+  createRoundedRectShape,
+} from '../primitives';
 import { createHoodVinylTexture } from '../../textures';
-import { addFlames, addRoofNumber, addSideMirrors, addSideVinyls } from '../trimAndDecals';
+import { addRoundedSideMirrors, addRoundedTaillights } from '../smoothBody';
+import { addFlames, addRoofNumber, addSideVinyls } from '../trimAndDecals';
 import type { CarBuildContext } from '../types';
 import { addAxlePair } from '../wheels';
 
@@ -65,6 +74,83 @@ export function buildPrototypeRacer(ctx: CarBuildContext): void {
   hoodGroup.add(hoodPlane);
   ctx.body.add(hoodGroup);
 
+  const headHousingGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(0.42, 0.34, 0.08), {
+    depth: 0.22,
+    bevelEnabled: true,
+    bevelSize: 0.025,
+    bevelThickness: 0.025,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
+  headHousingGeo.center();
+  headHousingGeo.rotateY(Math.PI / 2);
+
+  const headBeamGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(0.28, 0.1, 0.035), {
+    depth: 0.06,
+    bevelEnabled: true,
+    bevelSize: 0.012,
+    bevelThickness: 0.012,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
+  headBeamGeo.center();
+  headBeamGeo.rotateY(Math.PI / 2);
+
+  const sidepodWaistShape = new THREE.Shape();
+  sidepodWaistShape.moveTo(0.84, 0.4);
+  sidepodWaistShape.quadraticCurveTo(0.82, 0.8, 0.56, 0.82);
+  sidepodWaistShape.quadraticCurveTo(-0.08, 0.84, -0.78, 0.82);
+  sidepodWaistShape.quadraticCurveTo(-0.98, 0.72, -1.0, 0.4);
+  sidepodWaistShape.lineTo(0.84, 0.4);
+  const sidepodWaistGeo = buildSmoothProfileGeometry({
+    shape: sidepodWaistShape,
+    width: 0.56,
+    bottomY: 0.4,
+    beltY: 0.68,
+    roofY: 0.84,
+    tumblehome: 0.08,
+    lowerBulge: 0.06,
+    beltCrease: 0,
+    roofDome: 0.03,
+    bevelSize: 0.06,
+    bevelThickness: 0.06,
+    bevelSegments: 3,
+    curveSegments: 8,
+  });
+
+  const radIntakeGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(0.44, 0.3, 0.07), {
+    depth: 0.12,
+    bevelEnabled: true,
+    bevelSize: 0.015,
+    bevelThickness: 0.015,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
+  radIntakeGeo.center();
+  radIntakeGeo.rotateY(Math.PI / 2);
+
+  const sideScoopGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(0.28, 0.22, 0.06), {
+    depth: 0.44,
+    bevelEnabled: true,
+    bevelSize: 0.025,
+    bevelThickness: 0.025,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
+  sideScoopGeo.center();
+  sideScoopGeo.rotateY(Math.PI / 2);
+
+  const sideScoopIntakeGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(0.2, 0.14, 0.04), {
+    depth: 0.06,
+    bevelEnabled: true,
+    bevelSize: 0.012,
+    bevelThickness: 0.012,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
+  sideScoopIntakeGeo.center();
+  sideScoopIntakeGeo.rotateY(Math.PI / 2);
+
   // 3. Tall sculpted front & rear wheel-arch pontoons + carved sidepods
   for (const side of [-1, 1]) {
     // Tall arched front wheel pontoon
@@ -105,45 +191,34 @@ export function buildPrototypeRacer(ctx: CarBuildContext): void {
     ).position.z = side * 1.71;
 
     // Angled dual-projector headlight housing recessed on front fender face
-    const headHousing = addBox(
-      ctx,
-      [0.24, 0.36, 0.44],
-      [2.68, 0.71, side * 1.31],
-      mats.darkTrim,
-      true,
-      true,
-      0.025,
-    );
+    const headHousing = new THREE.Mesh(headHousingGeo, mats.darkTrim);
+    headHousing.position.set(2.68, 0.71, side * 1.31);
     headHousing.rotation.z = -0.52;
     headHousing.rotation.y = side * 0.14;
+    addOutline(headHousing, mats.outline, 0.032);
+    ctx.body.add(headHousing);
 
-    const upperBeam = addBox(
-      ctx,
-      [0.08, 0.11, 0.3],
-      [2.75, 0.78, side * 1.31],
-      mats.light,
-      false,
-      false,
-      0.015,
-    );
+    const upperBeam = new THREE.Mesh(headBeamGeo, mats.light);
+    upperBeam.position.set(2.75, 0.78, side * 1.31);
     upperBeam.rotation.z = -0.52;
     upperBeam.rotation.y = side * 0.14;
+    ctx.body.add(upperBeam);
 
-    const lowerBeam = addBox(
-      ctx,
-      [0.08, 0.11, 0.3],
-      [2.82, 0.64, side * 1.31],
-      mats.light,
-      false,
-      false,
-      0.015,
-    );
+    const lowerBeam = new THREE.Mesh(headBeamGeo, mats.light);
+    lowerBeam.position.set(2.82, 0.64, side * 1.31);
     lowerBeam.rotation.z = -0.52;
     lowerBeam.rotation.y = side * 0.14;
+    ctx.body.add(lowerBeam);
 
     // Lower sculpted sidepod waist + radiator intake behind front wheel
-    addBox(ctx, [1.85, 0.42, 0.56], [-0.08, 0.61, side * 1.34], mats.body, true, true, 0.04);
-    addBox(ctx, [0.14, 0.32, 0.46], [0.76, 0.62, side * 1.36], mats.darkTrim, false, false, 0.02);
+    const sidepodWaist = new THREE.Mesh(sidepodWaistGeo, mats.body);
+    sidepodWaist.position.z = side * 1.34;
+    addOutline(sidepodWaist, mats.outline, 0.04);
+    ctx.body.add(sidepodWaist);
+
+    const radIntake = new THREE.Mesh(radIntakeGeo, mats.darkTrim);
+    radIntake.position.set(0.76, 0.62, side * 1.36);
+    ctx.body.add(radIntake);
 
     // Tall rear wheel-arch haunch
     addProfile(
@@ -167,13 +242,16 @@ export function buildPrototypeRacer(ctx: CarBuildContext): void {
     addBox(ctx, [1.2, 0.14, 0.12], [-1.72, 1.03, side * 1.73], mats.stripe, true, true, 0.02);
 
     // Protruding side cooling scoop ahead of rear wheels
-    addBox(ctx, [0.48, 0.24, 0.3], [-0.94, 0.94, side * 1.46], mats.body, true, true, 0.03);
-    addBox(ctx, [0.08, 0.16, 0.22], [-0.71, 0.94, side * 1.46], mats.darkTrim, false, false, 0.015);
+    const sideScoop = new THREE.Mesh(sideScoopGeo, mats.body);
+    sideScoop.position.set(-0.94, 0.94, side * 1.46);
+    addOutline(sideScoop, mats.outline, 0.032);
+    ctx.body.add(sideScoop);
 
-    // Rear taillights
-    const tail = addBox(ctx, [0.12, 0.14, 0.56], [-2.82, 0.74, side * 1.24], mats.tail, false, false, 0.02);
-    ctx.brakeLights.push(tail);
+    const sideScoopIntake = new THREE.Mesh(sideScoopIntakeGeo, mats.darkTrim);
+    sideScoopIntake.position.set(-0.71, 0.94, side * 1.46);
+    ctx.body.add(sideScoopIntake);
   }
+  addRoundedTaillights(ctx, -2.82, 0.74, 1.24, 0.56, 0.14);
 
   // 4. Narrow teardrop bubble canopy & roof airbox
   addGreenhouse(
@@ -198,8 +276,45 @@ export function buildPrototypeRacer(ctx: CarBuildContext): void {
   );
 
   // Overhead roof scoop & central LMP1 dorsal shark fin
-  addBox(ctx, [0.46, 0.16, 0.28], [-0.52, 1.55, 0], mats.body, true, true, 0.025);
-  addBox(ctx, [0.06, 0.11, 0.2], [-0.29, 1.55, 0], mats.darkTrim, false, false, 0.015);
+  const roofScoopShape = new THREE.Shape();
+  roofScoopShape.moveTo(-0.29, 1.47);
+  roofScoopShape.quadraticCurveTo(-0.32, 1.63, -0.52, 1.62);
+  roofScoopShape.quadraticCurveTo(-0.74, 1.59, -0.75, 1.47);
+  roofScoopShape.lineTo(-0.29, 1.47);
+  const roofScoop = new THREE.Mesh(
+    buildSmoothProfileGeometry({
+      shape: roofScoopShape,
+      width: 0.28,
+      bottomY: 1.47,
+      beltY: 1.55,
+      roofY: 1.63,
+      tumblehome: 0.1,
+      lowerBulge: 0,
+      beltCrease: 0,
+      roofDome: 0.03,
+      bevelSize: 0.03,
+      bevelThickness: 0.03,
+      bevelSegments: 2,
+      curveSegments: 6,
+    }),
+    mats.body,
+  );
+  addOutline(roofScoop, mats.outline, 0.03);
+  ctx.body.add(roofScoop);
+
+  const roofScoopIntakeGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(0.2, 0.11, 0.035), {
+    depth: 0.06,
+    bevelEnabled: true,
+    bevelSize: 0.01,
+    bevelThickness: 0.01,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
+  roofScoopIntakeGeo.center();
+  roofScoopIntakeGeo.rotateY(Math.PI / 2);
+  const roofScoopIntake = new THREE.Mesh(roofScoopIntakeGeo, mats.darkTrim);
+  roofScoopIntake.position.set(-0.29, 1.55, 0);
+  ctx.body.add(roofScoopIntake);
   addProfile(
     ctx,
     [
@@ -245,7 +360,7 @@ export function buildPrototypeRacer(ctx: CarBuildContext): void {
   ctx.stockParts['rear-wing'] = rearWingParts;
 
   // 6. Fender-mounted mirrors, decals, roof number, and LMP1 wheels
-  addSideMirrors(ctx, 1.32, 1.15, 1.38, mats.body);
+  addRoundedSideMirrors(ctx, 1.32, 1.15, 1.38, mats.body);
   addSideVinyls(ctx, -0.05, 0.61, 1.64, 1.48, 0.38);
   addRoofNumber(ctx, -0.26, 1.65, 0, '#d92929');
 

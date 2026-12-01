@@ -122,6 +122,89 @@ export function addSideMirrors(
   }
 }
 
+const _raycaster = new THREE.Raycaster();
+const _rayOrigin = new THREE.Vector3();
+const _rayDir = new THREE.Vector3();
+
+function collectTargetMeshes(ctx: CarBuildContext): THREE.Mesh[] {
+  ctx.body.updateMatrixWorld(true);
+  const targets: THREE.Mesh[] = [];
+  ctx.body.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    const mat = obj.material;
+    if (Array.isArray(mat)) return;
+    if (mat.side === THREE.BackSide || mat.transparent) return;
+    if (mat === ctx.mats.glass || mat === ctx.mats.outline) return;
+    targets.push(obj);
+  });
+  return targets;
+}
+
+function projectPlaneVertices(
+  ctx: CarBuildContext,
+  plane: THREE.Mesh,
+  axis: 'y' | 'z',
+  sign: 1 | -1,
+  clearance = 0.014,
+): void {
+  const targets = collectTargetMeshes(ctx);
+  if (targets.length === 0) return;
+
+  plane.updateMatrixWorld(true);
+  const invPlane = plane.matrixWorld.clone().invert();
+  const pos = plane.geometry.attributes.position;
+  const worldPt = new THREE.Vector3();
+  const hitPoints: (THREE.Vector3 | null)[] = [];
+  let sumCoord = 0;
+  let hitCount = 0;
+
+  for (let i = 0; i < pos.count; i += 1) {
+    worldPt.fromBufferAttribute(pos, i).applyMatrix4(plane.matrixWorld);
+    if (axis === 'y') {
+      _rayOrigin.set(worldPt.x, 4.5, worldPt.z);
+      _rayDir.set(0, -1, 0);
+    } else {
+      _rayOrigin.set(worldPt.x, worldPt.y, sign * 4.0);
+      _rayDir.set(0, 0, -sign);
+    }
+    _raycaster.set(_rayOrigin, _rayDir);
+    const hits = _raycaster.intersectObjects(targets, false);
+    if (hits.length > 0) {
+      const p = hits[0].point.clone();
+      if (axis === 'y') {
+        p.y += clearance;
+        sumCoord += p.y;
+      } else {
+        p.z += sign * clearance;
+        sumCoord += p.z;
+      }
+      hitPoints.push(p);
+      hitCount += 1;
+    } else {
+      hitPoints.push(null);
+    }
+  }
+
+  if (hitCount === 0) return;
+  const fallbackCoord = sumCoord / hitCount;
+
+  for (let i = 0; i < pos.count; i += 1) {
+    const hp = hitPoints[i];
+    if (hp) {
+      hp.applyMatrix4(invPlane);
+      pos.setXYZ(i, hp.x, hp.y, hp.z);
+    } else {
+      worldPt.fromBufferAttribute(pos, i).applyMatrix4(plane.matrixWorld);
+      if (axis === 'y') worldPt.y = fallbackCoord;
+      else worldPt.z = fallbackCoord;
+      worldPt.applyMatrix4(invPlane);
+      pos.setXYZ(i, worldPt.x, worldPt.y, worldPt.z);
+    }
+  }
+  pos.needsUpdate = true;
+  plane.geometry.computeVertexNormals();
+}
+
 export function addRoofNumber(
   ctx: CarBuildContext,
   x: number,
@@ -135,11 +218,15 @@ export function addRoofNumber(
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
   });
-  const roof = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), material);
+  const roof = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1, 6, 6), material);
   roof.rotation.x = -Math.PI / 2;
   roof.position.set(x, y, z);
   ctx.body.add(roof);
+  projectPlaneVertices(ctx, roof, 'y', 1, 0.015);
 }
 
 export function addSideVinyls(
@@ -151,12 +238,20 @@ export function addSideVinyls(
   panelHeight: number,
 ): void {
   const tex = createSideVinylTexture(ctx.carId, ctx.palette.stripe, ctx.palette.highlight, ctx.number);
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
-  for (const side of [-1, 1]) {
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(panelLength, panelHeight), mat);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+  });
+  for (const side of [-1, 1] as const) {
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(panelLength, panelHeight, 16, 8), mat);
     plane.rotation.y = side > 0 ? 0 : Math.PI;
     plane.position.set(xCenter, yCenter, side * zHalfWidth);
     ctx.body.add(plane);
+    projectPlaneVertices(ctx, plane, 'z', side, 0.005);
   }
 }
 
@@ -169,12 +264,20 @@ export function addHoodVinyl(
   tiltZ = 0,
 ): void {
   const tex = createHoodVinylTexture(ctx.carId, ctx.palette.stripe, ctx.palette.highlight);
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(length, width), mat);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+  });
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(length, width, 8, 8), mat);
   plane.rotation.x = -Math.PI / 2;
   plane.rotation.z = tiltZ;
   plane.position.set(x, y, 0);
   ctx.body.add(plane);
+  projectPlaneVertices(ctx, plane, 'y', 1, 0.016);
 }
 
 export function addFlames(ctx: CarBuildContext, x: number, z: number): void {
