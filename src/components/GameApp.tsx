@@ -495,6 +495,7 @@ export default function GameApp() {
 
     engineRef.current = engine;
     engine.setMuted(loaded.audioMuted);
+    engine.setDrivingLineMode(loaded.drivingLineMode ?? 'full');
     engine.setTouchDevice(touchCapable);
 
     const unlockOnce = () => {
@@ -793,6 +794,15 @@ export default function GameApp() {
     const nextSave: SaveData = { ...saveRef.current, audioMuted: !saveRef.current.audioMuted };
     commitSave(nextSave);
     engineRef.current?.setMuted(nextSave.audioMuted);
+    engineRef.current?.audioController.click();
+  };
+
+  const cycleDrivingLine = () => {
+    const cur = saveRef.current.drivingLineMode ?? 'full';
+    const nextMode = cur === 'full' ? 'brake' : cur === 'brake' ? 'off' : 'full';
+    const nextSave: SaveData = { ...saveRef.current, drivingLineMode: nextMode === 'full' ? undefined : nextMode };
+    commitSave(nextSave);
+    engineRef.current?.setDrivingLineMode(nextMode);
     engineRef.current?.audioController.click();
   };
 
@@ -1489,12 +1499,14 @@ export default function GameApp() {
               <PauseDialog
                 open={paused}
                 muted={save.audioMuted}
+                drivingLineMode={save.drivingLineMode ?? 'full'}
                 onResume={resumeRace}
                 onRestart={restartRace}
                 onGarage={goToGarage}
                 onMenu={goToTitle}
                 onControls={openControls}
                 onToggleMute={toggleMute}
+                onCycleDrivingLine={cycleDrivingLine}
               />
             </>
           )}

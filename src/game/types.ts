@@ -280,6 +280,7 @@ export interface RaceResults {
 }
 
 export type SavedCameraMode = 'top' | 'chase' | 'cockpit';
+export type DrivingLineMode = 'off' | 'brake' | 'full';
 export type LapCount = 3 | 4 | 5;
 
 export interface CarColorOption {
@@ -295,6 +296,7 @@ export interface SaveData {
   bestLapMs: Partial<Record<string, number>>;
   audioMuted: boolean;
   cameraMode?: SavedCameraMode;
+  drivingLineMode?: DrivingLineMode;
   selectedColors?: Partial<Record<CarId, number>>;
   selectedLaps?: LapCount;
   unlocks?: string[];

@@ -4,7 +4,9 @@ import { createWorld, type World3D } from './world';
 import { CarView } from './cars';
 import { CameraRig, type CameraMode } from './cameraRig';
 import { createGarageRoom, GARAGE_CAMERA_PRESETS, type GarageFocus } from './garageRoom';
-import { AI_LIVERIES } from '../data/cars';
+import { AI_LIVERIES, getCar } from '../data/cars';
+import { getTire } from '../data/tires';
+import type { DrivingLineMode } from '../racingLine';
 import { nearestOnTrack, sampleAtDistance } from '../track/geometry';
 import { RENDER_HEIGHT, RENDER_WIDTH, ROAD_Y, toSceneX, toSceneZ } from './constants';
 import { ParticleFx } from './particles';
@@ -463,6 +465,10 @@ export class Renderer3D {
     this.canvas.dataset.cameraMode = mode;
   }
 
+  setDrivingLineMode(mode: DrivingLineMode): void {
+    this.world.setRacingLineMode(mode);
+  }
+
   get viewMode(): CameraMode {
     return this.cameraRig.mode;
   }
@@ -662,7 +668,7 @@ export class Renderer3D {
     this.carRoot.visible = false;
     this.attractRoot.visible = true;
     this.cockpitRoot.visible = false;
-    this.world.updateRacingLine(0, 0, false);
+    this.world.updateRacingLine(0, 0, 0, 0, this.cameraRig.mode, false);
 
     const clock = this.reducedMotion ? 0 : time;
     const baseDistance = this.track.length * this.track.attract.fraction + clock * 36;
@@ -893,7 +899,8 @@ export class Renderer3D {
     }
 
     const playerSpeed = Math.hypot(player.vx, player.vy);
-    this.world.updateRacingLine(player.s, playerSpeed, true);
+    this.world.setRacingLineConfig(getCar(player.carId), getTire(player.tire), this.wetLevel);
+    this.world.updateRacingLine(player.x, player.y, player.angle, playerSpeed, this.cameraRig.mode, true);
 
     const playerView = this.cars.get(player.id);
     this.playerCar = playerView ?? null;

@@ -1,5 +1,6 @@
 import type { CarId, CarPalette, PlayerInput, RaceResults, RaceSnapshot, RacerState, SequencedInput, TireId, Track, WorldSnapshot } from './types';
 import { WeatherTimeline, type WeatherConfig } from './weather';
+import type { DrivingLineMode } from './racingLine';
 import { getCar } from './data/cars';
 import { RaceSim, type RaceParticipant } from './race';
 import { Renderer3D, type CameraMode } from './render3d/renderer3d';
@@ -60,6 +61,7 @@ export class GameEngine {
   private netInputTimer = 0;
   private lastSentInput: PlayerInput | null = null;
   private onlineWeather = new WeatherTimeline({ mode: 'clear', seed: 1 });
+  private drivingLineMode: DrivingLineMode = 'full';
 
   /** Engine, tyre squeal, dirt crunch and boost-pad sounds for the car the player drives. */
   private updateRaceAudio(racer: RacerState, racing: boolean, weather = { rain: 0, wetness: 0 }): void {
@@ -130,6 +132,7 @@ export class GameEngine {
       this.renderer.dispose();
       this.renderer = new Renderer3D(this.canvas, track);
       this.renderer.setReducedMotion(this.reducedMotion);
+      this.renderer.setDrivingLineMode(this.drivingLineMode);
       this.audio.updateEngine(0, 1, false, false, false);
     } catch (error) {
       console.error(error);
@@ -140,6 +143,11 @@ export class GameEngine {
 
   setMuted(muted: boolean): void {
     this.audio.setMuted(muted);
+  }
+
+  setDrivingLineMode(mode: DrivingLineMode): void {
+    this.drivingLineMode = mode;
+    this.renderer.setDrivingLineMode(mode);
   }
 
   resetCar(): void {
@@ -232,6 +240,7 @@ export class GameEngine {
       this.renderer.dispose();
       this.renderer = new Renderer3D(this.canvas, track);
       this.renderer.setReducedMotion(this.reducedMotion);
+      this.renderer.setDrivingLineMode(this.drivingLineMode);
     }
     this.onlineSync = new NetRaceSync(
       this.track,

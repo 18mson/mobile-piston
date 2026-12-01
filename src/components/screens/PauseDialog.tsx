@@ -1,25 +1,36 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import type { DrivingLineMode } from '../../game/racingLine';
+
+const DRIVING_LINE_LABELS: Record<DrivingLineMode, string> = {
+  full: 'penuh',
+  brake: 'rem saja',
+  off: 'mati',
+};
 
 export default function PauseDialog({
   open,
   muted,
+  drivingLineMode,
   onResume,
   onRestart,
   onGarage,
   onMenu,
   onControls,
   onToggleMute,
+  onCycleDrivingLine,
 }: {
   open: boolean;
   muted: boolean;
+  drivingLineMode: DrivingLineMode;
   onResume: () => void;
   onRestart: () => void;
   onGarage: () => void;
   onMenu: () => void;
   onControls: () => void;
   onToggleMute: () => void;
+  onCycleDrivingLine: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -62,6 +73,9 @@ export default function PauseDialog({
         </button>
         <button className="btn btn-quiet" type="button" onClick={onToggleMute} data-nav>
           Suara: {muted ? 'mati' : 'nyala'}
+        </button>
+        <button className="btn btn-quiet" type="button" onClick={onCycleDrivingLine} data-nav>
+          Garis balap: {DRIVING_LINE_LABELS[drivingLineMode]}
         </button>
       </div>
     </dialog>

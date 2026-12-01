@@ -224,6 +224,9 @@ export function normalizeSave(raw: unknown): SaveData {
   if (weather && weather !== 'clear' && WEATHER_MODES.includes(weather)) {
     normalized.selectedWeather = weather;
   }
+  if (data.drivingLineMode === 'off' || data.drivingLineMode === 'brake') {
+    normalized.drivingLineMode = data.drivingLineMode;
+  }
   const carUsage = normalizeCarUsage(data.carUsage);
   if (Object.keys(carUsage).length > 0) {
     normalized.carUsage = carUsage;
