@@ -208,16 +208,6 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
     }
   }
 
-  // Final periodic smoothing pass (zero kinks, smooth loop seam)
-  for (let pass = 0; pass < 6; pass += 1) {
-    for (let i = 0; i < n; i += 1) {
-      const im = (i - 1 + n) % n;
-      const ip = (i + 1) % n;
-      dNext[i] = clampWithSurfaces(i, 0.25 * d[im] + 0.5 * d[i] + 0.25 * d[ip]);
-    }
-    for (let i = 0; i < n; i += 1) d[i] = dNext[i];
-  }
-
   // Short blend at the start grid so the line begins from s=0 (d=0) and merges smoothly within ~35 units
   const blendFwd = Math.min(36, track.length * 0.04);
   const blendBack = Math.min(18, track.length * 0.02);
@@ -232,6 +222,20 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
       const w = 0.5 - 0.5 * Math.cos(Math.PI * t);
       d[i] *= w;
     }
+  }
+
+  // Final periodic smoothing pass (zero kinks, smooth loop seam; keep d[0] anchored at 0)
+  for (let pass = 0; pass < 24; pass += 1) {
+    for (let i = 0; i < n; i += 1) {
+      if (i === 0) {
+        dNext[i] = 0;
+        continue;
+      }
+      const im = (i - 1 + n) % n;
+      const ip = (i + 1) % n;
+      dNext[i] = clamp(0.25 * d[im] + 0.5 * d[i] + 0.25 * d[ip], -maxD, maxD);
+    }
+    for (let i = 0; i < n; i += 1) d[i] = dNext[i];
   }
 
   // Build final positions, arc lengths, tangents, normals, and line curvature
