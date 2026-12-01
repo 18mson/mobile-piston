@@ -46,6 +46,7 @@ export interface CornerSummary {
   entryOffset: number;
   apexOffset: number;
   exitOffset: number;
+  onDirt?: boolean;
 }
 
 export interface OptimalRacingLine {
@@ -127,8 +128,8 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
     }
   }
 
-  // Smooth centreline curvature over a ~12-unit chord so spline discretization does not add noise
-  const kStep = Math.max(3, Math.round(12 / ds));
+  // Smooth centreline curvature over a ~18-unit chord (car-length scale) so spline discretization does not add noise
+  const kStep = Math.max(4, Math.round(18 / ds));
   const kappaCenter = new Float64Array(n);
   for (let i = 0; i < n; i += 1) {
     const im = (i - kStep + n) % n;
@@ -141,15 +142,10 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
   const d = new Float64Array(n);
   const dNext = new Float64Array(n);
 
+  const clampCusp = (_i: number, val: number): number => clamp(val, -maxD, maxD);
+
   const clampWithSurfaces = (i: number, val: number): number => {
-    let clamped = clamp(val, -maxD, maxD);
-    // Prevent offset curve cusps when road half-width exceeds local radius of curvature
-    const kc = kappaCenter[i];
-    if (kc > 1e-4) {
-      clamped = Math.min(clamped, 0.85 / kc);
-    } else if (kc < -1e-4) {
-      clamped = Math.max(clamped, 0.85 / kc);
-    }
+    let clamped = clampCusp(i, val);
     if (isDirt[i]) {
       // Full-road dirt section: keep line centred
       clamped *= 0.85;
@@ -177,13 +173,12 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
   };
 
   // Coarse-to-fine minimum-curvature relaxation (converges rapidly across long corners & chicanes)
-  const maxSlope = 0.42 * ds;
+  const maxSlope = 1.15 * ds;
   const stages: Array<{ span: number; iters: number; omega: number }> = [
-    { span: 24, iters: 140, omega: 0.65 },
-    { span: 12, iters: 140, omega: 0.6 },
-    { span: 6, iters: 120, omega: 0.55 },
-    { span: 3, iters: 100, omega: 0.5 },
-    { span: 1, iters: 120, omega: 0.45 },
+    { span: 20, iters: 50, omega: 0.5 },
+    { span: 10, iters: 50, omega: 0.45 },
+    { span: 5, iters: 40, omega: 0.4 },
+    { span: 1, iters: 40, omega: 0.35 },
   ];
   for (const stage of stages) {
     const sp = stage.span;
@@ -202,7 +197,7 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
         const midY = 0.5 * (p1y + p2y);
         const dChord = (midX - cx[i]) * cnx[i] + (midY - cy[i]) * cny[i];
         const dAvg = 0.5 * (d[i1] + d[i2]);
-        const target = 0.85 * dChord + 0.15 * dAvg;
+        const target = 0.94 * dChord + 0.06 * dAvg;
         let val = d[i] + stage.omega * (target - d[i]);
         if (isDirt[i]) val *= 0.72;
         dNext[i] = clampWithSurfaces(i, val);
@@ -215,24 +210,24 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
     }
   }
 
-  // Short blend at the start grid so the line begins from s=0 (d=0) and merges smoothly within ~35-40 units
-  const blendFwd = Math.min(40, track.length * 0.045);
-  const blendBack = Math.min(40, track.length * 0.045);
+  // Short blend at the start grid so the line begins from s=0 (d=0) and merges smoothly within ~40 units
+  const blendFwd = Math.min(45, track.length * 0.05);
+  const blendBack = Math.min(45, track.length * 0.05);
   for (let i = 0; i < n; i += 1) {
     const s = centerS[i];
     if (s < blendFwd) {
       const t = s / blendFwd;
       const w = 0.5 - 0.5 * Math.cos(Math.PI * t);
-      d[i] *= w;
+      d[i] *= w * w;
     } else if (s > track.length - blendBack) {
       const t = (track.length - s) / blendBack;
       const w = 0.5 - 0.5 * Math.cos(Math.PI * t);
-      d[i] *= w;
+      d[i] *= w * w;
     }
   }
 
   // Final periodic smoothing pass (zero kinks, smooth loop seam; keep d[0] anchored at 0)
-  for (let pass = 0; pass < 24; pass += 1) {
+  for (let pass = 0; pass < 80; pass += 1) {
     for (let i = 0; i < n; i += 1) {
       if (i === 0) {
         dNext[i] = 0;
@@ -240,14 +235,28 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
       }
       const im = (i - 1 + n) % n;
       const ip = (i + 1) % n;
-      dNext[i] = clamp(0.25 * d[im] + 0.5 * d[i] + 0.25 * d[ip], -maxD, maxD);
+      dNext[i] = clampCusp(i, 0.25 * d[im] + 0.5 * d[i] + 0.25 * d[ip]);
     }
     for (let i = 0; i < n; i += 1) d[i] = dNext[i];
   }
 
-  // Build final positions, arc lengths, tangents, normals, and line curvature
+  // Build final positions and smooth d(s) without decoupled coordinate-descent ripples
   const px = new Float64Array(n);
   const py = new Float64Array(n);
+  for (let pass = 0; pass < 80; pass += 1) {
+    for (let i = 1; i < n; i += 1) {
+      if (centerS[i] < blendFwd || centerS[i] > track.length - blendBack) {
+        dNext[i] = d[i];
+        continue;
+      }
+      const im = (i - 1 + n) % n;
+      const ip = (i + 1) % n;
+      dNext[i] = clampCusp(i, 0.25 * d[im] + 0.5 * d[i] + 0.25 * d[ip]);
+    }
+    for (let i = 1; i < n; i += 1) {
+      d[i] = dNext[i];
+    }
+  }
   for (let i = 0; i < n; i += 1) {
     px[i] = cx[i] + cnx[i] * d[i];
     py[i] = cy[i] + cny[i] * d[i];
@@ -358,6 +367,7 @@ function detectCorners(samples: OptimalLineSample[], trackLength: number, ds: nu
       entryOffset: samples[entryIdx].d,
       apexOffset: samples[lineApexIdx].d,
       exitOffset: samples[exitIdx].d,
+      onDirt: samples[lineApexIdx].isDirt,
     });
   }
 

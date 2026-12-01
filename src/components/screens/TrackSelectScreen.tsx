@@ -13,8 +13,6 @@ import TrackLeaderboard from '../TrackLeaderboard';
 
 const LAP_OPTIONS: LapCount[] = [3, 4, 5];
 const ROUTE_KIND: Record<string, string> = {
-  'teluk-sore': 'pesisir',
-  'mata-air': 'danau',
   'lereng-kopi': 'pegunungan',
   pelabuhan: 'pelabuhan',
   'rimba-lumpur': 'hutan',

@@ -1,7 +1,28 @@
 import * as THREE from 'three';
 import type { SurfaceZone, Track } from '../types';
-import { COASTLINE } from '../track/telukSore';
 import { curvatureAt } from '../track/geometry';
+
+const COASTLINE: { x: number; y: number }[] = [
+  { x: 0, y: 505 },
+  { x: 110, y: 455 },
+  { x: 250, y: 482 },
+  { x: 360, y: 420 },
+  { x: 520, y: 444 },
+  { x: 660, y: 392 },
+  { x: 820, y: 428 },
+  { x: 980, y: 382 },
+  { x: 1140, y: 432 },
+  { x: 1300, y: 394 },
+  { x: 1460, y: 462 },
+  { x: 1640, y: 414 },
+  { x: 1810, y: 458 },
+  { x: 1980, y: 522 },
+  { x: 2110, y: 596 },
+  { x: 2240, y: 650 },
+  { x: 2400, y: 690 },
+  { x: 2400, y: 0 },
+  { x: 0, y: 0 },
+];
 import { createForzaRacingLine } from './racingLineMesh';
 import type { DrivingLineMode } from '../racingLine';
 import type { CarSpec } from '../types';

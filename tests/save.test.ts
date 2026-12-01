@@ -15,14 +15,14 @@ describe('saved progress', () => {
     const save = normalizeSave({
       version: 2,
       selectedCarId: 'chick',
-      selectedTrackId: 'mata-air',
-      bestLapMs: { 'teluk-sore': 24123, 'mata-air': 13880, broken: -4, text: 'fast' },
+      selectedTrackId: 'lereng-kopi',
+      bestLapMs: { 'lereng-kopi': 24123, pelabuhan: 13880, broken: -4, text: 'fast' },
       audioMuted: 'yes',
       xp: 300,
     });
     expect(save.selectedCarId).toBe('chick');
-    expect(save.selectedTrackId).toBe('mata-air');
-    expect(save.bestLapMs).toEqual({ 'teluk-sore': 24123, 'mata-air': 13880 });
+    expect(save.selectedTrackId).toBe('lereng-kopi');
+    expect(save.bestLapMs).toEqual({ 'lereng-kopi': 24123, pelabuhan: 13880 });
     expect(save.audioMuted).toBe(false);
     expect(save.xp).toBe(300);
 
@@ -40,7 +40,7 @@ describe('saved progress', () => {
       audioMuted: true,
     });
     expect(save.selectedCarId).toBe('mcqueen');
-    expect(save.selectedTrackId).toBe('teluk-sore');
+    expect(save.selectedTrackId).toBe('lereng-kopi');
     expect(save.audioMuted).toBe(true);
   });
 
@@ -48,15 +48,15 @@ describe('saved progress', () => {
     const save = normalizeSave({
       version: 1,
       selectedCarId: 'bagas',
-      bestLapMs: { 'teluk-sore': 25000 },
+      bestLapMs: { 'lereng-kopi': 25000 },
       unlocks: ['car:kepik'],
       xp: 2000,
       audioMuted: false,
     });
     expect(save.version).toBe(2);
-    expect(save.selectedTrackId).toBe('teluk-sore');
+    expect(save.selectedTrackId).toBe('lereng-kopi');
     expect(save.selectedCarId).toBe('doc');
     expect(save.unlocks).toEqual(['car:chick']);
-    expect(save.bestLapMs['teluk-sore']).toBe(25000);
+    expect(save.bestLapMs['lereng-kopi']).toBe(25000);
   });
 });

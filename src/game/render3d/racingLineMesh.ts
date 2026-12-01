@@ -74,7 +74,6 @@ const FRAGMENT_SHADER = /* glsl */ `
     if (uMode == 0) discard;
 
     float d = mod(vS - uPlayerS + uTrackLength, uTrackLength);
-    if (d < 2.0 || d > uLookAhead) discard;
 
     float req2 = vTargetSpeed * vTargetSpeed + 2.0 * uBrakeDecel * d;
     float ratio = (uPlayerSpeed * uPlayerSpeed) / max(1.0, req2);
@@ -89,25 +88,17 @@ const FRAGMENT_SHADER = /* glsl */ `
 
     if (uMode == 1 && zone == 0) discard;
 
-    // Far-end Bayer dither fadeout (no smooth alpha gradient)
-    float fadeStart = uLookAhead * 0.72;
-    if (d > fadeStart) {
-      float t = (d - fadeStart) / max(1.0, uLookAhead - fadeStart);
-      if (bayer4(gl_FragCoord.xy) < t) discard;
-    }
-
     // Hard-edged pixel-art chevrons pointing forward along driving direction
-    float spacing = (zone == 2) ? 10.5 : 14.0;
+    float spacing = (zone == 2) ? 8.5 : 11.5;
     float uCentered = abs(vU - 0.5) * 2.0; // 0 at center, 1 at ribbon edge
-    float chevronPhase = fract((vS - uCentered * 6.5) / spacing);
+    float chevronPhase = fract((vS + uCentered * 3.5) / spacing);
 
-    // Chevron body + 1-2px dark outline
-    bool inEdge = uCentered > 0.92;
-    bool inChevron = chevronPhase >= 0.22 && chevronPhase <= 0.62 && uCentered <= 0.86;
+    // Chevron body + 1-2px dark outline (no connecting rails or fill between chevrons)
+    bool inChevron = chevronPhase >= 0.22 && chevronPhase <= 0.62 && uCentered <= 0.84;
     bool inChevronOutline =
       !inChevron &&
       uCentered <= 0.92 &&
-      ((chevronPhase >= 0.14 && chevronPhase < 0.22) || (chevronPhase > 0.62 && chevronPhase <= 0.70) || (uCentered > 0.80 && chevronPhase >= 0.14 && chevronPhase <= 0.70));
+      ((chevronPhase >= 0.14 && chevronPhase < 0.22) || (chevronPhase > 0.62 && chevronPhase <= 0.70) || (uCentered > 0.84 && chevronPhase >= 0.14 && chevronPhase <= 0.70));
 
     vec3 colGreen = vec3(0.18, 0.90, 0.43);
     vec3 colYellow = vec3(1.00, 0.80, 0.16);
@@ -117,17 +108,11 @@ const FRAGMENT_SHADER = /* glsl */ `
     vec3 baseCol = (zone == 2) ? colRed : (zone == 1 ? colYellow : colGreen);
 
     if (inChevron) {
-      gl_FragColor = vec4(baseCol, 1.0);
+      gl_FragColor = vec4(baseCol, 0.55);
       return;
     }
-    if (inChevronOutline || inEdge) {
-      gl_FragColor = vec4(colOutline, 1.0);
-      return;
-    }
-
-    // Faint solid ribbon under chevrons using ordered Bayer dithering (3/16 density)
-    if (bayer4(gl_FragCoord.xy) < 0.19) {
-      gl_FragColor = vec4(baseCol * 0.85, 1.0);
+    if (inChevronOutline) {
+      gl_FragColor = vec4(colOutline, 0.65);
       return;
     }
 
@@ -204,8 +189,8 @@ export function createForzaRacingLine(track: Track): ForzaRacingLineController {
   geometry.setAttribute('aNormalXZ', new THREE.BufferAttribute(attrNormalXZ, 2));
   geometry.setIndex(indices);
 
-  // Car width in scene units = (CAR_RADIUS * 2) * WORLD_SCALE = 15.2 * 0.25 = 3.8; ~1.18x car width -> halfWidth = 2.24
-  const baseHalfWidth = 15.2 * WORLD_SCALE * 0.59;
+  // Half of previous ~1.18x car width -> ~0.59x car width
+  const baseHalfWidth = 15.2 * WORLD_SCALE * 0.295;
 
   const uniforms = {
     uWidthScale: { value: 1.0 },
@@ -222,6 +207,7 @@ export function createForzaRacingLine(track: Track): ForzaRacingLineController {
     vertexShader: VERTEX_SHADER,
     fragmentShader: FRAGMENT_SHADER,
     uniforms,
+    transparent: true,
     depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: -3,

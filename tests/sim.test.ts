@@ -1,32 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { TELUK_SORE } from '../src/game/track/telukSore';
-import { MATA_AIR } from '../src/game/track/mataAir';
+import { LERENG_KOPI } from '../src/game/track/lerengKopi';
+import { PELABUHAN } from '../src/game/track/pelabuhan';
 import { nearestOnTrack, pointAtDistance, sampleAtDistance } from '../src/game/track/geometry';
 import { RaceSim } from '../src/game/race';
 import { computeAiInput } from '../src/game/ai';
 
 describe('track geometry', () => {
   it('builds a closed, ordered spline with sane length', () => {
-    expect(TELUK_SORE.samples.length).toBeGreaterThan(200);
-    expect(TELUK_SORE.length).toBeGreaterThan(2500);
-    const start = sampleAtDistance(TELUK_SORE, 0);
-    const nearStart = pointAtDistance(TELUK_SORE, 0.01);
+    expect(LERENG_KOPI.samples.length).toBeGreaterThan(200);
+    expect(LERENG_KOPI.length).toBeGreaterThan(2500);
+    const start = sampleAtDistance(LERENG_KOPI, 0);
+    const nearStart = pointAtDistance(LERENG_KOPI, 0.01);
     expect(Math.hypot(nearStart.x - start.x, nearStart.y - start.y)).toBeLessThan(1);
   });
 
   it('builds the Mata Air circuit as a closed spline', () => {
-    expect(MATA_AIR.id).toBe('mata-air');
-    expect(MATA_AIR.samples.length).toBeGreaterThan(200);
-    expect(MATA_AIR.length).toBeGreaterThan(1500);
-    const start = sampleAtDistance(MATA_AIR, 0);
-    const headingDot = Math.cos(MATA_AIR.startHeading) * start.tx + Math.sin(MATA_AIR.startHeading) * start.ty;
+    expect(PELABUHAN.id).toBe('pelabuhan');
+    expect(PELABUHAN.samples.length).toBeGreaterThan(200);
+    expect(PELABUHAN.length).toBeGreaterThan(1500);
+    const start = sampleAtDistance(PELABUHAN, 0);
+    const headingDot = Math.cos(PELABUHAN.startHeading) * start.tx + Math.sin(PELABUHAN.startHeading) * start.ty;
     expect(headingDot).toBeGreaterThan(0.95);
   });
 
   it('projects points to the road and reports the side', () => {
-    const point = sampleAtDistance(TELUK_SORE, TELUK_SORE.length * 0.3);
-    const left = nearestOnTrack(TELUK_SORE, point.x + point.nx * 20, point.y + point.ny * 20);
-    const right = nearestOnTrack(TELUK_SORE, point.x - point.nx * 20, point.y - point.ny * 20);
+    const point = sampleAtDistance(LERENG_KOPI, LERENG_KOPI.length * 0.3);
+    const left = nearestOnTrack(LERENG_KOPI, point.x + point.nx * 20, point.y + point.ny * 20);
+    const right = nearestOnTrack(LERENG_KOPI, point.x - point.nx * 20, point.y - point.ny * 20);
     expect(left.side).toBeGreaterThan(0);
     expect(right.side).toBeLessThan(0);
     expect(left.distance).toBeGreaterThan(10);
@@ -35,11 +35,11 @@ describe('track geometry', () => {
 
 describe('race simulation', () => {
   it('runs eight cars through three laps without NaNs or stalls', () => {
-    const race = new RaceSim(TELUK_SORE, 'mcqueen');
+    const race = new RaceSim(LERENG_KOPI, 'mcqueen');
     expect(race.racers).toHaveLength(8);
     let steps = 0;
     while (!race.playerFinished && steps < 120 * 180) {
-      const autopilot = computeAiInput(race.player, race.racers, TELUK_SORE, race.elapsed);
+      const autopilot = computeAiInput(race.player, race.racers, LERENG_KOPI, race.elapsed);
       race.update(1 / 120, autopilot);
       steps += 1;
     }
@@ -62,10 +62,10 @@ describe('race simulation', () => {
   });
 
   it('runs the Mata Air circuit through three timed laps', () => {
-    const race = new RaceSim(MATA_AIR, 'doc');
+    const race = new RaceSim(PELABUHAN, 'doc');
     let steps = 0;
     while (!race.playerFinished && steps < 120 * 150) {
-      const autopilot = computeAiInput(race.player, race.racers, MATA_AIR, race.elapsed);
+      const autopilot = computeAiInput(race.player, race.racers, PELABUHAN, race.elapsed);
       race.update(1 / 120, autopilot);
       steps += 1;
     }
@@ -80,7 +80,7 @@ describe('race simulation', () => {
   });
 
   it('accelerates straight from the grid', () => {
-    const race = new RaceSim(TELUK_SORE, 'chick');
+    const race = new RaceSim(LERENG_KOPI, 'chick');
     for (let i = 0; i < 90; i += 1) {
       race.update(1 / 120, { steer: 0, brake: false, nitro: false, pause: false });
     }

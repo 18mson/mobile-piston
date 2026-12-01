@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { TELUK_SORE } from '../src/game/track/telukSore';
+import { LERENG_KOPI } from '../src/game/track/lerengKopi';
 import { RaceSim } from '../src/game/race';
 import type { PlayerInput } from '../src/game/types';
 
 describe('multiplayer simulation core', () => {
   it('fills remaining slots with AI bots up to 8 racers', () => {
-    const race = new RaceSim(TELUK_SORE, 'mcqueen', {
+    const race = new RaceSim(LERENG_KOPI, 'mcqueen', {
       participants: [
         { id: 'p1', label: 'Andi', carId: 'mcqueen', colorIndex: 1 },
         { id: 'p2', label: 'Budi', carId: 'doc', colorIndex: 2 },
@@ -29,8 +29,8 @@ describe('multiplayer simulation core', () => {
       { id: 'p2', label: 'Player 2', carId: 'mater' as const, colorIndex: 1 },
     ];
 
-    const simA = new RaceSim(TELUK_SORE, 'mcqueen', { participants, localPlayerId: 'p1' });
-    const simB = new RaceSim(TELUK_SORE, 'mcqueen', { participants, localPlayerId: 'p2' });
+    const simA = new RaceSim(LERENG_KOPI, 'mcqueen', { participants, localPlayerId: 'p1' });
+    const simB = new RaceSim(LERENG_KOPI, 'mcqueen', { participants, localPlayerId: 'p2' });
 
     const inputs = new Map<string, PlayerInput>([
       ['p1', { steer: 0.4, brake: false, nitro: true, pause: false, gas: true }],
@@ -61,8 +61,8 @@ describe('multiplayer simulation core', () => {
       { id: 'host', label: 'Host', carId: 'chick' as const },
       { id: 'guest', label: 'Guest', carId: 'doc' as const },
     ];
-    const serverSim = new RaceSim(TELUK_SORE, 'chick', { participants, localPlayerId: 'host' });
-    const clientSim = new RaceSim(TELUK_SORE, 'chick', { participants, localPlayerId: 'guest' });
+    const serverSim = new RaceSim(LERENG_KOPI, 'chick', { participants, localPlayerId: 'host' });
+    const clientSim = new RaceSim(LERENG_KOPI, 'chick', { participants, localPlayerId: 'guest' });
 
     const inputs = new Map<string, PlayerInput>([
       ['host', { steer: 0.2, brake: false, nitro: true, pause: false, gas: true }],

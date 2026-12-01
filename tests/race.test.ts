@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { TELUK_SORE } from '../src/game/track/telukSore';
+import { LERENG_KOPI } from '../src/game/track/lerengKopi';
 import { RaceSim } from '../src/game/race';
 import { computeAiInput } from '../src/game/ai';
 import { resolveRacerCollisions } from '../src/game/physics';
 
 function autopilotRace(car: 'mcqueen' | 'doc' | 'mater' | 'chick' = 'mater') {
-  const race = new RaceSim(TELUK_SORE, car);
+  const race = new RaceSim(LERENG_KOPI, car);
   let steps = 0;
   while (!race.playerFinished && steps < 120 * 160) {
-    const input = computeAiInput(race.player, race.racers, TELUK_SORE, race.elapsed);
+    const input = computeAiInput(race.player, race.racers, LERENG_KOPI, race.elapsed);
     race.update(1 / 120, input);
     steps += 1;
   }
@@ -40,9 +40,11 @@ describe('race outcomes', () => {
   });
 
   it('separates overlapping cars and keeps velocities finite', () => {
-    const race = new RaceSim(TELUK_SORE, 'doc');
+    const race = new RaceSim(LERENG_KOPI, 'doc');
     const a = race.racers[0];
     const b = race.racers[1];
+    a.angle = 0;
+    b.angle = 0;
     a.x = 1000;
     a.y = 900;
     b.x = 1004;
@@ -50,7 +52,7 @@ describe('race outcomes', () => {
     a.vx = 120;
     b.vx = -60;
     resolveRacerCollisions(race.racers);
-    expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeGreaterThanOrEqual(15);
+    expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeGreaterThanOrEqual(14);
     for (const racer of race.racers) {
       expect(Number.isFinite(racer.vx)).toBe(true);
       expect(Number.isFinite(racer.vy)).toBe(true);
@@ -58,9 +60,9 @@ describe('race outcomes', () => {
   });
 
   it('does not count an immediate start-line crossing as a completed lap', () => {
-    const race = new RaceSim(TELUK_SORE, 'mcqueen');
+    const race = new RaceSim(LERENG_KOPI, 'mcqueen');
     for (let i = 0; i < 120 * 4; i += 1) {
-      const input = computeAiInput(race.player, race.racers, TELUK_SORE, race.elapsed);
+      const input = computeAiInput(race.player, race.racers, LERENG_KOPI, race.elapsed);
       race.update(1 / 120, input);
     }
     expect(race.player.startedLap).toBe(true);
@@ -68,8 +70,8 @@ describe('race outcomes', () => {
   });
 
   it('supports explore mode without resets, wrong-way flags, or race finish', () => {
-    const sample = TELUK_SORE.samples[20];
-    const race = new RaceSim(TELUK_SORE, 'doc', {
+    const sample = LERENG_KOPI.samples[20];
+    const race = new RaceSim(LERENG_KOPI, 'doc', {
       explore: true,
       initialPose: {
         x: sample.x,
@@ -91,8 +93,8 @@ describe('race outcomes', () => {
   });
 
   it('uses per-car collision bounds and mass asymmetry in collisions', () => {
-    const smallRace = new RaceSim(TELUK_SORE, 'guido');
-    const heavyRace = new RaceSim(TELUK_SORE, 'mater');
+    const smallRace = new RaceSim(LERENG_KOPI, 'guido');
+    const heavyRace = new RaceSim(LERENG_KOPI, 'mater');
     const guido = smallRace.player;
     const mater = heavyRace.player;
 

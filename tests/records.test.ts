@@ -3,7 +3,7 @@ import { mergeRecordLists, type TrackRecordEntry } from '../src/game/records';
 
 function rec(overrides: Partial<TrackRecordEntry>): TrackRecordEntry {
   return {
-    trackId: 'teluk-sore',
+    trackId: 'lereng-kopi',
     playerKey: 'u:1',
     playerName: '@vansyson',
     carId: 'mcqueen',
@@ -31,7 +31,7 @@ describe('track records leaderboard', () => {
       ],
     ]);
 
-    expect(merged['teluk-sore']?.map((e) => [e.playerName, e.carId, e.bestLapMs])).toEqual([
+    expect(merged['lereng-kopi']?.map((e) => [e.playerName, e.carId, e.bestLapMs])).toEqual([
       ['@rival', 'storm', 16_200],
       ['@vansyson', 'mcqueen', 18_500],
     ]);
@@ -47,7 +47,7 @@ describe('track records leaderboard', () => {
       ],
     ]);
 
-    expect(merged['teluk-sore']?.map((e) => [e.playerName, e.bestLapMs])).toEqual([
+    expect(merged['lereng-kopi']?.map((e) => [e.playerName, e.bestLapMs])).toEqual([
       ['Cheetah7390', 18_400],
       ['Cheetah4821', 19_100],
     ]);

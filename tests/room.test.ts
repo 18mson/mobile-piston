@@ -8,7 +8,7 @@ describe('multiplayer room manager', () => {
     const hostMsgs: ServerMessage[] = [];
     const guestMsgs: ServerMessage[] = [];
 
-    const room = manager.createRoom('p1', 'Andi', 'mcqueen', 0, 'teluk-sore', (m) => hostMsgs.push(m));
+    const room = manager.createRoom('p1', 'Andi', 'mcqueen', 0, 'lereng-kopi', (m) => hostMsgs.push(m));
     expect(room.roomCode).toHaveLength(5);
     expect(room.hostId).toBe('p1');
     expect(room.memberCount).toBe(1);
@@ -31,7 +31,7 @@ describe('multiplayer room manager', () => {
   });
 
   it('runs countdown, steps physics with clamped inputs, and broadcasts snapshots', () => {
-    const room = new GameRoom('ABC12', 'teluk-sore', 'host1');
+    const room = new GameRoom('ABC12', 'lereng-kopi', 'host1');
     const msgs: ServerMessage[] = [];
     room.addMember('host1', 'Host', 'mcqueen', 0, (m) => msgs.push(m));
     room.addMember('guest1', 'Guest', 'chick', 2, () => {});
@@ -68,7 +68,7 @@ describe('multiplayer room manager', () => {
 
   it('allows disconnected racers to rejoin within grace window and evicts after timeout', () => {
     const manager = new RoomManager();
-    const room = manager.createRoom('p1', 'Host', 'mcqueen', 0, 'teluk-sore', () => {});
+    const room = manager.createRoom('p1', 'Host', 'mcqueen', 0, 'lereng-kopi', () => {});
     manager.joinRoom(room.roomCode, 'p2', 'Guest', 'doc', 1, () => {});
     room.startRace('p1', false);
 

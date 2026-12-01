@@ -136,7 +136,7 @@ export function defaultSave(): SaveData {
   return {
     version: 2,
     selectedCarId: 'mcqueen',
-    selectedTrackId: 'teluk-sore',
+    selectedTrackId: 'lereng-kopi',
     bestLapMs: {},
     audioMuted: false,
     cameraMode: 'top',

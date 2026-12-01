@@ -88,7 +88,7 @@ describe('garage feature unlocks, per-car usage, and cosmetics', () => {
   });
 
   it('normalizes legacy and invalid cosmetics safely without dropping old saves', () => {
-    const legacy = normalizeSave({ version: 2, selectedCarId: 'mcqueen', selectedTrackId: 'teluk-sore', bestLapMs: {}, audioMuted: false });
+    const legacy = normalizeSave({ version: 2, selectedCarId: 'mcqueen', selectedTrackId: 'lereng-kopi', bestLapMs: {}, audioMuted: false });
     expect(legacy.cosmetics).toBeUndefined();
     expect(legacy.carUsage).toBeUndefined();
 

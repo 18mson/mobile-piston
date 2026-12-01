@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TELUK_SORE } from '../src/game/track/telukSore';
+import { LERENG_KOPI } from '../src/game/track/lerengKopi';
 import { NetRaceSync } from '../src/game/net/sync';
 import type { WorldSnapshot } from '../src/game/types';
 
@@ -10,7 +10,7 @@ describe('client netcode prediction & interpolation', () => {
   ];
 
   it('predicts local player movement immediately and reconciles against server snapshot', () => {
-    const sync = new NetRaceSync(TELUK_SORE, participants, 'p1');
+    const sync = new NetRaceSync(LERENG_KOPI, participants, 'p1');
     const initialStates = sync.sim.exportNetState();
 
     // Enter racing mode via initial snapshot
@@ -57,7 +57,7 @@ describe('client netcode prediction & interpolation', () => {
   });
 
   it('interpolates remote racer positions smoothly between buffered snapshots on server timeline', () => {
-    const sync = new NetRaceSync(TELUK_SORE, participants, 'p1');
+    const sync = new NetRaceSync(LERENG_KOPI, participants, 'p1');
     const racersA = sync.sim.exportNetState();
     const racersB = sync.sim.exportNetState();
     const p2A = racersA.find((r) => r.id === 'p2')!;
@@ -90,7 +90,7 @@ describe('client netcode prediction & interpolation', () => {
   });
 
   it('smooths angle corrections with errorOffsetAngle and ignores deadzone micro-errors', () => {
-    const sync = new NetRaceSync(TELUK_SORE, participants, 'p1');
+    const sync = new NetRaceSync(LERENG_KOPI, participants, 'p1');
     const initialStates = sync.sim.exportNetState();
     sync.applyServerSnapshot(
       { tick: 1, elapsed: 0.1, mode: 'racing', countdown: null, lastProcessedSeq: { p1: 0 }, racers: initialStates },
@@ -117,7 +117,7 @@ describe('client netcode prediction & interpolation', () => {
   });
 
   it('prevents rendered local player from visually passing through remote racers', () => {
-    const sync = new NetRaceSync(TELUK_SORE, participants, 'p1');
+    const sync = new NetRaceSync(LERENG_KOPI, participants, 'p1');
     const racers = sync.sim.exportNetState();
     const p1State = racers.find((r) => r.id === 'p1')!;
     const p2State = racers.find((r) => r.id === 'p2')!;

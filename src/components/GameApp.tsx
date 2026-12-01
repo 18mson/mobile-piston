@@ -242,8 +242,8 @@ export default function GameApp() {
   const [playerName, setPlayerName] = useState('Pembalap');
   const playerNameRef = useRef('Pembalap');
   const hasCustomNameRef = useRef(false);
-  const [onlineTrackId, setOnlineTrackId] = useState<TrackId>('teluk-sore');
-  const onlineTrackIdRef = useRef<TrackId>('teluk-sore');
+  const [onlineTrackId, setOnlineTrackId] = useState<TrackId>('lereng-kopi');
+  const onlineTrackIdRef = useRef<TrackId>('lereng-kopi');
   const isOnlineResultRef = useRef(false);
   const [initialJoinCode, setInitialJoinCode] = useState('');
   const [netDebugEnabled, setNetDebugEnabled] = useState(false);

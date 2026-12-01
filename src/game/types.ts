@@ -14,7 +14,7 @@ export type CarId =
   | 'finn'
   | 'shu'
   | 'king';
-export type TrackId = 'teluk-sore' | 'mata-air' | 'lereng-kopi' | 'pelabuhan' | 'rimba-lumpur';
+export type TrackId = 'lereng-kopi' | 'pelabuhan' | 'rimba-lumpur';
 export type TrackTheme = 'coast' | 'highland' | 'wetland';
 /** Road surfaces other than asphalt. Puddles can sit on top of dirt (mud puddles). */
 export type SurfaceKind = 'dirt' | 'puddle';

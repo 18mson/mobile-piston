@@ -90,7 +90,7 @@ export async function listPublicRooms(): Promise<PublicRoomInfo[]> {
     return data.map((row) => ({
       roomCode: String(row.room_code),
       hostName: String(row.host_name ?? 'Host'),
-      trackId: (row.track_id as TrackId) ?? 'teluk-sore',
+      trackId: (row.track_id as TrackId) ?? 'lereng-kopi',
       totalLaps: (row.total_laps === 4 || row.total_laps === 5 ? row.total_laps : 3) as LapCount,
       playerCount: Number(row.player_count ?? 1),
       maxPlayers: Number(row.max_players ?? 8),

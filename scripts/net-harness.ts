@@ -1,7 +1,7 @@
 import { GameRoom } from '../server/room';
 import { computeAiInput } from '../src/game/ai';
 import { NetRaceSync } from '../src/game/net/sync';
-import { TELUK_SORE } from '../src/game/track/telukSore';
+import { PELABUHAN } from '../src/game/track/pelabuhan';
 import type { PlayerInput, ServerMessage, WorldSnapshot } from '../src/game/types';
 
 // Deterministic PRNG for reproducible network conditions
@@ -66,7 +66,7 @@ export interface HarnessMetrics {
 
 export function runHeadlessHarness(): HarnessMetrics {
   const rng = createRng(1337);
-  const room = new GameRoom('NET01', 'teluk-sore', 'host');
+  const room = new GameRoom('NET01', 'pelabuhan', 'host');
 
   const hostToGuest1 = new FakeChannel<ServerMessage>(rng, 70, 30, 0.02, 0.08);
   const guest1ToHost = new FakeChannel<{ seq: number; input: PlayerInput; inputs?: { seq: number; input: PlayerInput }[] }>(
@@ -112,7 +112,7 @@ export function runHeadlessHarness(): HarnessMetrics {
     colorIndex: p.colorIndex,
   }));
 
-  const guestSync = new NetRaceSync(TELUK_SORE, participants, 'guest1');
+  const guestSync = new NetRaceSync(PELABUHAN, participants, 'guest1');
   // Deliver initial racing snapshot
   const initSnaps = hostToGuest1.drain(simNowMs);
   for (const msg of initSnaps) {
@@ -149,7 +149,7 @@ export function runHeadlessHarness(): HarnessMetrics {
 
     // 1. Guest and host produce realistic racing inputs (following track + drift/nitro)
     const tSec = frame * frameDt;
-    const baseGuestInput = computeAiInput(guestSync.sim.player, guestSync.sim.racers, TELUK_SORE, tSec);
+    const baseGuestInput = computeAiInput(guestSync.sim.player, guestSync.sim.racers, PELABUHAN, tSec);
     const guestInput: PlayerInput = {
       ...baseGuestInput,
       nitro: tSec > 1.5 && tSec < 3.5 ? true : baseGuestInput.nitro,
@@ -160,7 +160,7 @@ export function runHeadlessHarness(): HarnessMetrics {
     const hostInput: PlayerInput = computeAiInput(
       hostState ? { ...hostRacer, x: hostState.x, y: hostState.y, angle: hostState.angle, vx: hostState.vx, vy: hostState.vy, s: hostState.s } : hostRacer,
       guestSync.sim.racers,
-      TELUK_SORE,
+      PELABUHAN,
       tSec,
     );
 
