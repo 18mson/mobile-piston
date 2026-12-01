@@ -169,38 +169,42 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
     return clamp(clamped, -maxD, maxD);
   };
 
-  // Iterative minimum-curvature relaxation (chord midpoint + biharmonic smoothing)
-  const iterations = 420;
+  // Coarse-to-fine minimum-curvature relaxation (converges rapidly across long corners & chicanes)
   const maxSlope = 0.42 * ds;
-  for (let iter = 0; iter < iterations; iter += 1) {
-    const omega = iter < 250 ? 0.65 : 0.45;
-    for (let i = 0; i < n; i += 1) {
-      const i1 = (i - 1 + n) % n;
-      const i2 = (i + 1) % n;
-      const j1 = (i - 2 + n) % n;
-      const j2 = (i + 2) % n;
+  const stages: Array<{ span: number; iters: number; omega: number }> = [
+    { span: 12, iters: 120, omega: 0.65 },
+    { span: 6, iters: 120, omega: 0.6 },
+    { span: 3, iters: 120, omega: 0.55 },
+    { span: 1, iters: 160, omega: 0.5 },
+  ];
+  for (const stage of stages) {
+    const sp = stage.span;
+    for (let iter = 0; iter < stage.iters; iter += 1) {
+      for (let i = 0; i < n; i += 1) {
+        const i1 = (i - sp + n) % n;
+        const i2 = (i + sp) % n;
+        const j1 = (i - sp * 2 + n) % n;
+        const j2 = (i + sp * 2) % n;
 
-      // Chord midpoint between neighbours projected onto normal N_i
-      const p1x = cx[i1] + cnx[i1] * d[i1];
-      const p1y = cy[i1] + cny[i1] * d[i1];
-      const p2x = cx[i2] + cnx[i2] * d[i2];
-      const p2y = cy[i2] + cny[i2] * d[i2];
-      const midX = 0.5 * (p1x + p2x);
-      const midY = 0.5 * (p1y + p2y);
-      const dChord = (midX - cx[i]) * cnx[i] + (midY - cy[i]) * cny[i];
+        const p1x = cx[i1] + cnx[i1] * d[i1];
+        const p1y = cy[i1] + cny[i1] * d[i1];
+        const p2x = cx[i2] + cnx[i2] * d[i2];
+        const p2y = cy[i2] + cny[i2] * d[i2];
+        const midX = 0.5 * (p1x + p2x);
+        const midY = 0.5 * (p1y + p2y);
+        const dChord = (midX - cx[i]) * cnx[i] + (midY - cy[i]) * cny[i];
 
-      // Biharmonic offset smoothing for C2 continuity and smooth S-chicanes
-      const dSmooth = (4 * (d[i1] + d[i2]) - (d[j1] + d[j2])) / 6;
-      const target = 0.68 * dChord + 0.32 * dSmooth;
-      let val = d[i] + omega * (target - d[i]);
-      if (isDirt[i]) val *= 0.72;
-      dNext[i] = clampWithSurfaces(i, val);
-    }
+        const dSmooth = (4 * (d[i1] + d[i2]) - (d[j1] + d[j2])) / 6;
+        const target = 0.72 * dChord + 0.28 * dSmooth;
+        let val = d[i] + stage.omega * (target - d[i]);
+        if (isDirt[i]) val *= 0.72;
+        dNext[i] = clampWithSurfaces(i, val);
+      }
 
-    // Slope limit + copy back
-    for (let i = 0; i < n; i += 1) {
-      const prev = dNext[(i - 1 + n) % n];
-      d[i] = clampWithSurfaces(i, clamp(dNext[i], prev - maxSlope, prev + maxSlope));
+      for (let i = 0; i < n; i += 1) {
+        const prev = dNext[(i - 1 + n) % n];
+        d[i] = clampWithSurfaces(i, clamp(dNext[i], prev - maxSlope, prev + maxSlope));
+      }
     }
   }
 
