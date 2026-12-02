@@ -691,12 +691,13 @@
   }
 
   .hudTop {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 8px;
   }
 
   .hudInfoCard {
-    width: auto;
+    width: clamp(200px, 30vw, 270px);
+    flex-shrink: 0;
     max-width: 100%;
     padding: 8px 10px;
     gap: 6px;
@@ -710,12 +711,21 @@
 
 @media (max-width: 620px) {
   .hudTop {
-    flex-direction: column;
-    align-items: stretch;
+    display: contents;
+  }
+
+  .hudTopLeft {
+    order: 1;
   }
 
   .hudInfoCard {
+    order: 2;
+    margin-top: auto;
     width: 100%;
+  }
+
+  .bottomDock {
+    order: 3;
   }
 
   .hudInfoCard :global(.stat-bars) {
@@ -732,7 +742,11 @@
 }
 
 @media (max-height: 560px) and (orientation: landscape) {
-  .hudInfoCard :global(.stat-bars),
+  .hudInfoCard :global(.stat-bars) {
+    display: grid;
+    gap: 3px;
+  }
+
   .hudInfoCard :global(.detail-note),
   .usageRow {
     display: none;

@@ -94,16 +94,23 @@ declare global {
     };
   }
 }
-function BootScreen() {
+function BootScreen({ progress }: { progress: { done: number; total: number } | null }) {
+  const pct = progress ? Math.round((progress.done / Math.max(1, progress.total)) * 100) : 0;
   return (
     <div className="boot-screen" role="status" aria-live="polite">
       <div className="boot-mark" aria-hidden="true">
         <span>MOBILE</span>
         <strong>PISTON</strong>
       </div>
-      <p className="boot-status">Menyiapkan lintasan Teluk Sore</p>
-      <div className="boot-rule" aria-hidden="true" />
-      <p className="boot-note">Tiga putaran, enam mobil, dua rute.</p>
+      <p className="boot-status">
+        {progress
+          ? `Menyiapkan aset & garasi (${progress.done}/${progress.total})`
+          : 'Menyiapkan lintasan & mesin 3D'}
+      </p>
+      <div className="garage-loading-bar" aria-hidden="true">
+        <div className="garage-loading-fill" style={{ width: `${pct}%` }} />
+      </div>
+      <p className="boot-note">Memuat model mobil 3D, lintasan, dan audio.</p>
     </div>
   );
 }
@@ -205,7 +212,7 @@ export default function GameApp() {
   const [errorMessage, setErrorMessage] = useState('');
   const [controlsOpen, setControlsOpen] = useState(false);
   const [customizeFrom, setCustomizeFrom] = useState<'title' | 'garage'>('title');
-  const [garageLoading, setGarageLoading] = useState<{ done: number; total: number } | null>(null);
+  const [bootProgress, setBootProgress] = useState<{ done: number; total: number } | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authUsername, setAuthUsername] = useState<string | null>(null);
   const authUsernameRef = useRef<string | null>(null);
@@ -394,7 +401,16 @@ export default function GameApp() {
     let engine: GameEngine;
     try {
       engine = new GameEngine(canvas, {
-        onReady: () => setScreen('title'),
+        onReady: () => {
+          const entries = Object.values(CARS).map((car) => ({ car, number: car.number ?? 1 }));
+          setBootProgress({ done: 0, total: entries.length });
+          void Promise.all([
+            warmCarPreviews(entries, (done, total) => setBootProgress({ done, total })),
+            typeof fetch !== 'undefined' ? fetch('/audio/bgm.mp3').catch(() => undefined) : Promise.resolve(),
+          ]).then(() => {
+            setScreen('title');
+          });
+        },
         onSnapshot: (next) => {
           setSnapshot(next);
           if (next.lap !== lapRef.current) {
@@ -598,6 +614,7 @@ export default function GameApp() {
   const startRace = useCallback((carId?: CarId) => {
     const engine = engineRef.current;
     if (!engine) return;
+    engine.setTrack(getTrack(saveRef.current.selectedTrackId));
     if (isTouch) void enterFullscreenLandscape();
     const requested = carId ?? saveRef.current.selectedCarId;
     const id: CarId = isCarUnlocked(requested, saveRef.current) ? requested : 'mcqueen';
@@ -631,6 +648,7 @@ export default function GameApp() {
   const startExplore = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
+    engine.setTrack(getTrack(saveRef.current.selectedTrackId));
     if (isTouch) void enterFullscreenLandscape();
     const savedCam = saveRef.current.cameraMode ?? 'top';
     setSnapshot(null);
@@ -656,7 +674,6 @@ export default function GameApp() {
     if (id === saveRef.current.selectedTrackId) return;
     const nextSave: SaveData = { ...saveRef.current, selectedTrackId: id };
     commitSave(nextSave);
-    engineRef.current?.setTrack(getTrack(id));
     setAnnouncement(`Lintasan ${getTrack(id).name} dipilih.`);
   };
 
@@ -760,7 +777,7 @@ export default function GameApp() {
     commitSave(nextSave);
   };
 
-  const enterGarageScreen = useCallback(async (target: 'garage' | 'customize-grid') => {
+  const enterGarageScreen = useCallback((target: 'garage' | 'customize-grid') => {
     const currentSave = saveRef.current;
     const cId = currentSave.selectedCarId;
     const cIdx = currentSave.selectedColors?.[cId] ?? 0;
@@ -772,17 +789,10 @@ export default function GameApp() {
     engineRef.current?.enterGarage(cId, palette, CARS[cId].number ?? 1, 'overview');
 
     const entries = Object.values(CARS).map((car) => ({ car, number: car.number ?? 1 }));
-    if (areCarPreviewsWarmed(entries)) {
-      setScreen(target);
-      return;
+    if (!areCarPreviewsWarmed(entries)) {
+      void warmCarPreviews(entries);
     }
-
-    setGarageLoading({ done: 0, total: entries.length });
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    await warmCarPreviews(entries, (done, total) => setGarageLoading({ done, total }));
     setScreen(target);
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    setGarageLoading(null);
   }, []);
 
   const openCustomize = (from: 'title' | 'garage') => {
@@ -791,7 +801,7 @@ export default function GameApp() {
       return;
     }
     setCustomizeFrom(from);
-    void enterGarageScreen('customize-grid');
+    enterGarageScreen('customize-grid');
   };
 
   const openCustomizeDetail = (carId: CarId) => {
@@ -1252,27 +1262,7 @@ export default function GameApp() {
         />
 
         <div className="screen-layer">
-          {garageLoading && (
-            <div className="garage-loading-overlay" role="status" aria-live="polite">
-              <div className="boot-mark" aria-hidden="true">
-                <span>GARASI</span>
-                <strong>PISTON</strong>
-              </div>
-              <p className="boot-status">
-                Menyiapkan mobil ({garageLoading.done}/{garageLoading.total})
-              </p>
-              <div className="garage-loading-bar" aria-hidden="true">
-                <div
-                  className="garage-loading-fill"
-                  style={{
-                    width: `${Math.round((garageLoading.done / Math.max(1, garageLoading.total)) * 100)}%`,
-                  }}
-                />
-              </div>
-              <p className="boot-note">Memuat model 3D garasi...</p>
-            </div>
-          )}
-          {screen === 'loading' && <BootScreen />}
+          {screen === 'loading' && <BootScreen progress={bootProgress} />}
           {screen === 'error' && (
             <ErrorScreen message={errorMessage} onReload={() => window.location.reload()} />
           )}
@@ -1280,7 +1270,7 @@ export default function GameApp() {
             <TitleScreen
               track={selectedTrack}
               trackRecords={trackRecords}
-              onStart={() => void enterGarageScreen('garage')}
+              onStart={() => enterGarageScreen('garage')}
               onMultiplayer={openMultiplayer}
               onGarage={() => openCustomize('title')}
               garageUnlocked={garageUnlocked}
