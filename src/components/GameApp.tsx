@@ -44,6 +44,7 @@ import {
 } from '../game/auth/supabaseClient';
 import { CloudSaveSync } from '../game/auth/sync';
 import { GameEngine } from '../game/engine';
+import { areCarPreviewsWarmed, warmCarPreviews } from '../game/render3d/preview';
 import { useMenuNavigation } from './useMenuNavigation';
 import type { ConnectionStatus } from '../game/net/client';
 import { PeerNetClient } from '../game/net/peerClient';
@@ -204,6 +205,7 @@ export default function GameApp() {
   const [errorMessage, setErrorMessage] = useState('');
   const [controlsOpen, setControlsOpen] = useState(false);
   const [customizeFrom, setCustomizeFrom] = useState<'title' | 'garage'>('title');
+  const [garageLoading, setGarageLoading] = useState<{ done: number; total: number } | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
   const [authUsername, setAuthUsername] = useState<string | null>(null);
   const authUsernameRef = useRef<string | null>(null);
@@ -758,13 +760,38 @@ export default function GameApp() {
     commitSave(nextSave);
   };
 
+  const enterGarageScreen = useCallback(async (target: 'garage' | 'customize-grid') => {
+    const currentSave = saveRef.current;
+    const cId = currentSave.selectedCarId;
+    const cIdx = currentSave.selectedColors?.[cId] ?? 0;
+    const palette = applyCosmetics(
+      getCarPalette(cId, cIdx),
+      currentSave.cosmetics?.[cId],
+      currentSave.accessories?.[cId],
+    );
+    engineRef.current?.enterGarage(cId, palette, CARS[cId].number ?? 1, 'overview');
+
+    const entries = Object.values(CARS).map((car) => ({ car, number: car.number ?? 1 }));
+    if (areCarPreviewsWarmed(entries)) {
+      setScreen(target);
+      return;
+    }
+
+    setGarageLoading({ done: 0, total: entries.length });
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await warmCarPreviews(entries, (done, total) => setGarageLoading({ done, total }));
+    setScreen(target);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    setGarageLoading(null);
+  }, []);
+
   const openCustomize = (from: 'title' | 'garage') => {
     if (!isGarageUnlocked(saveRef.current)) {
       setAnnouncement('Garasi terkunci. Capai level 3 untuk membukanya.');
       return;
     }
     setCustomizeFrom(from);
-    setScreen('customize-grid');
+    void enterGarageScreen('customize-grid');
   };
 
   const openCustomizeDetail = (carId: CarId) => {
@@ -839,7 +866,7 @@ export default function GameApp() {
 
   const goToGarage = () => {
     engineRef.current?.quitToTitle();
-    setScreen('garage');
+    void enterGarageScreen('garage');
     setSnapshot(null);
     setResults(null);
     setShowHint(false);
@@ -1225,6 +1252,26 @@ export default function GameApp() {
         />
 
         <div className="screen-layer">
+          {garageLoading && (
+            <div className="garage-loading-overlay" role="status" aria-live="polite">
+              <div className="boot-mark" aria-hidden="true">
+                <span>GARASI</span>
+                <strong>PISTON</strong>
+              </div>
+              <p className="boot-status">
+                Menyiapkan mobil ({garageLoading.done}/{garageLoading.total})
+              </p>
+              <div className="garage-loading-bar" aria-hidden="true">
+                <div
+                  className="garage-loading-fill"
+                  style={{
+                    width: `${Math.round((garageLoading.done / Math.max(1, garageLoading.total)) * 100)}%`,
+                  }}
+                />
+              </div>
+              <p className="boot-note">Memuat model 3D garasi...</p>
+            </div>
+          )}
           {screen === 'loading' && <BootScreen />}
           {screen === 'error' && (
             <ErrorScreen message={errorMessage} onReload={() => window.location.reload()} />
@@ -1233,7 +1280,7 @@ export default function GameApp() {
             <TitleScreen
               track={selectedTrack}
               trackRecords={trackRecords}
-              onStart={() => setScreen('garage')}
+              onStart={() => void enterGarageScreen('garage')}
               onMultiplayer={openMultiplayer}
               onGarage={() => openCustomize('title')}
               garageUnlocked={garageUnlocked}

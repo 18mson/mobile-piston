@@ -33,7 +33,7 @@ export default function CarThumb({
     if (!canvas) return;
 
     if (staticView) {
-      const ok = renderCarPreview3D(canvas, car, number, 1.42, 0.22);
+      const ok = renderCarPreview3D(canvas, car, number, 1.42, 0.22, true);
       if (!ok) {
         drawCarPreview(canvas, car.id, car.palette, number, scale);
       }
@@ -41,7 +41,7 @@ export default function CarThumb({
     }
 
     if (!autoRotate) {
-      const ok = renderCarPreview3D(canvas, car, number, yawRef.current, pitchRef.current);
+      const ok = renderCarPreview3D(canvas, car, number, yawRef.current, pitchRef.current, true);
       if (!ok) {
         drawCarPreview(canvas, car.id, car.palette, number, scale);
       }

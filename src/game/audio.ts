@@ -42,12 +42,14 @@ export class GameAudio {
   private lastThumpAt = -10;
 
   // menu background music
-  private menuMusicTimer: number | null = null;
+  private menuAudio: HTMLAudioElement | null = null;
   private menuMusicDesired = false;
-  private menuStep = 0;
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    if (this.menuAudio) {
+      this.menuAudio.muted = muted;
+    }
     if (this.master && this.context) {
       this.master.gain.setTargetAtTime(muted ? 0 : 0.62, this.context.currentTime, 0.03);
     }
@@ -56,6 +58,9 @@ export class GameAudio {
   async unlock(): Promise<void> {
     if (this.unlocked) {
       if (this.context?.state === 'suspended') await this.context.resume();
+      if (this.menuMusicDesired && this.menuAudio?.paused) {
+        this.startMenuLoop();
+      }
       return;
     }
     if (typeof window === 'undefined') return;
@@ -545,7 +550,7 @@ export class GameAudio {
   setMenuMusic(active: boolean): void {
     this.menuMusicDesired = active;
     if (active) {
-      if (this.unlocked && this.context) {
+      if (this.unlocked) {
         this.startMenuLoop();
       }
     } else {
@@ -554,56 +559,35 @@ export class GameAudio {
   }
 
   private startMenuLoop(): void {
-    if (this.menuMusicTimer != null || typeof window === 'undefined') return;
-    // Upbeat 120 BPM retro arcade groove (bass + soft synth arpeggio)
-    const bassNotes = [130.81, 130.81, 196.0, 196.0, 110.0, 110.0, 87.31, 98.0];
-    const leadNotes = [523.25, 659.25, 783.99, 659.25, 587.33, 659.25, 523.25, 392.0];
-    this.menuMusicTimer = window.setInterval(() => {
-      if (!this.menuMusicDesired || !this.context || !this.master || this.muted) return;
-      if (this.context.state !== 'running') return;
-      const now = this.context.currentTime;
-      const idx = this.menuStep % bassNotes.length;
-      this.menuStep += 1;
-
-      const bass = this.context.createOscillator();
-      const bassGain = this.context.createGain();
-      bass.type = 'triangle';
-      bass.frequency.value = bassNotes[idx];
-      bassGain.gain.setValueAtTime(0.065, now);
-      bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
-      bass.connect(bassGain);
-      bassGain.connect(this.master);
-      bass.start(now);
-      bass.stop(now + 0.22);
-
-      if (this.menuStep % 2 === 1) {
-        const lead = this.context.createOscillator();
-        const leadFilter = this.context.createBiquadFilter();
-        const leadGain = this.context.createGain();
-        lead.type = 'sine';
-        lead.frequency.value = leadNotes[idx];
-        leadFilter.type = 'lowpass';
-        leadFilter.frequency.value = 1400;
-        leadGain.gain.setValueAtTime(0.04, now);
-        leadGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-        lead.connect(leadFilter);
-        leadFilter.connect(leadGain);
-        leadGain.connect(this.master);
-        lead.start(now);
-        lead.stop(now + 0.23);
-      }
-    }, 250);
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return;
+    if (!this.menuAudio) {
+      const audio = new Audio('/audio/bgm.mp3');
+      audio.loop = true;
+      audio.preload = 'auto';
+      audio.volume = 0.32;
+      audio.muted = this.muted;
+      this.menuAudio = audio;
+    }
+    this.menuAudio.muted = this.muted;
+    if (this.menuAudio.paused) {
+      void this.menuAudio.play().catch(() => {
+        // Autoplay may be blocked until the next user gesture calls unlock().
+      });
+    }
   }
 
   private stopMenuLoop(): void {
-    if (this.menuMusicTimer != null && typeof window !== 'undefined') {
-      window.clearInterval(this.menuMusicTimer);
-      this.menuMusicTimer = null;
+    if (this.menuAudio && !this.menuAudio.paused) {
+      this.menuAudio.pause();
     }
   }
 
   dispose(): void {
     this.stopMenuLoop();
+    if (this.menuAudio) {
+      this.menuAudio.src = '';
+      this.menuAudio = null;
+    }
     try {
       this.engineOsc?.stop();
       this.engineOsc2?.stop();

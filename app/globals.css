@@ -1487,6 +1487,34 @@ p {
   font-size: 11px;
 }
 
+.garage-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 65;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  background: rgba(9, 17, 25, 0.94);
+  text-align: center;
+  pointer-events: auto;
+}
+
+.garage-loading-bar {
+  width: min(260px, 72vw);
+  height: 10px;
+  border: 2px solid var(--bone);
+  background: var(--ink-deep);
+  padding: 2px;
+}
+
+.garage-loading-fill {
+  height: 100%;
+  background: var(--orange);
+  transition: width 80ms linear;
+}
+
 .error-screen {
   position: absolute;
   inset: 0;

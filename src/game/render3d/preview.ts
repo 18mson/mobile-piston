@@ -9,10 +9,13 @@ let renderer: THREE.WebGLRenderer | null = null;
 let scene: THREE.Scene | null = null;
 let camera: THREE.PerspectiveCamera | null = null;
 const cache = new Map<string, string>();
+const staticCanvasCache = new Map<string, HTMLCanvasElement>();
 let activeKey = '';
 let activeView: CarView | null = null;
 
 const PREVIEW_RES = 112;
+const STATIC_YAW = 1.42;
+const STATIC_PITCH = 0.22;
 
 function createPreviewRenderer(): boolean {
   if (renderer) return true;
@@ -43,7 +46,7 @@ function createPreviewRenderer(): boolean {
     const sun = new THREE.DirectionalLight('#fff3d3', 2.1);
     sun.position.set(6, 10, 8);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(512, 512);
+    sun.shadow.mapSize.set(256, 256);
     sun.shadow.camera.left = -8;
     sun.shadow.camera.right = 8;
     sun.shadow.camera.top = 8;
@@ -106,14 +109,33 @@ function ensurePreviewView(car: CarSpec, number: number): CarView | null {
   return activeView;
 }
 
+function staticCacheKey(car: CarSpec, number: number, yaw: number, pitch: number): string {
+  return `${previewKey(car, number)}@${yaw.toFixed(2)}@${pitch.toFixed(2)}`;
+}
+
 export function renderCarPreview3D(
   targetCanvas: HTMLCanvasElement,
   car: CarSpec,
   number = 1,
   yaw = 0.72,
   pitch = 0.4,
+  useCache = false,
 ): boolean {
   if (typeof document === 'undefined') return false;
+  const ctx = targetCanvas.getContext('2d');
+  if (!ctx) return false;
+
+  const sKey = useCache ? staticCacheKey(car, number, yaw, pitch) : '';
+  if (useCache) {
+    const cachedCanvas = staticCanvasCache.get(sKey);
+    if (cachedCanvas) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+      ctx.drawImage(cachedCanvas, 0, 0, targetCanvas.width, targetCanvas.height);
+      return true;
+    }
+  }
+
   const view = ensurePreviewView(car, number);
   if (!view || !renderer || !scene || !camera) return false;
 
@@ -130,12 +152,51 @@ export function renderCarPreview3D(
   view.syncGlassSun();
   renderer.render(scene, camera);
 
-  const ctx = targetCanvas.getContext('2d');
-  if (!ctx) return false;
+  if (useCache) {
+    const offscreen = document.createElement('canvas');
+    offscreen.width = PREVIEW_RES;
+    offscreen.height = PREVIEW_RES;
+    const offCtx = offscreen.getContext('2d');
+    if (offCtx) {
+      offCtx.imageSmoothingEnabled = false;
+      offCtx.drawImage(renderer.domElement, 0, 0, PREVIEW_RES, PREVIEW_RES);
+      staticCanvasCache.set(sKey, offscreen);
+    }
+  }
+
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
   ctx.drawImage(renderer.domElement, 0, 0, targetCanvas.width, targetCanvas.height);
   return true;
+}
+
+export function areCarPreviewsWarmed(entries: { car: CarSpec; number: number }[]): boolean {
+  return entries.every((entry) =>
+    staticCanvasCache.has(staticCacheKey(entry.car, entry.number, STATIC_YAW, STATIC_PITCH)),
+  );
+}
+
+export async function warmCarPreviews(
+  entries: { car: CarSpec; number: number }[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<void> {
+  if (typeof document === 'undefined') return;
+  const total = entries.length;
+  const scratch = document.createElement('canvas');
+  scratch.width = PREVIEW_RES;
+  scratch.height = PREVIEW_RES;
+
+  let done = 0;
+  for (const entry of entries) {
+    const key = staticCacheKey(entry.car, entry.number, STATIC_YAW, STATIC_PITCH);
+    if (!staticCanvasCache.has(key)) {
+      renderCarPreview3D(scratch, entry.car, entry.number, STATIC_YAW, STATIC_PITCH, true);
+      // Yield every car so the loading bar animates smoothly without freezing the main thread
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
+    done += 1;
+    onProgress?.(done, total);
+  }
 }
 
 export function getCarPreview(car: CarSpec, number = 1): string | null {
