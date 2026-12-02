@@ -1,5 +1,6 @@
 import type { Track } from '../types';
 import { clamp } from '../utils';
+import { nearestSampleIndex } from '../track/geometry';
 
 export const RENDER_WIDTH = 960;
 export const RENDER_HEIGHT = 540;
@@ -82,7 +83,7 @@ export function terrainHeightAt(
         Math.sin(worldX * 0.02 - worldY * 0.016) * 0.2 +
         1.3) *
       6.2;
-    const edge = Math.min(worldX, 2400 - worldX, worldY, 1600 - worldY);
+    const edge = Math.min(worldX, track.worldWidth - worldX, worldY, track.worldHeight - worldY);
     const edgeRise = smoothstep(280, 30, edge) * 13;
     let height = 0.5 + bank + (ridges + edgeRise) * rise;
     if (distance < roadClear) height = Math.min(height, ROAD_Y - 0.14);
@@ -97,7 +98,7 @@ export function terrainHeightAt(
     const rolling =
       (Math.sin(worldX * 0.008) * 0.5 + Math.sin(worldY * 0.011 + 0.8) * 0.4 + Math.sin((worldX - worldY) * 0.006) * 0.35 + 1.2) *
       1.5;
-    const edge = Math.min(worldX, 2400 - worldX, worldY, 1600 - worldY);
+    const edge = Math.min(worldX, track.worldWidth - worldX, worldY, track.worldHeight - worldY);
     const edgeRise = smoothstep(150, 20, edge) * 5.5;
     let height = 0.55 + bank + rolling * rise + edgeRise;
     if (distance < roadClear) height = Math.min(height, ROAD_Y - 0.14);
@@ -141,18 +142,8 @@ function nearestDistance(track: Track, x: number, y: number): number {
   if (scratchTrack !== track) scratchTrack = track;
   const samples = track.samples;
   const length = samples.length;
-  let best = Number.POSITIVE_INFINITY;
-  let bestIdx = 0;
-
-  for (let i = 0; i < length; i += 1) {
-    const dx = x - samples[i].x;
-    const dy = y - samples[i].y;
-    const d = dx * dx + dy * dy;
-    if (d < best) {
-      best = d;
-      bestIdx = i;
-    }
-  }
+  const bestIdx = nearestSampleIndex(track, x, y);
+  const best = (x - samples[bestIdx].x) ** 2 + (y - samples[bestIdx].y) ** 2;
 
   // Exact segment projection to prevent discretization inaccuracies across curves
   let exactBest = Math.sqrt(best);

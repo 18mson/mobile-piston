@@ -27,58 +27,98 @@ function makeCanvas(width: number, height: number): HTMLCanvasElement {
 }
 
 export function createAsphaltTexture(): THREE.CanvasTexture {
-  const size = 128;
-  const canvas = makeCanvas(size, size);
+  // 64x128 pixel-art road tile with 2x2 asphalt grain, thin 1-px edge lines, and a long subtle center dash
+  const w = 64;
+  const h = 128;
+  const canvas = makeCanvas(w, h);
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
   const rng = mulberry32(8123);
-  ctx.fillStyle = '#39464b';
-  ctx.fillRect(0, 0, size, size);
-  for (let i = 0; i < 920; i += 1) {
-    const x = Math.floor(rng() * size);
-    const y = Math.floor(rng() * size);
+  ctx.fillStyle = '#364348';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle dithered tire-wear lanes (2x2 pixel blocks)
+  for (let y = 0; y < h; y += 2) {
+    for (let x = 0; x < w; x += 2) {
+      const inWear = (x >= 12 && x <= 20) || (x >= 42 && x <= 50);
+      const checker = ((x >> 1) + (y >> 1)) % 2 === 0;
+      if (inWear && checker) {
+        ctx.fillStyle = '#2d383d';
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+  }
+
+  // Pixel-art aggregate speckles & asphalt cracks (2x2 pixel blocks)
+  for (let i = 0; i < 420; i += 1) {
+    const x = Math.floor(rng() * (w / 2)) * 2;
+    const y = Math.floor(rng() * (h / 2)) * 2;
     const tone = rng();
-    ctx.fillStyle = tone > 0.75 ? '#4b585c' : tone > 0.45 ? '#303c41' : '#566266';
-    ctx.fillRect(x, y, 1 + (rng() > 0.8 ? 1 : 0), 1);
+    ctx.fillStyle = tone > 0.72 ? '#4b595e' : tone > 0.4 ? '#2b363b' : '#58666b';
+    ctx.fillRect(x, y, 2, 2);
   }
-  for (let i = 0; i < 18; i += 1) {
-    const x = Math.floor(rng() * size);
-    const y = Math.floor(rng() * size);
-    ctx.fillStyle = 'rgba(20, 28, 31, 0.6)';
-    ctx.fillRect(x, y, 2 + Math.floor(rng() * 8), 1);
-    ctx.fillRect(x + 2, y + 1, 1 + Math.floor(rng() * 5), 1);
+  for (let i = 0; i < 12; i += 1) {
+    const x = 4 + Math.floor(rng() * ((w - 12) / 2)) * 2;
+    const y = Math.floor(rng() * ((h - 4) / 2)) * 2;
+    ctx.fillStyle = '#232c30';
+    ctx.fillRect(x, y, 4 + Math.floor(rng() * 3) * 2, 2);
+    ctx.fillRect(x + 2, y + 2, 2 + Math.floor(rng() * 2) * 2, 2);
   }
-  const texture = canvasTexture(canvas, 1, 1, true);
+
+  // Crisp 1-px dark pixel-art road edge lines
+  ctx.fillStyle = '#20282c';
+  ctx.fillRect(0, 0, 1, h);
+  ctx.fillRect(w - 1, 0, 1, h);
+
+  // Thin, long, muted pixel-art dashed center line so it never mimics the start/finish gridline
+  ctx.fillStyle = '#9ea6a8';
+  ctx.fillRect(31, 16, 1, 64);
+
+  const texture = canvasTexture(canvas, 1, 0.5, true);
   texture.anisotropy = 1;
   return texture;
 }
 
 export function createShoulderTexture(): THREE.CanvasTexture {
-  const size = 64;
+  // Chunky 16x16 pixel-art gravel shoulder
+  const size = 16;
   const canvas = makeCanvas(size, size);
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
   const rng = mulberry32(4421);
   ctx.fillStyle = '#8d744b';
   ctx.fillRect(0, 0, size, size);
-  for (let i = 0; i < 440; i += 1) {
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      if ((x + y) % 2 === 0 && rng() > 0.45) {
+        ctx.fillStyle = '#7b633f';
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  for (let i = 0; i < 46; i += 1) {
     const x = Math.floor(rng() * size);
     const y = Math.floor(rng() * size);
-    ctx.fillStyle = rng() > 0.55 ? '#a78655' : '#6d5839';
-    ctx.fillRect(x, y, 1 + (rng() > 0.9 ? 1 : 0), 1);
+    ctx.fillStyle = rng() > 0.55 ? '#a98a5a' : '#655033';
+    ctx.fillRect(x, y, 1, 1);
   }
-  return canvasTexture(canvas, 3, 3, true);
+  return canvasTexture(canvas, 2, 2, true);
 }
 
 export function createCurbTexture(): THREE.CanvasTexture {
-  const canvas = makeCanvas(32, 8);
+  const canvas = makeCanvas(16, 8);
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
   ctx.fillStyle = '#f1dfb9';
-  ctx.fillRect(0, 0, 32, 8);
+  ctx.fillRect(0, 0, 16, 8);
   ctx.fillStyle = '#e25e39';
-  ctx.fillRect(16, 0, 16, 8);
+  ctx.fillRect(8, 0, 8, 8);
   ctx.fillStyle = '#b5442b';
-  ctx.fillRect(16, 6, 16, 2);
+  ctx.fillRect(8, 6, 8, 2);
   ctx.fillStyle = '#d3c09a';
-  ctx.fillRect(0, 6, 16, 2);
+  ctx.fillRect(0, 6, 8, 2);
+  // Crisp 1-px pixel-art border/seam
+  ctx.fillStyle = '#1e262c';
+  ctx.fillRect(0, 0, 16, 1);
+  ctx.fillRect(0, 0, 1, 8);
+  ctx.fillRect(8, 0, 1, 8);
   return canvasTexture(canvas, 1, 1, true);
 }
 
@@ -128,13 +168,16 @@ export function createBoostTexture(): THREE.CanvasTexture {
 }
 
 export function createTerrainDetailTexture(): THREE.CanvasTexture {
-  const size = 128;
+  // Chunky 16x16 Bayer-dithered pixel-art ground texture
+  const size = 16;
   const canvas = makeCanvas(size, size);
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
   const image = ctx.createImageData(size, size);
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
-      const value = 186 + Math.floor(hash2d(x, y, 19) * 58);
+      const bayer = ((x & 1) * 2 + (y & 1)) * 8;
+      const noise = Math.floor(hash2d(x, y, 19) * 32);
+      const value = Math.min(255, 198 + bayer + noise);
       const index = (y * size + x) * 4;
       image.data[index] = value;
       image.data[index + 1] = value;
@@ -148,28 +191,28 @@ export function createTerrainDetailTexture(): THREE.CanvasTexture {
 }
 
 export function createWaterTexture(): THREE.CanvasTexture {
-  const size = 128;
+  const size = 32;
   const canvas = makeCanvas(size, size);
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
   const rng = mulberry32(9921);
   ctx.fillStyle = '#2c86b0';
   ctx.fillRect(0, 0, size, size);
-  for (let row = 0; row < 16; row += 1) {
-    const y = row * 8 + 2;
-    let x = Math.floor(rng() * 18);
+  for (let row = 0; row < 8; row += 1) {
+    const y = row * 4 + 1;
+    let x = Math.floor(rng() * 6);
     while (x < size) {
-      const length = 3 + Math.floor(rng() * 11);
-      ctx.fillStyle = row % 3 === 0 ? '#62c4d2' : '#369dbb';
+      const length = 2 + Math.floor(rng() * 5);
+      ctx.fillStyle = row % 2 === 0 ? '#62c4d2' : '#369dbb';
       ctx.fillRect(x, y, length, 1);
-      if (rng() > 0.78) {
-        ctx.fillStyle = '#b8eadf';
-        ctx.fillRect(x + 2, y, 2, 1);
+      if (rng() > 0.72) {
+        ctx.fillStyle = '#c8f2e8';
+        ctx.fillRect(x + 1, y, 2, 1);
       }
-      x += length + 8 + Math.floor(rng() * 20);
+      x += length + 4 + Math.floor(rng() * 7);
     }
   }
-  for (let i = 0; i < 220; i += 1) {
-    ctx.fillStyle = rng() > 0.4 ? '#2d8fb2' : '#15577f';
+  for (let i = 0; i < 42; i += 1) {
+    ctx.fillStyle = rng() > 0.45 ? '#2d8fb2' : '#15577f';
     ctx.fillRect(Math.floor(rng() * size), Math.floor(rng() * size), 1, 1);
   }
   const texture = canvasTexture(canvas, 16, 16, true);
@@ -486,7 +529,7 @@ export function createHoodVinylTexture(
 
 /** Muddy dirt road with two darker wheel ruts (u across the road, v along it). */
 export function createDirtTexture(): THREE.CanvasTexture {
-  const size = 64;
+  const size = 32;
   const canvas = makeCanvas(size, size);
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
   const rng = mulberry32(9137);
@@ -495,22 +538,128 @@ export function createDirtTexture(): THREE.CanvasTexture {
   // wheel ruts
   for (const cx of [0.3, 0.7]) {
     ctx.fillStyle = '#5f4429';
-    ctx.fillRect(Math.round(size * cx) - 4, 0, 8, size);
+    ctx.fillRect(Math.round(size * cx) - 2, 0, 4, size);
     ctx.fillStyle = '#6c4f30';
-    ctx.fillRect(Math.round(size * cx) - 6, 0, 2, size);
-    ctx.fillRect(Math.round(size * cx) + 4, 0, 2, size);
+    ctx.fillRect(Math.round(size * cx) - 3, 0, 1, size);
+    ctx.fillRect(Math.round(size * cx) + 2, 0, 1, size);
   }
-  for (let i = 0; i < 520; i += 1) {
+  for (let i = 0; i < 140; i += 1) {
     const x = Math.floor(rng() * size);
     const y = Math.floor(rng() * size);
     const roll = rng();
     ctx.fillStyle = roll > 0.62 ? '#9a7647' : roll > 0.3 ? '#5a4128' : '#8b6a43';
-    ctx.fillRect(x, y, 1 + (rng() > 0.88 ? 1 : 0), 1 + (rng() > 0.92 ? 1 : 0));
+    ctx.fillRect(x, y, 1, 1);
   }
-  // a few small stones
-  for (let i = 0; i < 14; i += 1) {
+  // a few small pixel stones
+  for (let i = 0; i < 8; i += 1) {
     ctx.fillStyle = rng() > 0.5 ? '#a8a08e' : '#847c6c';
     ctx.fillRect(Math.floor(rng() * size), Math.floor(rng() * size), 2, 1);
   }
   return canvasTexture(canvas, 1, 1, true);
+}
+
+/** 16x16 pixel-art foliage cluster texture (grayscale so instanceColor tints cleanly). */
+export function createFoliagePixelTexture(): THREE.CanvasTexture {
+  const size = 16;
+  const canvas = makeCanvas(size, size);
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const rng = mulberry32(3109);
+  ctx.fillStyle = '#d4d4d4';
+  ctx.fillRect(0, 0, size, size);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const cluster = ((x >> 1) + (y >> 1)) % 2 === 0;
+      const r = rng();
+      if (r > 0.72) ctx.fillStyle = '#ffffff';
+      else if (r < 0.24 || (!cluster && r < 0.45)) ctx.fillStyle = '#8b8b8b';
+      else if (cluster && r > 0.52) ctx.fillStyle = '#ebebeb';
+      else continue;
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  return canvasTexture(canvas, 2, 2, true);
+}
+
+/** 16x16 pixel-art vertical tree bark texture. */
+export function createBarkPixelTexture(): THREE.CanvasTexture {
+  const size = 16;
+  const canvas = makeCanvas(size, size);
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const rng = mulberry32(6217);
+  ctx.fillStyle = '#d8d8d8';
+  ctx.fillRect(0, 0, size, size);
+  for (let x = 0; x < size; x += 2) {
+    ctx.fillStyle = x % 4 === 0 ? '#9c9c9c' : '#efefef';
+    ctx.fillRect(x, 0, 1, size);
+  }
+  for (let i = 0; i < 24; i += 1) {
+    ctx.fillStyle = rng() > 0.5 ? '#787878' : '#ffffff';
+    ctx.fillRect(Math.floor(rng() * size), Math.floor(rng() * size), 1, 2 + Math.floor(rng() * 3));
+  }
+  return canvasTexture(canvas, 2, 2, true);
+}
+
+/** 16x16 pixel-art faceted stone/rock texture. */
+export function createRockPixelTexture(): THREE.CanvasTexture {
+  const size = 16;
+  const canvas = makeCanvas(size, size);
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const rng = mulberry32(4901);
+  ctx.fillStyle = '#d2d2d2';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 36; i += 1) {
+    ctx.fillStyle = rng() > 0.55 ? '#f2f2f2' : '#969696';
+    ctx.fillRect(Math.floor(rng() * size), Math.floor(rng() * size), 2, 1);
+  }
+  // Pixel crack lines
+  ctx.fillStyle = '#6e6e6e';
+  ctx.fillRect(2, 5, 5, 1);
+  ctx.fillRect(6, 6, 3, 1);
+  ctx.fillRect(10, 11, 4, 1);
+  return canvasTexture(canvas, 2, 2, true);
+}
+
+/** 32x8 pixel-art corrugated steel guardrail texture. */
+export function createGuardrailPixelTexture(): THREE.CanvasTexture {
+  const canvas = makeCanvas(32, 8);
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  ctx.fillStyle = '#d8dee2';
+  ctx.fillRect(0, 0, 32, 8);
+  // Corrugated horizontal ribs
+  ctx.fillStyle = '#f2f5f7';
+  ctx.fillRect(0, 1, 32, 2);
+  ctx.fillStyle = '#8b959b';
+  ctx.fillRect(0, 4, 32, 2);
+  ctx.fillStyle = '#475056';
+  ctx.fillRect(0, 7, 32, 1);
+  // Post seam & rivets every 8px
+  for (let x = 0; x < 32; x += 8) {
+    ctx.fillStyle = '#5a646b';
+    ctx.fillRect(x, 0, 1, 8);
+    ctx.fillStyle = '#252c31';
+    ctx.fillRect(x + 1, 2, 1, 1);
+    ctx.fillRect(x + 1, 5, 1, 1);
+  }
+  return canvasTexture(canvas, 1, 1, true);
+}
+
+/** 16x16 pixel-art wood plank texture for huts and bleachers. */
+export function createWoodPlankPixelTexture(): THREE.CanvasTexture {
+  const size = 16;
+  const canvas = makeCanvas(size, size);
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const rng = mulberry32(7319);
+  ctx.fillStyle = '#dfd6c7';
+  ctx.fillRect(0, 0, size, size);
+  for (let y = 0; y < size; y += 4) {
+    ctx.fillStyle = '#7e715e';
+    ctx.fillRect(0, y, size, 1);
+    ctx.fillStyle = '#f2eadc';
+    ctx.fillRect(0, y + 1, size, 1);
+  }
+  for (let i = 0; i < 18; i += 1) {
+    ctx.fillStyle = rng() > 0.5 ? '#c2b6a3' : '#ece4d6';
+    ctx.fillRect(Math.floor(rng() * size), Math.floor(rng() * size), 2, 1);
+  }
+  return canvasTexture(canvas, 2, 2, true);
 }

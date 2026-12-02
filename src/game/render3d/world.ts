@@ -42,17 +42,66 @@ import {
 } from './constants';
 import {
   createAsphaltTexture,
+  createBarkPixelTexture,
   createBoostTexture,
   createCheckerTexture,
   createCloudTexture,
   createCurbTexture,
   createDirtTexture,
+  createFoliagePixelTexture,
   createGridTexture,
+  createGuardrailPixelTexture,
+  createRockPixelTexture,
   createShoulderTexture,
   createStartBannerTexture,
   createTerrainDetailTexture,
   createWaterTexture,
+  createWoodPlankPixelTexture,
 } from './textures';
+import { OUTLINE_COLOR, addOutline, getToonRamp } from './cars/primitives';
+
+let sharedOutlineMat: THREE.MeshBasicMaterial | null = null;
+function getOutlineMat(): THREE.MeshBasicMaterial {
+  if (!sharedOutlineMat) {
+    sharedOutlineMat = new THREE.MeshBasicMaterial({ color: OUTLINE_COLOR, side: THREE.BackSide });
+  }
+  return sharedOutlineMat;
+}
+
+function toonMat(params: THREE.MeshToonMaterialParameters): THREE.MeshToonMaterial {
+  return new THREE.MeshToonMaterial({
+    gradientMap: getToonRamp(),
+    ...params,
+  });
+}
+
+function addInstancedOutline(
+  group: THREE.Group,
+  sourceGeo: THREE.BufferGeometry,
+  sourceMesh: THREE.InstancedMesh,
+  thickness = 0.055,
+): void {
+  if (sourceMesh.count === 0) return;
+  const outGeo = sourceGeo.clone();
+  if (!outGeo.attributes.normal) outGeo.computeVertexNormals();
+  const pos = outGeo.attributes.position;
+  const norm = outGeo.attributes.normal;
+  if (pos && norm) {
+    for (let i = 0; i < pos.count; i += 1) {
+      pos.setXYZ(
+        i,
+        pos.getX(i) + norm.getX(i) * thickness,
+        pos.getY(i) + norm.getY(i) * thickness,
+        pos.getZ(i) + norm.getZ(i) * thickness,
+      );
+    }
+    pos.needsUpdate = true;
+  }
+  const outline = new THREE.InstancedMesh(outGeo, getOutlineMat(), sourceMesh.count);
+  outline.instanceMatrix.copy(sourceMesh.instanceMatrix);
+  outline.instanceMatrix.needsUpdate = true;
+  group.add(outline);
+}
 
 const COAST = COASTLINE.slice(0, 17);
 
@@ -136,14 +185,14 @@ function createSky(): THREE.Mesh {
 }
 
 function buildTerrain(track: Track): THREE.Mesh {
-  const width = 162;
-  const depth = 110;
+  const width = Math.round((162 * track.worldWidth) / 2400);
+  const depth = Math.round((110 * track.worldHeight) / 1600);
   const positions: number[] = [];
   const colors: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  const stepX = 2400 / width;
-  const stepY = 1600 / depth;
+  const stepX = track.worldWidth / width;
+  const stepY = track.worldHeight / depth;
 
   const grassA = color('#2d6b40');
   const grassB = color('#3d8449');
@@ -224,10 +273,9 @@ function buildTerrain(track: Track): THREE.Mesh {
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
 
-  const material = new THREE.MeshLambertMaterial({
+  const material = toonMat({
     vertexColors: true,
     map: createTerrainDetailTexture(),
-    flatShading: true,
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
@@ -313,7 +361,7 @@ function addRoad(group: THREE.Group, track: Track): void {
     track,
     track.width / 2 + track.shoulder,
     ROAD_Y - 0.06,
-    new THREE.MeshLambertMaterial({ map: shoulderTexture, color: '#ffffff', side: THREE.DoubleSide }),
+    toonMat({ map: shoulderTexture, color: '#ffffff', side: THREE.DoubleSide }),
   );
   shoulder.name = 'shoulder';
   group.add(shoulder);
@@ -322,7 +370,7 @@ function addRoad(group: THREE.Group, track: Track): void {
     track,
     track.width / 2,
     ROAD_Y,
-    new THREE.MeshLambertMaterial({ map: asphaltTexture, color: '#ffffff', side: THREE.DoubleSide }),
+    toonMat({ map: asphaltTexture, color: '#ffffff', side: THREE.DoubleSide }),
   );
   asphalt.name = 'asphalt';
   group.add(asphalt);
@@ -359,7 +407,7 @@ function addRoad(group: THREE.Group, track: Track): void {
     geometry.setIndex(indices);
     const curb = new THREE.Mesh(
       geometry,
-      new THREE.MeshLambertMaterial({ map: curbTexture, color: '#ffffff', side: THREE.DoubleSide }),
+      toonMat({ map: curbTexture, color: '#ffffff', side: THREE.DoubleSide }),
     );
     curb.receiveShadow = true;
     group.add(curb);
@@ -372,7 +420,7 @@ function addRoad(group: THREE.Group, track: Track): void {
   startGroup.rotation.y = heading;
   const line = new THREE.Mesh(
     new THREE.PlaneGeometry(track.width * WORLD_SCALE, 3.2),
-    new THREE.MeshLambertMaterial({ map: createGridTexture(), color: '#ffffff' }),
+    toonMat({ map: createGridTexture(), color: '#ffffff' }),
   );
   line.rotation.x = -Math.PI / 2;
   line.position.y = 0.01;
@@ -515,7 +563,7 @@ function addSurfaces(
   const zones = track.surfaces ?? [];
   if (zones.length === 0) return { shimmer, puddles };
 
-  const dirtMaterial = new THREE.MeshLambertMaterial({
+  const dirtMaterial = toonMat({
     map: createDirtTexture(),
     color: '#ffffff',
     side: THREE.DoubleSide,
@@ -642,7 +690,7 @@ function createWater(track: Track, group: THREE.Group): { texture: THREE.Texture
     return { texture: new THREE.Texture(), mesh: new THREE.Mesh() };
   }
   const texture = createWaterTexture();
-  const material = new THREE.MeshLambertMaterial({ map: texture, color: '#c9f3ef' });
+  const material = toonMat({ map: texture, color: '#c9f3ef' });
   const ocean = new THREE.Mesh(new THREE.PlaneGeometry(2400, 1600), material);
   ocean.rotation.x = -Math.PI / 2;
   ocean.position.y = 0.38;
@@ -653,7 +701,7 @@ function createWater(track: Track, group: THREE.Group): { texture: THREE.Texture
   pondTexture.repeat.set(2, 2);
   const pond = new THREE.Mesh(
     new THREE.CircleGeometry(1, 32),
-    new THREE.MeshLambertMaterial({ map: pondTexture, color: '#d9f7ef' }),
+    toonMat({ map: pondTexture, color: '#d9f7ef' }),
   );
   pond.rotation.x = -Math.PI / 2;
   pond.scale.set(POND.rx * WORLD_SCALE, POND.ry * WORLD_SCALE, 1);
@@ -665,19 +713,22 @@ function createWater(track: Track, group: THREE.Group): { texture: THREE.Texture
 }
 
 function createGrassTexture(): THREE.CanvasTexture {
-  const canvas = makeCanvas(64, 64);
+  // Chunky 24x24 pixel-art grass tuft sprite
+  const size = 24;
+  const canvas = makeCanvas(size, size);
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
-  ctx.clearRect(0, 0, 64, 64);
+  ctx.clearRect(0, 0, size, size);
   const rng = mulberry32(514);
   const colors = ['#2b6b3c', '#3f8547', '#5b9b50', '#7fb85f'];
-  for (let i = 0; i < 38; i += 1) {
-    const x = 4 + Math.floor(rng() * 56);
-    const base = 56 + Math.floor(rng() * 6);
-    const height = 10 + Math.floor(rng() * 36);
+  for (let i = 0; i < 12; i += 1) {
+    const x = 2 + Math.floor(rng() * (size - 5));
+    const base = size - 2;
+    const height = 5 + Math.floor(rng() * 14);
+    ctx.fillStyle = '#193524';
+    ctx.fillRect(x, base - height + 1, 2, height);
     ctx.fillStyle = colors[Math.floor(rng() * colors.length)];
-    ctx.fillRect(x, base - height, 1, height);
-    if (rng() > 0.65) ctx.fillRect(x + 1, base - height + 4, 1, height - 4);
-    if (rng() > 0.82) {
+    ctx.fillRect(x, base - height, 2, height - 1);
+    if (rng() > 0.78) {
       ctx.fillStyle = rng() > 0.5 ? '#f1d777' : '#f7e8c8';
       ctx.fillRect(x, base - height - 1, 2, 2);
     }
@@ -686,6 +737,7 @@ function createGrassTexture(): THREE.CanvasTexture {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.magFilter = THREE.NearestFilter;
   texture.minFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
   texture.wrapS = THREE.ClampToEdgeWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
   return texture;
@@ -727,6 +779,7 @@ function createPalmGeometries(): { trunk: THREE.BufferGeometry; crown: THREE.Buf
   trunk.translate(0, 1.55, 0);
 
   const positions: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
   const leafCount = 7;
   for (let i = 0; i < leafCount; i += 1) {
@@ -746,10 +799,12 @@ function createPalmGeometries(): { trunk: THREE.BufferGeometry; crown: THREE.Buf
     for (const [x, y, z] of vertices) {
       positions.push(x * cos - z * sin, y + 3.05, x * sin + z * cos);
     }
+    uvs.push(0, 0, 0, 1, 0.65, 1, 1, 0.5);
     indices.push(start, start + 1, start + 2, start + 2, start + 1, start + 3);
   }
   const crown = new THREE.BufferGeometry();
   crown.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  crown.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   crown.setIndex(indices);
   crown.computeVertexNormals();
   return { trunk, crown };
@@ -761,8 +816,8 @@ function buildBroadleafTrees(group: THREE.Group, locations: TerrainPlacement[], 
   const canopy = new THREE.IcosahedronGeometry(1, 0);
   canopy.scale(2.0, 1.55, 2.0);
   canopy.translate(0, 3.7, 0);
-  const trunkMaterial = new THREE.MeshLambertMaterial({ color: '#6a4b33', flatShading: true });
-  const canopyMaterial = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
+  const trunkMaterial = toonMat({ color: '#6a4b33', map: createBarkPixelTexture() });
+  const canopyMaterial = toonMat({ color: '#ffffff', map: createFoliagePixelTexture() });
   const trunks = new THREE.InstancedMesh(trunk, trunkMaterial, locations.length);
   const canopies = new THREE.InstancedMesh(canopy, canopyMaterial, locations.length);
   const dummy = new THREE.Object3D();
@@ -784,15 +839,17 @@ function buildBroadleafTrees(group: THREE.Group, locations: TerrainPlacement[], 
   canopies.instanceMatrix.needsUpdate = true;
   if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
   group.add(trunks, canopies);
+  addInstancedOutline(group, trunk, trunks, 0.045);
+  addInstancedOutline(group, canopy, canopies, 0.08);
 }
 
 function buildPalms(group: THREE.Group, track: Track, locations: TerrainPlacement[]): void {
   const { trunk, crown } = createPalmGeometries();
-  const trunkMaterial = new THREE.MeshLambertMaterial({ color: '#795437', flatShading: true });
-  const crownMaterial = new THREE.MeshLambertMaterial({
+  const trunkMaterial = toonMat({ color: '#795437', map: createBarkPixelTexture() });
+  const crownMaterial = toonMat({
     color: '#57a84e',
+    map: createFoliagePixelTexture(),
     side: THREE.DoubleSide,
-    flatShading: true,
   });
   const trunks = new THREE.InstancedMesh(trunk, trunkMaterial, locations.length);
   const crowns = new THREE.InstancedMesh(crown, crownMaterial, locations.length);
@@ -812,6 +869,7 @@ function buildPalms(group: THREE.Group, track: Track, locations: TerrainPlacemen
   trunks.instanceMatrix.needsUpdate = true;
   crowns.instanceMatrix.needsUpdate = true;
   group.add(trunks, crowns);
+  addInstancedOutline(group, trunk, trunks, 0.045);
 }
 
 function buildBushes(
@@ -820,8 +878,9 @@ function buildBushes(
   seed: number,
   geometry: THREE.BufferGeometry,
   baseColor: string,
+  map?: THREE.Texture,
 ): void {
-  const material = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
+  const material = toonMat({ color: '#ffffff', map });
   const mesh = new THREE.InstancedMesh(geometry, material, locations.length);
   const dummy = new THREE.Object3D();
   const rng = mulberry32(seed);
@@ -840,22 +899,26 @@ function buildBushes(
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   group.add(mesh);
+  addInstancedOutline(group, geometry, mesh, 0.055);
 }
 
 function createHut(worldX: number, worldY: number, height: number, rotation: number): THREE.Group {
   const hut = new THREE.Group();
-  const wallMaterial = new THREE.MeshLambertMaterial({ color: '#9a6d43', flatShading: true });
-  const roofMaterial = new THREE.MeshLambertMaterial({ color: '#6d4830', flatShading: true });
-  const trimMaterial = new THREE.MeshLambertMaterial({ color: '#d9b06d', flatShading: true });
+  const woodTex = createWoodPlankPixelTexture();
+  const wallMaterial = toonMat({ color: '#9a6d43', map: woodTex });
+  const roofMaterial = toonMat({ color: '#6d4830', map: woodTex });
+  const trimMaterial = toonMat({ color: '#d9b06d' });
   const walls = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.4, 3.6), wallMaterial);
   walls.position.y = 1.2;
   walls.castShadow = true;
   walls.receiveShadow = true;
+  addOutline(walls, getOutlineMat(), 0.06);
   hut.add(walls);
   const roof = new THREE.Mesh(new THREE.ConeGeometry(3.5, 1.8, 4), roofMaterial);
   roof.rotation.y = Math.PI / 4;
   roof.position.y = 3.3;
   roof.castShadow = true;
+  addOutline(roof, getOutlineMat(), 0.06);
   hut.add(roof);
   const door = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.8, 0.12), trimMaterial);
   door.position.set(0.6, 0.7, 1.83);
@@ -878,13 +941,14 @@ function lutWindows(group: THREE.Group, material: THREE.Material): void {
 
 function createLighthouse(worldX: number, worldY: number, height: number): THREE.Group {
   const group = new THREE.Group();
-  const white = new THREE.MeshLambertMaterial({ color: '#e4ddc5', flatShading: true });
-  const red = new THREE.MeshLambertMaterial({ color: '#c84d38', flatShading: true });
-  const dark = new THREE.MeshLambertMaterial({ color: '#2a3337', flatShading: true });
+  const white = toonMat({ color: '#e4ddc5' });
+  const red = toonMat({ color: '#c84d38' });
+  const dark = toonMat({ color: '#2a3337' });
   for (let i = 0; i < 5; i += 1) {
     const segment = new THREE.Mesh(new THREE.CylinderGeometry(1.5 - i * 0.14, 1.7 - i * 0.14, 2.6, 8), i % 2 === 0 ? white : red);
     segment.position.y = 1.3 + i * 2.6;
     segment.castShadow = true;
+    addOutline(segment, getOutlineMat(), 0.06);
     group.add(segment);
   }
   const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 1.4, 8), dark);
@@ -896,6 +960,7 @@ function createLighthouse(worldX: number, worldY: number, height: number): THREE
   group.add(light);
   const roof = new THREE.Mesh(new THREE.ConeGeometry(1.5, 1.6, 8), red);
   roof.position.y = 15.6;
+  addOutline(roof, getOutlineMat(), 0.06);
   group.add(roof);
   group.position.set(toSceneX(worldX), height, toSceneZ(worldY));
   return group;
@@ -909,9 +974,9 @@ function createStartTowers(
 ): THREE.Group {
   const group = new THREE.Group();
   const start = sampleAt(track, atDistance);
-  const material = new THREE.MeshLambertMaterial({ color: '#f0dfb7', flatShading: true });
-  const orange = new THREE.MeshLambertMaterial({ color: '#e76239', flatShading: true });
-  const dark = new THREE.MeshLambertMaterial({ color: '#253238', flatShading: true });
+  const material = toonMat({ color: '#f0dfb7' });
+  const orange = toonMat({ color: '#e76239' });
+  const dark = toonMat({ color: '#253238' });
   const half = (track.width / 2 + 8) * WORLD_SCALE;
   const y = ROAD_Y - 0.1;
   for (const side of [-1, 1]) {
@@ -954,17 +1019,16 @@ function createFlag(angle: number): THREE.Group {
   const group = new THREE.Group();
   const pole = new THREE.Mesh(
     new THREE.CylinderGeometry(0.06, 0.08, 4.2, 4),
-    new THREE.MeshLambertMaterial({ color: '#59462e' }),
+    toonMat({ color: '#59462e' }),
   );
   pole.position.y = 2.1;
   group.add(pole);
   for (let i = 0; i < 2; i += 1) {
     const flag = new THREE.Mesh(
       new THREE.PlaneGeometry(1.8, 0.8),
-      new THREE.MeshLambertMaterial({
+      toonMat({
         color: i === 0 ? '#ef8a3b' : '#f3e5c8',
         side: THREE.DoubleSide,
-        flatShading: true,
       }),
     );
     flag.position.set(0.9, 3.4 - i * 0.9, 0);
@@ -978,25 +1042,27 @@ function createBoat(x: number, z: number, scale: number, angle: number): THREE.G
   const boat = new THREE.Group();
   const hull = new THREE.Mesh(
     new THREE.BoxGeometry(4.2, 0.55, 1.5),
-    new THREE.MeshLambertMaterial({ color: '#d8c49b', flatShading: true }),
+    toonMat({ color: '#d8c49b' }),
   );
   hull.position.y = 0.15;
+  addOutline(hull, getOutlineMat(), 0.05);
   boat.add(hull);
   const cabin = new THREE.Mesh(
     new THREE.BoxGeometry(1.3, 0.8, 1.0),
-    new THREE.MeshLambertMaterial({ color: '#9d7148', flatShading: true }),
+    toonMat({ color: '#9d7148' }),
   );
   cabin.position.set(-0.5, 0.75, 0);
+  addOutline(cabin, getOutlineMat(), 0.05);
   boat.add(cabin);
   const mast = new THREE.Mesh(
     new THREE.CylinderGeometry(0.04, 0.04, 2.6, 4),
-    new THREE.MeshLambertMaterial({ color: '#5c432b' }),
+    toonMat({ color: '#5c432b' }),
   );
   mast.position.set(1.2, 1.4, 0);
   boat.add(mast);
   const sail = new THREE.Mesh(
     new THREE.PlaneGeometry(1.8, 2.0),
-    new THREE.MeshLambertMaterial({ color: '#f3e5c8', side: THREE.DoubleSide }),
+    toonMat({ color: '#f3e5c8', side: THREE.DoubleSide }),
   );
   sail.position.set(1.9, 2.2, 0);
   boat.add(sail);
@@ -1011,14 +1077,14 @@ function createDistantIsland(x: number, z: number, scale: number, seed: number):
   const rng = mulberry32(seed);
   const sand = new THREE.Mesh(
     new THREE.CylinderGeometry(4.8, 5.8, 0.5, 8),
-    new THREE.MeshLambertMaterial({ color: '#cfae72', flatShading: true }),
+    toonMat({ color: '#cfae72' }),
   );
   sand.position.y = 0.2;
   group.add(sand);
   for (let i = 0; i < 3; i += 1) {
     const hill = new THREE.Mesh(
       new THREE.ConeGeometry(3.4 + rng() * 2, 1.8 + rng() * 2.6, 7),
-      new THREE.MeshLambertMaterial({ color: i === 0 ? '#356d43' : '#4d8550', flatShading: true }),
+      toonMat({ color: i === 0 ? '#356d43' : '#4d8550' }),
     );
     hill.position.set((rng() - 0.5) * 3, 1.0, (rng() - 0.5) * 3);
     group.add(hill);
@@ -1030,7 +1096,7 @@ function createDistantIsland(x: number, z: number, scale: number, seed: number):
 
 function createRoadsideTires(track: Track): THREE.Group {
   const group = new THREE.Group();
-  const material = new THREE.MeshLambertMaterial({ color: '#202629', flatShading: true });
+  const material = toonMat({ color: '#252c30' });
   const tireGeometry = new THREE.TorusGeometry(0.5, 0.22, 5, 10);
   const stackCount = 12;
   const mesh = new THREE.InstancedMesh(tireGeometry, material, stackCount * 3);
@@ -1113,15 +1179,17 @@ function createChevronTexture(): THREE.CanvasTexture {
 function addGuardrails(group: THREE.Group, track: Track): void {
   const count = track.samples.length;
   const railLateral = (track.width / 2 + track.shoulder + 1.2) * WORLD_SCALE;
-  const railMaterial = new THREE.MeshLambertMaterial({ color: '#c3c9cc', flatShading: true, side: THREE.DoubleSide });
-  const shadowMaterial = new THREE.MeshLambertMaterial({ color: '#7d878c', flatShading: true, side: THREE.DoubleSide });
+  const railTex = createGuardrailPixelTexture();
+  const railMaterial = toonMat({ color: '#c8cfd2', map: railTex, side: THREE.DoubleSide });
+  const shadowMaterial = toonMat({ color: '#848e94', map: railTex, side: THREE.DoubleSide });
 
   for (const side of [1, -1]) {
     for (const band of [
-      { y0: 0.34, y1: 0.62, material: shadowMaterial },
-      { y0: 0.62, y1: 1.0, material: railMaterial },
+      { y0: 0.34, y1: 0.62, v0: 0.5, v1: 1.0, material: shadowMaterial },
+      { y0: 0.62, y1: 1.0, v0: 0.0, v1: 0.5, material: railMaterial },
     ]) {
       const positions: number[] = [];
+      const uvs: number[] = [];
       const indices: number[] = [];
       for (let i = 0; i < count; i += 1) {
         const sample = track.samples[i];
@@ -1129,7 +1197,9 @@ function addGuardrails(group: THREE.Group, track: Track): void {
         const edge = (side > 0 ? latPos : latNeg) * side;
         const x = toSceneX(sample.x) + sample.nx * edge;
         const z = toSceneZ(sample.y) + sample.ny * edge;
+        const u = (sample.dist * WORLD_SCALE) / 4;
         positions.push(x, ROAD_Y + band.y0, z, x, ROAD_Y + band.y1, z);
+        uvs.push(u, band.v0, u, band.v1);
         if (i < count - 1) {
           const a = i * 2;
           indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
@@ -1137,6 +1207,7 @@ function addGuardrails(group: THREE.Group, track: Track): void {
       }
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       geometry.setIndex(indices);
       geometry.computeVertexNormals();
       const rail = new THREE.Mesh(geometry, band.material);
@@ -1149,9 +1220,10 @@ function addGuardrails(group: THREE.Group, track: Track): void {
   // posts every few samples
   const postStep = 3;
   const postCount = Math.ceil(count / postStep) * 2;
+  const postGeo = new THREE.BoxGeometry(0.18, 1.05, 0.18);
   const posts = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.18, 1.05, 0.18),
-    new THREE.MeshLambertMaterial({ color: '#8b9296', flatShading: true }),
+    postGeo,
+    toonMat({ color: '#8b9296' }),
     postCount,
   );
   const dummy = new THREE.Object3D();
@@ -1198,12 +1270,12 @@ function addGuardrails(group: THREE.Group, track: Track): void {
   if (boards.length > 0) {
     const boardMesh = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(1.5, 1.5),
-      new THREE.MeshLambertMaterial({ map: createChevronTexture(), side: THREE.DoubleSide }),
+      toonMat({ map: createChevronTexture(), side: THREE.DoubleSide }),
       boards.length,
     );
     const stakeMesh = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.12, 1.6, 0.12),
-      new THREE.MeshLambertMaterial({ color: '#4a4f52', flatShading: true }),
+      toonMat({ color: '#4a4f52' }),
       boards.length,
     );
     boards.forEach((board, k) => {
@@ -1223,8 +1295,8 @@ function addGuardrails(group: THREE.Group, track: Track): void {
 
 /** Striped concrete barriers across both ends of an open (sprint) road */
 function addEndBarriers(group: THREE.Group, track: Track): void {
-  const material = new THREE.MeshLambertMaterial({ color: '#e7e1d2', flatShading: true });
-  const stripe = new THREE.MeshLambertMaterial({ color: '#e76239', flatShading: true });
+  const material = toonMat({ color: '#e7e1d2' });
+  const stripe = toonMat({ color: '#e76239' });
   const width = (track.width + track.shoulder * 2) * WORLD_SCALE;
   for (const sample of [track.samples[0], track.samples[track.samples.length - 1]]) {
     const isFirst = sample === track.samples[0];
@@ -1235,6 +1307,7 @@ function addEndBarriers(group: THREE.Group, track: Track): void {
     const body = new THREE.Mesh(new THREE.BoxGeometry(width, 1.5, 1.4), material);
     body.position.y = 0.75;
     body.castShadow = true;
+    addOutline(body, getOutlineMat(), 0.05);
     holder.add(body);
     for (let k = 0; k < 6; k += 1) {
       const band = new THREE.Mesh(new THREE.BoxGeometry(width / 12, 1.52, 1.42), stripe);
@@ -1252,7 +1325,7 @@ function createFinishLine(track: Track): THREE.Group {
   group.rotation.y = Math.atan2(finish.tx, finish.ty);
   const line = new THREE.Mesh(
     new THREE.PlaneGeometry(track.width * WORLD_SCALE, 3.2),
-    new THREE.MeshLambertMaterial({ map: createGridTexture(), color: '#ffffff' }),
+    toonMat({ map: createGridTexture(), color: '#ffffff' }),
   );
   line.rotation.x = -Math.PI / 2;
   line.position.y = 0.01;
@@ -1269,8 +1342,8 @@ function buildPines(group: THREE.Group, track: Track, locations: TerrainPlacemen
     new THREE.ConeGeometry(1.15, 3.0, 6).translate(0, 4.9, 0),
     new THREE.ConeGeometry(0.8, 2.6, 6).translate(0, 6.6, 0),
   ];
-  const trunkMaterial = new THREE.MeshLambertMaterial({ color: '#5b402c', flatShading: true });
-  const foliageMaterial = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
+  const trunkMaterial = toonMat({ color: '#5b402c', map: createBarkPixelTexture() });
+  const foliageMaterial = toonMat({ color: '#ffffff', map: createFoliagePixelTexture() });
   const trunks = new THREE.InstancedMesh(trunk, trunkMaterial, locations.length);
   const layers = cones.map((geometry) => new THREE.InstancedMesh(geometry, foliageMaterial, locations.length));
   const dummy = new THREE.Object3D();
@@ -1292,12 +1365,14 @@ function buildPines(group: THREE.Group, track: Track, locations: TerrainPlacemen
   trunks.castShadow = true;
   trunks.instanceMatrix.needsUpdate = true;
   group.add(trunks);
-  for (const layer of layers) {
+  addInstancedOutline(group, trunk, trunks, 0.045);
+  layers.forEach((layer, idx) => {
     layer.castShadow = true;
     layer.instanceMatrix.needsUpdate = true;
     if (layer.instanceColor) layer.instanceColor.needsUpdate = true;
     group.add(layer);
-  }
+    addInstancedOutline(group, cones[idx], layer, 0.065);
+  });
 }
 
 export function createWorld(track: Track): World3D {
@@ -1321,16 +1396,18 @@ export function createWorld(track: Track): World3D {
   root.add(racingLine.mesh);
   if (track.theme !== 'highland' && track.theme !== 'wetland' && !mountain) addCoastFoam(root);
 
+  // big worlds (long sprint tracks) get proportionally more scenery; the standard 2400x1600 world is unchanged
+  const areaFactor = (track.worldWidth * track.worldHeight) / (2400 * 1600);
   const terrainPlacements: TerrainPlacement[] = [];
   const roadMargin = track.width / 2 + track.shoulder;
-  for (let attempt = 0; attempt < 4200; attempt += 1) {
-    const x = 50 + rng() * 2300;
-    const y = 100 + rng() * 1400;
+  for (let attempt = 0; attempt < 4200 * areaFactor; attempt += 1) {
+    const x = 50 + rng() * (track.worldWidth - 100);
+    const y = 100 + rng() * (track.worldHeight - 200);
     const info = terrainHeightAt(track, COAST, x, y);
     if (info.kind === 'sea' || info.kind === 'pond') continue;
     if (info.trackDistance < roadMargin + 14) continue;
     terrainPlacements.push({ x, y, height: info.height, trackDistance: info.trackDistance, kind: info.kind });
-    if (terrainPlacements.length > 1000) break;
+    if (terrainPlacements.length > 1000 * areaFactor) break;
   }
 
   const canPlace = (place: { trackDistance: number; kind: string }, minExtra: number) =>
@@ -1361,28 +1438,28 @@ export function createWorld(track: Track): World3D {
 
   const broadleaf: TerrainPlacement[] = [];
   const broadleafRng = mulberry32(7502);
-  for (let attempt = 0; attempt < 2200; attempt += 1) {
-    const x = 50 + broadleafRng() * 2300;
-    const y = 100 + broadleafRng() * 1400;
+  for (let attempt = 0; attempt < 2200 * areaFactor; attempt += 1) {
+    const x = 50 + broadleafRng() * (track.worldWidth - 100);
+    const y = 100 + broadleafRng() * (track.worldHeight - 200);
     const info = terrainHeightAt(track, COAST, x, y);
     if (info.kind === 'sea' || info.kind === 'pond') continue;
     if (info.trackDistance < roadMargin + 38) continue;
     broadleaf.push({ x, y, height: info.height, trackDistance: info.trackDistance, kind: info.kind });
-    if (broadleaf.length > 260) break;
+    if (broadleaf.length > 260 * areaFactor) break;
   }
   buildBroadleafTrees(root, broadleaf, 741, mountain ? '#c0652b' : undefined);
 
   const grassLocations: TerrainPlacement[] = [];
-  for (let i = 0; i < 5000; i += 1) {
-    const x = 40 + rng() * 2320;
-    const y = 80 + rng() * 1460;
+  for (let i = 0; i < 5000 * areaFactor; i += 1) {
+    const x = 40 + rng() * (track.worldWidth - 80);
+    const y = 80 + rng() * (track.worldHeight - 140);
     const info = terrainHeightAt(track, COAST, x, y);
     if (info.kind === 'sea' || info.kind === 'pond') continue;
     if (info.trackDistance < roadMargin + 6) continue;
     grassLocations.push({ x, y, height: info.height, trackDistance: info.trackDistance, kind: info.kind });
-    if (grassLocations.length > 2300) break;
+    if (grassLocations.length > 2300 * areaFactor) break;
   }
-  const grassMaterial = new THREE.MeshLambertMaterial({
+  const grassMaterial = toonMat({
     map: createGrassTexture(),
     transparent: true,
     alphaTest: 0.45,
@@ -1404,11 +1481,11 @@ export function createWorld(track: Track): World3D {
   root.add(grass);
 
   const bushGeometry = new THREE.IcosahedronGeometry(1, 0);
-  buildBushes(root, bushes, 411, bushGeometry, '#3c7b43');
+  buildBushes(root, bushes, 411, bushGeometry, '#3c7b43', createFoliagePixelTexture());
   const rockGeometry = new THREE.DodecahedronGeometry(0.8, 0);
-  buildBushes(root, rocks, 991, rockGeometry, '#6f7470');
+  buildBushes(root, rocks, 991, rockGeometry, '#6f7470', createRockPixelTexture());
 
-  const flowerMaterial = new THREE.MeshLambertMaterial({ color: '#f1d777', flatShading: true });
+  const flowerMaterial = toonMat({ color: '#f1d777' });
   const flowerMesh = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.16, 0), flowerMaterial, flowers.length);
   const dummy = new THREE.Object3D();
   const flowerRng = mulberry32(619);
@@ -1528,8 +1605,8 @@ export function createWorld(track: Track): World3D {
     sun.target.updateMatrixWorld();
   };
 
-  const asphaltMaterial = (root.getObjectByName('asphalt') as THREE.Mesh | undefined)?.material as THREE.MeshLambertMaterial | undefined;
-  const shoulderMaterial = (root.getObjectByName('shoulder') as THREE.Mesh | undefined)?.material as THREE.MeshLambertMaterial | undefined;
+  const asphaltMaterial = (root.getObjectByName('asphalt') as THREE.Mesh | undefined)?.material as THREE.MeshToonMaterial | undefined;
+  const shoulderMaterial = (root.getObjectByName('shoulder') as THREE.Mesh | undefined)?.material as THREE.MeshToonMaterial | undefined;
   const skyMaterial = sky.material as THREE.ShaderMaterial;
   const baseHemi = hemi.intensity;
   const baseSun = sun.intensity;

@@ -19,33 +19,57 @@ const R_SWITCH = 130; // switchback hairpins
 const R_STACK = 130; // the five hairpins
 const R_CORNER = 150;
 
-// upper switchbacks: lane centre lines
-const YA = 200; // pass A, heading west (summit start)
-const YB = 460; // pass B, heading east
-const YC = 720; // pass C, heading west
-const WEST_X = 560; // centre x of the west hairpin
-const EAST_X = 2150; // centre x of the east hairpin
+// The world is 4800 x 3200 (twice the size of the circuits in each direction) so the pass can be ~3x longer
+const WORLD_W = 4800;
+const WORLD_H = 3200;
+
+// upper switchbacks: lane centre lines, summit at the top right
+const PASS_Y = [200, 460, 720, 980, 1240]; // A west, B east, C west, D east, E west
+const START_X = 4520;
+const WEST_X = 560; // centre x of the west hairpins
+const EAST_X = 4200; // centre x of the east hairpins
 
 // the five hairpins: six vertical passes
 const STACK_X0 = 520;
 const STACK_PITCH = 260;
-const STACK_TOP = 1050; // centre y of the top arcs
-const STACK_BOTTOM = 1250; // centre y of the bottom arcs
+const STACK_TOP = 2250; // centre y of the top arcs
+const STACK_BOTTOM = 2850; // centre y of the bottom arcs
+const FINAL_Y = STACK_TOP - R_STACK; // the long run to the finish leaves the stack here
+const FINAL_END_X = 4400;
 
-function bump(x: number, c: number, w: number, amp: number): number {
-  const t = (x - c) / w;
-  return amp * Math.exp(-t * t);
+function rngFrom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-/** Flowing kinks along each pass (world y offsets), small enough that neighbouring lanes keep a clear gap */
-function wiggleA(x: number): number {
-  return bump(x, 1780, 140, -26) + bump(x, 1330, 130, 20) + bump(x, 930, 120, -24) + bump(x, 700, 80, 14);
-}
-function wiggleB(x: number): number {
-  return bump(x, 760, 110, -20) + bump(x, 1180, 140, 24) + bump(x, 1600, 120, -18) + bump(x, 1900, 90, 16);
-}
-function wiggleC(x: number): number {
-  return bump(x, 1900, 120, 22) + bump(x, 1500, 110, -20) + bump(x, 1100, 140, 24) + bump(x, 820, 80, -14);
+/**
+ * Flowing kinks along a pass: a row of smooth bumps with random (but seeded, so repeatable) sign, size and spacing.
+ * Small enough that neighbouring lanes (260 apart) keep a clear gap.
+ */
+function makeWiggle(seed: number, from: number, to: number, ampMin: number, ampMax: number): (x: number) => number {
+  const rng = rngFrom(seed);
+  const bumps: { c: number; w: number; a: number }[] = [];
+  let x = from + 150 + rng() * 150;
+  let sign = rng() < 0.5 ? -1 : 1;
+  while (x < to - 150) {
+    bumps.push({ c: x, w: 80 + rng() * 80, a: sign * (ampMin + rng() * (ampMax - ampMin)) });
+    sign = rng() < 0.7 ? -sign : sign; // mostly alternate -> real S-bends
+    x += 300 + rng() * 220;
+  }
+  return (v: number) => {
+    let out = 0;
+    for (const bump of bumps) {
+      const t = (v - bump.c) / bump.w;
+      if (Math.abs(t) < 3.5) out += bump.a * Math.exp(-t * t);
+    }
+    return out;
+  };
 }
 
 function straight(from: P, to: P, step = 56, wiggle?: (v: number) => number, horizontal = true): P[] {
@@ -75,40 +99,45 @@ function arc(cx: number, cy: number, r: number, a0: number, a1: number, step = 0
 
 function buildPoints(): P[] {
   const pts: P[] = [];
-  // pass A: summit start, west
-  pts.push(...straight({ x: 2270, y: YA }, { x: WEST_X, y: YA }, 56, wiggleA));
-  // west hairpin
-  pts.push(...arc(WEST_X, (YA + YB) / 2, R_SWITCH, -Math.PI / 2, (-3 * Math.PI) / 2));
-  // pass B: east
-  pts.push(...straight({ x: WEST_X, y: YB }, { x: EAST_X, y: YB }, 56, wiggleB));
-  // east hairpin
-  pts.push(...arc(EAST_X, (YB + YC) / 2, R_SWITCH, -Math.PI / 2, Math.PI / 2));
-  // pass C: west
-  pts.push(...straight({ x: EAST_X, y: YC }, { x: STACK_X0 + R_CORNER, y: YC }, 56, wiggleC));
+  // upper switchbacks, summit start: A west, B east, C west, D east, E west
+  for (let k = 0; k < PASS_Y.length; k += 1) {
+    const goingWest = k % 2 === 0;
+    const y = PASS_Y[k];
+    const wiggle = makeWiggle(9100 + k * 37, WEST_X, EAST_X, 12, 28);
+    if (goingWest) {
+      pts.push(...straight({ x: k === 0 ? START_X : EAST_X, y }, { x: k === PASS_Y.length - 1 ? STACK_X0 + R_CORNER : WEST_X, y }, 56, wiggle));
+      if (k < PASS_Y.length - 1) {
+        pts.push(...arc(WEST_X, (y + PASS_Y[k + 1]) / 2, R_SWITCH, -Math.PI / 2, (-3 * Math.PI) / 2));
+      }
+    } else {
+      pts.push(...straight({ x: WEST_X, y }, { x: EAST_X, y }, 56, wiggle));
+      pts.push(...arc(EAST_X, (y + PASS_Y[k + 1]) / 2, R_SWITCH, -Math.PI / 2, Math.PI / 2));
+    }
+  }
+  const lastY = PASS_Y[PASS_Y.length - 1];
   // corner down into the stack
-  pts.push(...arc(STACK_X0 + R_CORNER, YC + R_CORNER, R_CORNER, -Math.PI / 2, -Math.PI));
+  pts.push(...arc(STACK_X0 + R_CORNER, lastY + R_CORNER, R_CORNER, -Math.PI / 2, -Math.PI));
 
-  // the five hairpins: pass 0 south, then alternating bottom / top arcs
-  pts.push(...straight({ x: STACK_X0, y: YC + R_CORNER }, { x: STACK_X0, y: STACK_BOTTOM }, 56));
+  // a long plunge, then the five hairpins: pass 0 south, then alternating bottom / top arcs
+  pts.push(...straight({ x: STACK_X0, y: lastY + R_CORNER }, { x: STACK_X0, y: STACK_BOTTOM }, 56, makeWiggle(4410, lastY + R_CORNER, STACK_BOTTOM, 14, 26), false));
   for (let k = 0; k < 5; k += 1) {
     const cx = STACK_X0 + STACK_PITCH * k + R_STACK;
+    const x = STACK_X0 + STACK_PITCH * (k + 1);
     if (k % 2 === 0) {
-      // bottom arc, heading south -> north
-      pts.push(...arc(cx, STACK_BOTTOM, R_STACK, Math.PI, 0));
-      const x = STACK_X0 + STACK_PITCH * (k + 1);
+      pts.push(...arc(cx, STACK_BOTTOM, R_STACK, Math.PI, 0)); // bottom arc, south -> north
       pts.push(...straight({ x, y: STACK_BOTTOM }, { x, y: STACK_TOP }, 50, undefined, false));
     } else {
-      // top arc, heading north -> south
-      pts.push(...arc(cx, STACK_TOP, R_STACK, Math.PI, Math.PI * 2));
-      const x = STACK_X0 + STACK_PITCH * (k + 1);
+      pts.push(...arc(cx, STACK_TOP, R_STACK, Math.PI, Math.PI * 2)); // top arc, north -> south
       pts.push(...straight({ x, y: STACK_TOP }, { x, y: STACK_BOTTOM }, 50, undefined, false));
     }
   }
-  // k = 4 was a bottom arc, so the last pass (x = STACK_X0 + 5 * pitch) already heads north. Leave towards the east.
+  // the last pass heads north; leave the stack to the east for the long run to the finish
   const lastX = STACK_X0 + STACK_PITCH * 5;
   pts.push(...arc(lastX + R_STACK, STACK_TOP, R_STACK, Math.PI, (3 * Math.PI) / 2));
-  pts.push(...straight({ x: lastX + R_STACK, y: STACK_TOP - R_STACK }, { x: 2300, y: STACK_TOP - R_STACK }, 56));
-  pts.push({ x: 2300, y: STACK_TOP - R_STACK });
+  // wide open esses, fading out into a straight so the cars can brake after the line
+  const finalWiggle = makeWiggle(7788, lastX + R_STACK, FINAL_END_X - 800, 55, 150);
+  pts.push(...straight({ x: lastX + R_STACK, y: FINAL_Y }, { x: FINAL_END_X, y: FINAL_Y }, 56, finalWiggle));
+  pts.push({ x: FINAL_END_X, y: FINAL_Y });
   return pts.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
 }
 
@@ -117,9 +146,9 @@ export const TOUGE_HARUNA: Track = buildTrack({
   theme: 'mountain',
   name: 'TOUGE HARUNA',
   subtitle:
-    'Sprint turun gunung, tanpa putaran: tiga switchback panjang dari puncak, lima tikungan jepit beruntun, lalu garis finis. Jalan sempit berpagar besi.',
-  worldWidth: 2400,
-  worldHeight: 1600,
+    'Sprint turun gunung sepanjang ~30 km peta, tanpa putaran: lima switchback panjang dari puncak, lima tikungan jepit beruntun, lalu esses lebar menuju garis finis. Jalan sempit berpagar besi.',
+  worldWidth: WORLD_W,
+  worldHeight: WORLD_H,
   width: TOUGE_ROAD_WIDTH,
   shoulder: TOUGE_SHOULDER_WIDTH,
   points: buildPoints(),

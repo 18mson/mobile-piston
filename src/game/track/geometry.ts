@@ -412,19 +412,87 @@ export function pointAtDistance(track: Track, distance: number, lateral = 0): Ve
   return { x: point.x + point.nx * lateral, y: point.y + point.ny * lateral };
 }
 
-export function nearestOnTrack(track: Track, x: number, y: number): TrackHit {
+// ---------------------------------------------------------------------------
+// Spatial index: nearest sample lookup without scanning every sample (long tracks have thousands of them)
+// ---------------------------------------------------------------------------
+
+interface SampleGrid {
+  minX: number;
+  minY: number;
+  cell: number;
+  cols: number;
+  rows: number;
+  cells: number[][];
+}
+
+const GRID_CELL = 128;
+const sampleGrids = new WeakMap<Track, SampleGrid>();
+
+function getSampleGrid(track: Track): SampleGrid {
+  const cached = sampleGrids.get(track);
+  if (cached && cached.cells.length > 0) return cached;
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const sample of track.samples) {
+    if (sample.x < minX) minX = sample.x;
+    if (sample.y < minY) minY = sample.y;
+    if (sample.x > maxX) maxX = sample.x;
+    if (sample.y > maxY) maxY = sample.y;
+  }
+  const cols = Math.floor((maxX - minX) / GRID_CELL) + 1;
+  const rows = Math.floor((maxY - minY) / GRID_CELL) + 1;
+  const cells: number[][] = Array.from({ length: cols * rows }, () => []);
+  track.samples.forEach((sample, index) => {
+    const cx = Math.floor((sample.x - minX) / GRID_CELL);
+    const cy = Math.floor((sample.y - minY) / GRID_CELL);
+    cells[cy * cols + cx].push(index);
+  });
+  const grid = { minX, minY, cell: GRID_CELL, cols, rows, cells };
+  sampleGrids.set(track, grid);
+  return grid;
+}
+
+/** Index of the sample closest to (x, y). Same answer as scanning every sample, but only looks at nearby grid cells. */
+export function nearestSampleIndex(track: Track, x: number, y: number): number {
+  const grid = getSampleGrid(track);
+  const { cell, cols, rows, cells, minX, minY } = grid;
+  const cx = Math.floor((x - minX) / cell);
+  const cy = Math.floor((y - minY) / cell);
+  const outside = Math.max(0, -cx, cx - (cols - 1), -cy, cy - (rows - 1));
+  const maxRing = Math.max(cols, rows) + outside;
+  let best = Number.POSITIVE_INFINITY;
   let bestIndex = 0;
-  let bestDistance = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < track.samples.length; i += 1) {
-    const sample = track.samples[i];
-    const dx = x - sample.x;
-    const dy = y - sample.y;
-    const d = dx * dx + dy * dy;
-    if (d < bestDistance) {
-      bestDistance = d;
-      bestIndex = i;
+  for (let r = 0; r <= maxRing; r += 1) {
+    if (best <= (r - 1) * (r - 1) * cell * cell && r > 0) break;
+    const y0 = cy - r;
+    const y1 = cy + r;
+    const x0 = cx - r;
+    const x1 = cx + r;
+    for (let gy = Math.max(0, y0); gy <= Math.min(rows - 1, y1); gy += 1) {
+      const edgeRow = gy === y0 || gy === y1;
+      for (let gx = Math.max(0, x0); gx <= Math.min(cols - 1, x1); gx += 1) {
+        if (!edgeRow && gx !== x0 && gx !== x1) continue;
+        const bucket = cells[gy * cols + gx];
+        for (let k = 0; k < bucket.length; k += 1) {
+          const i = bucket[k];
+          const dx = x - track.samples[i].x;
+          const dy = y - track.samples[i].y;
+          const d = dx * dx + dy * dy;
+          if (d < best || (d === best && i < bestIndex)) {
+            best = d;
+            bestIndex = i;
+          }
+        }
+      }
     }
   }
+  return bestIndex;
+}
+
+export function nearestOnTrack(track: Track, x: number, y: number): TrackHit {
+  const bestIndex = nearestSampleIndex(track, x, y);
 
   let best: TrackHit | null = null;
   const length = track.samples.length;
