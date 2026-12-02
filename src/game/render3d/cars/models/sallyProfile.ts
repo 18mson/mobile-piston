@@ -1,18 +1,14 @@
 /**
- * Traced 3D reference profile for Sally (Carrera Coupe #99, Porsche 911/996 fastback).
+ * Reference profile for Sally (Carrera Coupe #99, Porsche 911/996 fastback).
+ *
  * Normalized coordinates:
  * - u: 0.0 at tail tip to 1.0 at nose tip (along car length L)
  * - y: 0.0 at ground to 1.0 at roof peak (world Y / maxHeight)
- * - widthFrac: half-width at station as fraction of maxHalfW
+ * - width fractions are relative to SALLY_DIMENSIONS.maxHalfW
+ *
+ * Every outline is a smooth monotone cubic (PCHIP) through a handful of control points,
+ * so there are no linear kinks in the roof, pillars or fenders.
  */
-export interface SallyLandmark {
-  name: string;
-  u: number;
-  yTop: number;
-  yBot: number;
-  widthFrac: number;
-}
-
 export const SALLY_DIMENSIONS = {
   length: 5.26,
   maxHalfW: 1.38,
@@ -22,31 +18,92 @@ export const SALLY_DIMENSIONS = {
   xNose: 2.63,
 } as const;
 
-export const SALLY_CROSS_SECTION = {
-  /** Superellipse exponent range (2.4 - 3.0, never rectangular). */
-  lowerExponent: 2.85,
-  greenhouseExponent: 2.5,
-  bottomCornerRadiusFrac: 0.12,
-  /** Roof center crown above roof edges as fraction of roof width (>= 0.04). */
-  roofCrownFrac: 0.055,
-  /** Greenhouse width as fraction of maxHalfW at beltline vs roof. */
-  greenhouseBeltWidthFrac: 0.74,
-  greenhouseRoofWidthFrac: 0.54,
+export type CurvePoint = readonly [number, number];
+
+/** Monotone cubic Hermite (PCHIP) interpolation: smooth, never overshoots its control points. */
+export function makeCurve(points: readonly CurvePoint[]): (x: number) => number {
+  const n = points.length;
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const h: number[] = [];
+  const d: number[] = [];
+  for (let i = 0; i < n - 1; i += 1) {
+    h.push(xs[i + 1] - xs[i]);
+    d.push((ys[i + 1] - ys[i]) / h[i]);
+  }
+  const m: number[] = new Array(n).fill(0);
+  m[0] = d[0];
+  m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i += 1) {
+    if (d[i - 1] * d[i] <= 0) {
+      m[i] = 0;
+    } else {
+      const w1 = 2 * h[i] + h[i - 1];
+      const w2 = h[i] + 2 * h[i - 1];
+      m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]);
+    }
+  }
+  return (x: number): number => {
+    if (x <= xs[0]) return ys[0];
+    if (x >= xs[n - 1]) return ys[n - 1];
+    let i = 0;
+    while (i < n - 2 && x > xs[i + 1]) i += 1;
+    const t = (x - xs[i]) / h[i];
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return (
+      (2 * t3 - 3 * t2 + 1) * ys[i] +
+      (t3 - 2 * t2 + t) * h[i] * m[i] +
+      (-2 * t3 + 3 * t2) * ys[i + 1] +
+      (t3 - t2) * h[i] * m[i + 1]
+    );
+  };
+}
+
+/** Lower body (deck, flanks, fenders, hood). */
+export const SALLY_BODY = {
+  halfW: makeCurve([
+    [0, 0.6], [0.03, 0.78], [0.09, 0.9], [0.17, 0.97], [0.27, 0.965], [0.4, 0.935],
+    [0.55, 0.93], [0.68, 0.945], [0.79, 0.965], [0.88, 0.94], [0.95, 0.84], [1, 0.62],
+  ]),
+  /** Top of the lower body in yFrac: rear deck, belt line, cowl, hood and nose. */
+  top: makeCurve([
+    [0, 0.44], [0.03, 0.52], [0.07, 0.575], [0.13, 0.612], [0.2, 0.628], [0.4, 0.634],
+    [0.6, 0.634], [0.7, 0.638], [0.78, 0.632], [0.86, 0.6], [0.93, 0.545], [0.975, 0.48], [1, 0.42],
+  ]),
+  bottom: makeCurve([
+    [0, 0.27], [0.04, 0.22], [0.2, 0.17], [0.45, 0.13], [0.65, 0.13], [0.8, 0.16], [0.93, 0.2], [1, 0.25],
+  ]),
+  /** Superellipse exponent above / below the widest point. Higher = boxier. */
+  expUpper: makeCurve([[0, 2.6], [0.1, 3.3], [0.3, 3.8], [0.7, 3.8], [0.9, 3.3], [1, 2.7]]),
+  expLower: makeCurve([[0, 2.4], [0.1, 2.6], [0.5, 2.7], [0.9, 2.6], [1, 2.4]]),
+  /** Center crown (local Y units). Kept small so the deck/hood does not hump. */
+  crown: makeCurve([[0, 0.02], [0.2, 0.04], [0.5, 0.03], [0.8, 0.045], [1, 0.02]]),
+  capLength: 0.045,
 } as const;
 
-export const SALLY_SIDE_LANDMARKS: SallyLandmark[] = [
-  { name: 'tail-tip', u: 0.0, yTop: 0.42, yBot: 0.24, widthFrac: 0.7 },
-  { name: 'ducktail', u: 0.06, yTop: 0.56, yBot: 0.22, widthFrac: 0.84 },
-  { name: 'rear-haunch', u: 0.16, yTop: 0.62, yBot: 0.2, widthFrac: 1.0 },
-  { name: 'fastback-mid', u: 0.3, yTop: 0.86, yBot: 0.17, widthFrac: 0.94 },
-  { name: 'roof-peak', u: 0.46, yTop: 1.0, yBot: 0.14, widthFrac: 0.92 },
-  { name: 'windshield-top', u: 0.6, yTop: 0.95, yBot: 0.14, widthFrac: 0.92 },
-  { name: 'windshield-base', u: 0.74, yTop: 0.61, yBot: 0.17, widthFrac: 0.94 },
-  { name: 'front-fender', u: 0.83, yTop: 0.61, yBot: 0.2, widthFrac: 0.96 },
-  { name: 'hood-slope', u: 0.93, yTop: 0.5, yBot: 0.21, widthFrac: 0.82 },
-  { name: 'nose-tip', u: 0.99, yTop: 0.4, yBot: 0.23, widthFrac: 0.58 },
-];
+/** Greenhouse (cabin): one continuous smooth arc from ducktail, over the roof, down the windshield. */
+export const SALLY_CABIN = {
+  uStart: 0.06,
+  uEnd: 0.735,
+  /** Constant belt height inside the body. The glass starts a bit above it. */
+  beltY: 0.6,
+  top: makeCurve([
+    [0.06, 0.6], [0.1, 0.635], [0.15, 0.705], [0.2, 0.785], [0.26, 0.865], [0.33, 0.93],
+    [0.4, 0.975], [0.47, 0.998], [0.54, 0.99], [0.6, 0.945], [0.66, 0.855], [0.7, 0.75], [0.735, 0.655],
+  ]),
+  /** Half width at the belt as a fraction of maxHalfW. Side walls lean in smoothly above it. */
+  halfW: makeCurve([
+    [0.06, 0.66], [0.12, 0.74], [0.2, 0.79], [0.3, 0.8], [0.5, 0.8], [0.62, 0.805], [0.7, 0.82], [0.735, 0.84],
+  ]),
+  crown: makeCurve([[0.06, 0.01], [0.2, 0.03], [0.5, 0.035], [0.735, 0.015]]),
+  exponent: 3.1,
+} as const;
 
 export function sallyUtoX(u: number): number {
   return SALLY_DIMENSIONS.xTail + u * SALLY_DIMENSIONS.length;
+}
+
+export function sallyXtoU(x: number): number {
+  return (x - SALLY_DIMENSIONS.xTail) / SALLY_DIMENSIONS.length;
 }

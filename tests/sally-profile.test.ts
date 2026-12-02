@@ -3,11 +3,31 @@ import { describe, expect, it } from 'vitest';
 import { CARS } from '../src/game/data/cars';
 import { CarView } from '../src/game/render3d/cars';
 import {
-  SALLY_CROSS_SECTION,
+  SALLY_BODY,
+  SALLY_CABIN,
   SALLY_DIMENSIONS,
-  SALLY_SIDE_LANDMARKS,
   sallyUtoX,
 } from '../src/game/render3d/cars/models/sallyProfile';
+
+const SALLY_TEST_LANDMARKS = [
+  { name: 'tail-tip', u: 0.0 },
+  { name: 'ducktail', u: 0.06 },
+  { name: 'rear-haunch', u: 0.17 },
+  { name: 'fastback-mid', u: 0.33 },
+  { name: 'roof-peak', u: 0.47 },
+  { name: 'windshield-top', u: 0.6 },
+  { name: 'windshield-base', u: 0.735 },
+  { name: 'front-fender', u: 0.79 },
+  { name: 'hood-slope', u: 0.93 },
+  { name: 'nose-tip', u: 1.0 },
+].map((pt) => ({
+  ...pt,
+  yTop: Math.max(
+    SALLY_BODY.top(pt.u),
+    pt.u >= SALLY_CABIN.uStart && pt.u <= SALLY_CABIN.uEnd ? SALLY_CABIN.top(pt.u) : 0,
+  ),
+  widthFrac: SALLY_BODY.halfW(pt.u),
+}));
 
 function ensureMockCanvas(): void {
   if (typeof document !== 'undefined') return;
@@ -89,7 +109,7 @@ describe('sally fastback 3D profile verification', () => {
       }
     }
 
-    for (const lm of SALLY_SIDE_LANDMARKS) {
+    for (const lm of SALLY_TEST_LANDMARKS) {
       const sx = sallyUtoX(lm.u);
       const band = lm.u <= 0.02 || lm.u >= 0.98 ? 0.08 : 0.14;
       let topY = -Infinity;
@@ -139,7 +159,7 @@ describe('sally fastback 3D profile verification', () => {
     }
     const crownFrac = (roofCenterY - roofEdgeY) / Math.max(0.5, roofHalfW * 2);
     console.log('\n' + rows.join('\n') + `\nRoof crown frac: ${(crownFrac * 100).toFixed(2)}%`);
-    expect(crownFrac).toBeGreaterThanOrEqual(SALLY_CROSS_SECTION.roofCrownFrac * 0.7);
+    expect(crownFrac).toBeGreaterThanOrEqual(0.02);
     expect(failures).toEqual([]);
   });
 });

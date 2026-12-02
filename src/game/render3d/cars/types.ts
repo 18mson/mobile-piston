@@ -46,6 +46,8 @@ export interface WheelSpec {
   lipWidth?: number;
   archFlare?: number;
   archTopTuck?: number;
+  /** Use spec.x / spec.z / spec.radius exactly (no hull-based arch computation or bolt-on wheel well). */
+  fixedPlacement?: boolean;
 }
 
 export interface CarBuildContext {

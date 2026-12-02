@@ -318,7 +318,9 @@ export function addWheel(
   front: boolean,
 ): void {
   const { width, rimColor, whitewall = false } = spec;
-  const { r, wx, wz, sgn, arch } = computeWheelArchDescriptor(ctx, spec, front);
+  const { r, wx, wz, sgn, arch } = spec.fixedPlacement
+    ? { r: spec.radius, wx: spec.x, wz: spec.z, sgn: spec.z >= 0 ? 1 : -1, arch: null }
+    : computeWheelArchDescriptor(ctx, spec, front);
 
   const pivot = new THREE.Group();
   pivot.position.set(wx, r * 0.95, wz);
