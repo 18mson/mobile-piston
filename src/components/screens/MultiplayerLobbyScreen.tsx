@@ -3,16 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { CARS, CAR_COLORS, CAR_ORDER, getCarPalette } from '../../game/data/cars';
-import { TRACK_ORDER, getTrack } from '../../game/track/tracks';
-import { WEATHER_LABELS, WEATHER_MODES } from '../../game/weather';
 import type { ConnectionStatus } from '../../game/net/client';
 import type { PublicRoomInfo } from '../../game/net/roomDirectory';
 import type { CarId, LapCount, RoomStatePacket, TrackId, WeatherMode } from '../../game/types';
-import CarThumb from '../CarThumb';
-import StatBars from '../StatBars';
-import TrackPreview from '../TrackPreview';
-
-const LAP_OPTIONS: LapCount[] = [3, 4, 5];
+import LobbyEntryView from './multiplayer/LobbyEntryView';
+import LobbyRoomView from './multiplayer/LobbyRoomView';
 
 export default function MultiplayerLobbyScreen({
   status,
@@ -217,375 +212,72 @@ export default function MultiplayerLobbyScreen({
         )}
 
         {!room ? (
-          <div className="mp-entry-grid">
-            <div className="panel mp-card">
-              <span className="label">Identitas & Mobil</span>
-              <label className="mp-field">
-                <span>Nama pembalap</span>
-                <input
-                  type="text"
-                  maxLength={16}
-                  value={playerName}
-                  onChange={(e) => onChangeName(e.target.value)}
-                  placeholder="Pembalap"
-                />
-              </label>
-
-              <div className="mp-car-mini">
-                <CarThumb car={previewCar} scale={3} />
-                <div className="mp-car-pickers">
-                  <div className="mp-car-pills">
-                    {orderedCars.map((id) => (
-                      <button
-                        key={id}
-                        type="button"
-                        className="btn btn-small"
-                        data-active={id === selectedCarId}
-                        disabled={carLockLevel?.(id) != null}
-                        title={carLockLevel?.(id) != null ? `Terkunci: capai Level ${carLockLevel(id)}` : undefined}
-                        onClick={() => {
-                          if (carLockLevel?.(id) != null) return;
-                          onSelectCar(id);
-                        }}
-                      >
-                        {CARS[id].name}
-                        {carLockLevel?.(id) != null ? ` (Lv ${carLockLevel(id)})` : ''}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="color-swatches">
-                    {activeColorOptions.map((opt, idx) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className="color-swatch"
-                        data-active={idx === selectedColorIndex}
-                        aria-label={`Warna ${opt.label}`}
-                        onClick={() => onSelectColor(idx)}
-                        style={{
-                          background: `linear-gradient(135deg, ${opt.palette.body} 62%, ${opt.palette.stripe} 62%)`,
-                        }}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="panel mp-card">
-              <span className="label">Buat atau Gabung Room</span>
-              <button
-                className="btn btn-primary"
-                type="button"
-                disabled={!isConnected}
-                onClick={onCreateRoom}
-              >
-                Buat Room Baru
-              </button>
-
-              <div className="mp-divider">atau gabung dengan kode</div>
-
-              <div className="mp-join-row">
-                <input
-                  type="text"
-                  maxLength={6}
-                  value={joinCode}
-                  onChange={(e) => {
-                    const nextCode = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
-                    setJoinCode(nextCode);
-                    if (typeof window !== 'undefined') {
-                      const url = new URL(window.location.href);
-                      if (nextCode.length >= 4) {
-                        url.searchParams.set('join', nextCode);
-                      } else {
-                        url.searchParams.delete('join');
-                      }
-                      window.history.replaceState({}, '', url.toString());
-                    }
-                  }}
-                  placeholder="KODE (mis. A7K2P)"
-                />
-                <button
-                  className="btn"
-                  type="button"
-                  disabled={!isConnected || joinCode.trim().length < 4}
-                  onClick={() => onJoinRoom(joinCode)}
-                >
-                  Gabung
-                </button>
-              </div>
-              <p className="detail-note">Sisa slot dari total 8 mobil otomatis diisi oleh Bot AI.</p>
-            </div>
-
-            <div className="panel mp-card mp-public-rooms">
-              <div className="mp-public-header">
-                <span className="label">Room Aktif ({publicRooms.length})</span>
-                {onRefreshRooms && (
-                  <button className="btn btn-small btn-quiet" type="button" onClick={onRefreshRooms} disabled={roomsLoading}>
-                    {roomsLoading ? 'Memuat...' : 'Muat ulang'}
-                  </button>
-                )}
-              </div>
-              {publicRooms.length === 0 ? (
-                <p className="detail-note">Belum ada room publik aktif. Buat room baru atau masukkan kode di atas.</p>
-              ) : (
-                <ul className="mp-room-list">
-                  {publicRooms.map((item) => {
-                    const isRacing = item.status !== 'lobby';
-                    const isFull = !isRacing && item.playerCount >= item.maxPlayers;
-                    return (
-                      <li key={item.roomCode} className="mp-room-list-item">
-                        <div className="mp-room-list-info">
-                          <strong>
-                            {item.roomCode} · {item.hostName}{' '}
-                            <span className="mp-room-status-tag" data-live={isRacing}>
-                              {isRacing ? 'Sedang Balapan' : 'Lobby'}
-                            </span>
-                          </strong>
-                          <small>
-                            {getTrack(item.trackId).name} · {item.totalLaps} putaran · {item.playerCount}/{item.maxPlayers} pemain
-                          </small>
-                        </div>
-                        <button
-                          className={`btn btn-small ${isRacing ? '' : 'btn-primary'}`}
-                          type="button"
-                          disabled={!isConnected || isFull}
-                          onClick={() => onJoinRoom(item.roomCode)}
-                        >
-                          {isRacing ? 'Tonton' : isFull ? 'Penuh' : 'Gabung'}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          </div>
+          <LobbyEntryView
+            playerName={playerName}
+            previewCar={previewCar}
+            orderedCars={orderedCars}
+            selectedCarId={selectedCarId}
+            selectedColorIndex={selectedColorIndex}
+            activeColorOptions={activeColorOptions}
+            isConnected={isConnected}
+            joinCode={joinCode}
+            publicRooms={publicRooms}
+            roomsLoading={roomsLoading}
+            carLockLevel={carLockLevel}
+            onChangeName={onChangeName}
+            onSelectCar={onSelectCar}
+            onSelectColor={onSelectColor}
+            onJoinCodeChange={(raw) => {
+              const nextCode = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+              setJoinCode(nextCode);
+              if (typeof window !== 'undefined') {
+                const url = new URL(window.location.href);
+                if (nextCode.length >= 4) {
+                  url.searchParams.set('join', nextCode);
+                } else {
+                  url.searchParams.delete('join');
+                }
+                window.history.replaceState({}, '', url.toString());
+              }
+            }}
+            onCreateRoom={onCreateRoom}
+            onJoinRoom={onJoinRoom}
+            onRefreshRooms={onRefreshRooms}
+          />
         ) : (
-          <div className="mp-room-grid">
-            <div className="panel mp-card">
-              <div className="mp-code-bar">
-                <div>
-                  <span className="label">Kode Room</span>
-                  <strong className="mp-room-code">{room.roomCode}</strong>
-                  <div className="mp-copy-actions">
-                    <button className="btn btn-small" type="button" onClick={handleCopyCode}>
-                      {copiedCode ? 'Kode Tersalin!' : 'Salin Kode'}
-                    </button>
-                    <button className="btn btn-small" type="button" onClick={handleCopyLink}>
-                      {copiedLink ? 'Link Tersalin!' : 'Salin Link'}
-                    </button>
-                  </div>
-                </div>
-                {qrUrl && (
-                  <div className="mp-qr-box">
-                    <img
-                      className="mp-qr"
-                      src={qrUrl}
-                      width={96}
-                      height={96}
-                      alt={`QR Code undangan room ${room.roomCode}`}
-                    />
-                    <small>Scan untuk gabung</small>
-                  </div>
-                )}
-              </div>
-
-              <span className="label">Pembalap ({room.players.length}/8 Manusia)</span>
-              <ul className="mp-player-list">
-                {Array.from({ length: 8 }).map((_, slotIdx) => {
-                  const p = room.players[slotIdx];
-                  if (!p) {
-                    return (
-                      <li key={`bot-${slotIdx}`} className="mp-player-row mp-slot-bot">
-                        <span>Slot #{slotIdx + 1}</span>
-                        <small>Bot AI (otomatis)</small>
-                      </li>
-                    );
-                  }
-                  const palette = getCarPalette(p.carId, p.colorIndex);
-                  return (
-                    <li key={p.id} className="mp-player-row" data-me={p.id === playerId}>
-                      <span className="mp-player-ident">
-                        <span className="mp-dot" style={{ background: palette.body }} />
-                        <strong>{p.name}</strong>
-                        {p.isHost && <small className="mp-badge">HOST</small>}
-                      </span>
-                      <span className="mp-player-meta">
-                        <span>{CARS[p.carId].name}</span>
-                        <small className="mp-ready-tag" data-ready={p.ready}>
-                          {p.ready ? 'SIAP' : 'BELUM'}
-                        </small>
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-
-            <div className="panel mp-card">
-              <span className="label">Pengaturan Mobil & Lintasan</span>
-              <label className="mp-field">
-                <span>Nama pembalap</span>
-                <input
-                  type="text"
-                  maxLength={16}
-                  value={playerName}
-                  onChange={(e) => onChangeName(e.target.value)}
-                  placeholder="Pembalap"
-                />
-              </label>
-              <div className="mp-car-mini">
-                <CarThumb car={previewCar} scale={3} />
-                <div className="mp-car-pickers">
-                  <div className="mp-car-stats" aria-label={`Statistik ${previewCar.name}`}>
-                    <StatBars car={previewCar} compact />
-                  </div>
-                  <div className="color-swatches">
-                    {activeColorOptions.map((opt, idx) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        className="color-swatch"
-                        data-active={idx === selectedColorIndex}
-                        aria-label={`Warna ${opt.label}`}
-                        onClick={() => onSelectColor(idx)}
-                        style={{
-                          background: `linear-gradient(135deg, ${opt.palette.body} 62%, ${opt.palette.stripe} 62%)`,
-                        }}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <div className="mp-car-carousel">
-                <button
-                  type="button"
-                  className="btn btn-small mp-car-arrow"
-                  aria-label="Geser pilihan mobil ke kiri"
-                  disabled={!canScrollLeft}
-                  onClick={() => scrollCars(-1)}
-                >
-                  <span aria-hidden="true">&#9664;</span>
-                </button>
-                <div
-                  ref={carScrollRef}
-                  className="mp-car-pills mp-car-scroll"
-                  onScroll={syncCarScroll}
-                >
-                  {orderedCars.map((id) => (
-                    <button
-                      key={id}
-                      type="button"
-                      className="btn btn-small"
-                      data-active={id === selectedCarId}
-                      disabled={carLockLevel?.(id) != null}
-                      title={carLockLevel?.(id) != null ? `Terkunci: capai Level ${carLockLevel(id)}` : undefined}
-                      onClick={() => {
-                        if (carLockLevel?.(id) != null) return;
-                        onSelectCar(id);
-                      }}
-                    >
-                      {CARS[id].name}
-                      {carLockLevel?.(id) != null ? ` (Lv ${carLockLevel(id)})` : ''}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-small mp-car-arrow"
-                  aria-label="Geser pilihan mobil ke kanan"
-                  disabled={!canScrollRight}
-                  onClick={() => scrollCars(1)}
-                >
-                  <span aria-hidden="true">&#9654;</span>
-                </button>
-              </div>
-
-              <span className="label">Lintasan {isHost ? '(Host)' : '(Dipilih Host)'}</span>
-              <div className="mp-car-mini">
-                <TrackPreview track={getTrack(room.trackId)} />
-                <div className="mp-car-pills">
-                  {TRACK_ORDER.map((tid) => (
-                    <button
-                      key={tid}
-                      type="button"
-                      className="btn btn-small"
-                      disabled={!isHost}
-                      data-active={room.trackId === tid}
-                      onClick={() => onSelectTrack(tid)}
-                    >
-                      {getTrack(tid).name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mp-race-options">
-                <div className="mp-race-opt-group">
-                  <span className="label">Cuaca {isHost ? '(Host)' : '(Dipilih Host)'}</span>
-                  <div className="lap-pills mp-weather-pills" role="group" aria-label="Pilihan cuaca lintasan">
-                    {WEATHER_MODES.map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        className="btn btn-small lap-pill"
-                        disabled={!isHost}
-                        data-active={roomWeather === mode}
-                        aria-pressed={roomWeather === mode}
-                        title={WEATHER_LABELS[mode].blurb}
-                        onClick={() => onSelectWeather?.(mode)}
-                      >
-                        {WEATHER_LABELS[mode].name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mp-race-opt-group">
-                  <span className="label">Putaran {isHost ? '(Host)' : '(Dipilih Host)'}</span>
-                  <div className="lap-pills" role="group" aria-label="Jumlah putaran">
-                    {LAP_OPTIONS.map((laps) => (
-                      <button
-                        key={laps}
-                        type="button"
-                        className="btn btn-small lap-pill"
-                        disabled={!isHost}
-                        data-active={roomLaps === laps}
-                        aria-pressed={roomLaps === laps}
-                        aria-label={`${laps} Putaran`}
-                        onClick={() => onSelectLaps?.(laps)}
-                      >
-                        {laps}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="mp-room-actions">
-                {isHost ? (
-                  (() => {
-                    const allGuestsReady = room.players.filter((p) => !p.isHost).every((p) => p.ready);
-                    return (
-                      <button
-                        className="btn btn-primary"
-                        type="button"
-                        disabled={!allGuestsReady}
-                        onClick={onStartRace}
-                      >
-                        {allGuestsReady ? 'Mulai Balapan' : 'Menunggu pemain lain siap...'}
-                      </button>
-                    );
-                  })()
-                ) : (
-                  <button className="btn btn-primary" type="button" onClick={onToggleReady}>
-                    {me?.ready ? 'Batal Siap' : 'Siap Balapan'}
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
+          <LobbyRoomView
+            room={room}
+            playerId={playerId}
+            isHost={isHost}
+            meReady={Boolean(me?.ready)}
+            playerName={playerName}
+            previewCar={previewCar}
+            orderedCars={orderedCars}
+            selectedCarId={selectedCarId}
+            selectedColorIndex={selectedColorIndex}
+            activeColorOptions={activeColorOptions}
+            roomWeather={roomWeather}
+            roomLaps={roomLaps}
+            copiedCode={copiedCode}
+            copiedLink={copiedLink}
+            qrUrl={qrUrl}
+            carScrollRef={carScrollRef}
+            canScrollLeft={canScrollLeft}
+            canScrollRight={canScrollRight}
+            carLockLevel={carLockLevel}
+            onCopyCode={handleCopyCode}
+            onCopyLink={handleCopyLink}
+            onChangeName={onChangeName}
+            onSelectCar={onSelectCar}
+            onSelectColor={onSelectColor}
+            onScrollCars={scrollCars}
+            onSyncCarScroll={syncCarScroll}
+            onSelectTrack={onSelectTrack}
+            onSelectWeather={onSelectWeather}
+            onSelectLaps={onSelectLaps}
+            onToggleReady={onToggleReady}
+            onStartRace={onStartRace}
+          />
         )}
       </div>
     </section>

@@ -6,9 +6,10 @@ import { CARS, CAR_ORDER, deriveCarRole, getCarPalette } from '../../game/data/c
 import { applyCosmetics } from '../../game/data/cosmetics';
 import { carUnlockDef, isCarUnlocked } from '../../game/progression';
 import type { AccessorySlot, CarCosmetics, CarId, CarPalette, CarUsage } from '../../game/types';
-import { BackIcon, CustomizeIcon } from '../ActionIcons';
+import { CustomizeIcon } from '../ActionIcons';
 import CarThumb from '../CarThumb';
 import CarTechSpecs from '../CarTechSpecs';
+import GarageHudHeader from '../GarageHudHeader';
 import GarageOrbitStage from '../GarageOrbitStage';
 import StatBars from '../StatBars';
 import styles from '../garageCustom.module.css';
@@ -87,29 +88,15 @@ export default function GarageCatalogScreen({
       />
 
       <div className={styles.hudTop}>
-        <div className={styles.hudTopLeft}>
-          <div className="screen-heading-row">
-            <button
-              className="btn btn-quiet btn-icon-only"
-              type="button"
-              onClick={onBack}
-              aria-label={returnLabel}
-              title={returnLabel}
-              data-nav
-              data-gamepad-back
-            >
-              <BackIcon />
-            </button>
-            <div>
-              <p className="eyebrow">Garasi · {unlockedCount}/{orderedCars.length} Mobil</p>
-              <div className={styles.titleLine}>
-                <h2 id="garage-catalog-heading">{shownBase.name}</h2>
-                <span className="car-number">#{shownBase.number ?? 1}</span>
-                <span className="car-stage-role">
-                  {shownNeedLevel == null ? deriveCarRole(shownBase) : `Level ${shownNeedLevel}`}
-                </span>
-              </div>
-            </div>
+        <GarageHudHeader
+          headingId="garage-catalog-heading"
+          eyebrow={`Garasi · ${unlockedCount}/${orderedCars.length} Mobil`}
+          title={shownBase.name}
+          number={shownBase.number ?? 1}
+          role={shownNeedLevel == null ? deriveCarRole(shownBase) : `Level ${shownNeedLevel}`}
+          backLabel={returnLabel}
+          onBack={onBack}
+          actions={
             <button
               className="btn btn-primary btn-icon-only screen-heading-cta"
               type="button"
@@ -128,8 +115,8 @@ export default function GarageCatalogScreen({
             >
               <CustomizeIcon />
             </button>
-          </div>
-        </div>
+          }
+        />
 
         <aside className={`panel ${styles.hudInfoCard}`}>
           <div className={styles.hudInfoHead}>

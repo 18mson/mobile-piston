@@ -9,8 +9,10 @@ import TirePicker from '../TirePicker';
 import { CARS, CAR_COLORS, CAR_ORDER, deriveCarRole, getCarPalette } from '../../game/data/cars';
 import { applyCosmetics } from '../../game/data/cosmetics';
 import CarThumb from '../CarThumb';
-import { BackIcon, CustomizeIcon } from '../ActionIcons';
+import { CustomizeIcon } from '../ActionIcons';
 import CarTechSpecs from '../CarTechSpecs';
+import ColorSwatchPicker from '../ColorSwatchPicker';
+import GarageHudHeader from '../GarageHudHeader';
 import StatBars from '../StatBars';
 import GarageOrbitStage from '../GarageOrbitStage';
 
@@ -171,67 +173,56 @@ export default function GarageScreen({
       />
 
       <div className={customStyles.hudTop}>
-        <div className={customStyles.hudTopLeft}>
-          <div className="screen-heading-row">
-            <button
-              className="btn btn-quiet btn-icon-only"
-              type="button"
-              onClick={onBack}
-              aria-label="Kembali"
-              title="Kembali"
-              data-nav
-              data-gamepad-back
-            >
-              <BackIcon />
-            </button>
-            <div>
-              <p className="eyebrow">Langkah 1 / 2 · Pilih mobil</p>
-              <div className={customStyles.titleLine}>
-                <h2 id="garage-heading">{selected.name}</h2>
-                <span className="car-number">#{selected.number ?? 1}</span>
-                <span className="car-stage-role">{deriveCarRole(selected)}</span>
-              </div>
-            </div>
-            {onOpenCustomize && (
+        <GarageHudHeader
+          headingId="garage-heading"
+          eyebrow="Langkah 1 / 2 · Pilih mobil"
+          title={selected.name}
+          number={selected.number ?? 1}
+          role={deriveCarRole(selected)}
+          onBack={onBack}
+          actions={
+            <>
+              {onOpenCustomize && (
+                <button
+                  className="btn btn-icon-only"
+                  type="button"
+                  disabled={!garageUnlocked || previewId != null}
+                  title={
+                    !garageUnlocked
+                      ? 'Garasi terbuka di Level 3'
+                      : previewId != null
+                        ? 'Pilih mobil yang sudah terbuka dulu'
+                        : 'Kustomisasi jendela, velg, dan aksesori mobil ini'
+                  }
+                  aria-label={
+                    !garageUnlocked
+                      ? 'Garasi terkunci, capai Level 3'
+                      : previewId != null
+                        ? 'Garasi nonaktif: pilih mobil yang sudah terbuka dulu'
+                        : `Kustomisasi ${selected.name}`
+                  }
+                  onClick={onOpenCustomize}
+                  data-nav
+                >
+                  <CustomizeIcon />
+                </button>
+              )}
               <button
-                className="btn btn-icon-only"
+                className="btn btn-primary screen-heading-cta"
                 type="button"
-                disabled={!garageUnlocked || previewId != null}
-                title={
-                  !garageUnlocked
-                    ? 'Garasi terbuka di Level 3'
-                    : previewId != null
-                      ? 'Pilih mobil yang sudah terbuka dulu'
-                      : 'Kustomisasi jendela, velg, dan aksesori mobil ini'
-                }
-                aria-label={
-                  !garageUnlocked
-                    ? 'Garasi terkunci, capai Level 3'
-                    : previewId != null
-                      ? 'Garasi nonaktif: pilih mobil yang sudah terbuka dulu'
-                      : `Kustomisasi ${selected.name}`
-                }
-                onClick={onOpenCustomize}
+                disabled={shownLockLevel != null}
+                title={shownLockLevel != null ? `Capai Level ${shownLockLevel} untuk memakai ${selected.name}` : undefined}
+                onClick={() => {
+                  if (shownLockLevel != null) return;
+                  onStart();
+                }}
                 data-nav
               >
-                <CustomizeIcon />
+                Pilih lintasan
               </button>
-            )}
-            <button
-              className="btn btn-primary screen-heading-cta"
-              type="button"
-              disabled={shownLockLevel != null}
-              title={shownLockLevel != null ? `Capai Level ${shownLockLevel} untuk memakai ${selected.name}` : undefined}
-              onClick={() => {
-                if (shownLockLevel != null) return;
-                onStart();
-              }}
-              data-nav
-            >
-              Pilih lintasan
-            </button>
-          </div>
-        </div>
+            </>
+          }
+        />
 
         <aside className={`panel ${customStyles.hudInfoCard}`} aria-label={`Detail ${selected.name}`}>
           <div className={customStyles.hudInfoHead}>
@@ -241,23 +232,13 @@ export default function GarageScreen({
             <span className="label">{colorOptions[activeColorIndex]?.label ?? colorOptions[0].label}</span>
           </div>
 
-          <div className="color-swatches" role="group" aria-label={`Variasi warna ${selected.name}`}>
-            {colorOptions.map((option, index) => (
-              <button
-                key={option.id}
-                type="button"
-                className="color-swatch"
-                data-active={index === activeColorIndex}
-                aria-label={`Warna ${option.label}`}
-                aria-pressed={index === activeColorIndex}
-                disabled={shownLockLevel != null}
-                onClick={() => onSelectColor(shownId, index)}
-                style={{
-                  background: `linear-gradient(135deg, ${option.palette.body} 62%, ${option.palette.stripe} 62%)`,
-                }}
-              />
-            ))}
-          </div>
+          <ColorSwatchPicker
+            options={colorOptions}
+            activeIndex={activeColorIndex}
+            ariaLabel={`Variasi warna ${selected.name}`}
+            disabled={shownLockLevel != null}
+            onSelect={(index) => onSelectColor(shownId, index)}
+          />
 
           <StatBars car={selected} compact />
           <CarTechSpecs car={selected} />
