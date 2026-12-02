@@ -589,6 +589,8 @@
 }
 
 .hudTopLeft {
+  position: relative;
+  z-index: 2;
   pointer-events: auto;
   min-width: 0;
 }
@@ -610,6 +612,8 @@
 }
 
 .hudInfoCard {
+  position: relative;
+  z-index: 2;
   pointer-events: auto;
   width: min(320px, 100%);
   padding: 12px 14px;
