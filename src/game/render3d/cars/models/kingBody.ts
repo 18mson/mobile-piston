@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { buildCurvedGlassGridPane } from '../smoothBody';
+import {
+  buildOutwardPane,
+  createLinearCabin,
+  squareToDisc,
+  type LinearCabin,
+} from './cabinSection';
 import {
   KING_BODY,
   KING_CABIN,
@@ -7,6 +12,9 @@ import {
   kingUtoX,
   kingXtoU,
 } from './kingProfile';
+
+export { buildOutwardPane, squareToDisc };
+export type KingCabin = LinearCabin;
 
 const BODY_H = KING_DIMENSIONS.maxHeight;
 const SY = KING_DIMENSIONS.bodyScaleY;
@@ -217,148 +225,6 @@ export function createKingShell(arches: KingArchSpec[]): KingShell {
   return { point, normal, zAtHeight, buildGeometry };
 }
 
-export interface KingCabin {
-  point(u: number, theta: number, out: THREE.Vector3, offset?: number): THREE.Vector3;
-  zAtHeight(u: number, yWorld: number): number;
-  roofY(u: number): number;
-  beltLocalY: number;
-  halfWidthAtBelt(u: number): number;
-  buildGeometry(): THREE.BufferGeometry;
-}
-
 export function createKingCabin(): KingCabin {
-  const E = KING_CABIN.exponent;
-  const pow = 2 / E;
-  const yB = toLocalY(KING_CABIN.beltY);
-
-  const sec = (u: number) => {
-    const yT = toLocalY(KING_CABIN.top(u));
-    return {
-      h: Math.max(0.004, yT - yB),
-      w: KING_CABIN.halfW(u) * MAX_W,
-      crown: KING_CABIN.crown(u),
-    };
-  };
-
-  const rawPoint = (u: number, theta: number, out: THREE.Vector3): void => {
-    const s = sec(u);
-    const c = Math.cos(theta);
-    const sn = Math.sin(theta);
-    const sx = Math.sign(c) * Math.pow(Math.abs(c), pow);
-    let y: number;
-    if (sn >= 0) y = yB + s.h * Math.pow(sn, pow) + s.crown * Math.pow(sn, 1.4);
-    else y = yB + 0.16 * sn;
-    out.set(kingUtoX(u), y, sx * s.w);
-  };
-
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-
-  const point: KingCabin['point'] = (u, theta, out, offset = 0) => {
-    rawPoint(u, theta, out);
-    if (offset !== 0) {
-      const dt = 0.01;
-      rawPoint(u, theta + dt, a);
-      rawPoint(u, theta - dt, b);
-      const ty = a.y - b.y;
-      const tz = a.z - b.z;
-      const len = Math.hypot(ty, tz) || 1;
-      out.y += (-tz / len) * offset;
-      out.z += (ty / len) * offset;
-    }
-    return out;
-  };
-
-  const zAtHeight: KingCabin['zAtHeight'] = (u, yWorld) => {
-    const yl = Math.max(yB + 0.001, yWorld / SY);
-    let lo = 0;
-    let hi = Math.PI / 2;
-    for (let i = 0; i < 32; i += 1) {
-      const mid = (lo + hi) * 0.5;
-      rawPoint(u, mid, a);
-      if (a.y < yl) lo = mid;
-      else hi = mid;
-    }
-    rawPoint(u, lo, a);
-    return a.z;
-  };
-
-  const buildGeometry: KingCabin['buildGeometry'] = () => {
-    const NS = 76;
-    const NR = 56;
-    const positions: number[] = [];
-    const indices: number[] = [];
-    const v = new THREE.Vector3();
-    for (let i = 0; i <= NS; i += 1) {
-      const u = KING_CABIN.uStart + ((KING_CABIN.uEnd - KING_CABIN.uStart) * i) / NS;
-      for (let k = 0; k < NR; k += 1) {
-        rawPoint(u, warpTheta((k / NR) * Math.PI * 2), v);
-        positions.push(v.x, v.y, v.z);
-      }
-    }
-    for (let r = 0; r < NS; r += 1) {
-      const r0 = r * NR;
-      const r1 = (r + 1) * NR;
-      for (let i = 0; i < NR; i += 1) {
-        const iN = (i + 1) % NR;
-        indices.push(r0 + i, r1 + i, r0 + iN, r0 + iN, r1 + i, r1 + iN);
-      }
-    }
-    for (const [ring, flip] of [
-      [0, false],
-      [NS, true],
-    ] as const) {
-      const ci = positions.length / 3;
-      let cx = 0;
-      let cy = 0;
-      for (let k = 0; k < NR; k += 1) {
-        cx += positions[(ring * NR + k) * 3];
-        cy += positions[(ring * NR + k) * 3 + 1];
-      }
-      positions.push(cx / NR, cy / NR, 0);
-      for (let k = 0; k < NR; k += 1) {
-        const p = ring * NR + k;
-        const q = ring * NR + ((k + 1) % NR);
-        if (flip) indices.push(ci, q, p);
-        else indices.push(ci, p, q);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
-    return geo;
-  };
-
-  return {
-    point,
-    zAtHeight,
-    roofY: (u) => yB + sec(u).h + sec(u).crown,
-    beltLocalY: yB,
-    halfWidthAtBelt: (u) => sec(u).w,
-    buildGeometry,
-  };
-}
-
-export function buildOutwardPane(
-  segU: number,
-  segV: number,
-  fn: (u: number, v: number, out: THREE.Vector3) => void,
-  awayFrom: THREE.Vector3,
-): THREE.BufferGeometry {
-  let geo = buildCurvedGlassGridPane(segU, segV, fn, false);
-  const pos = geo.getAttribute('position');
-  const nor = geo.getAttribute('normal');
-  const mid = Math.floor((segV / 2) * (segU + 1) + segU / 2);
-  const p = new THREE.Vector3().fromBufferAttribute(pos, mid);
-  const n = new THREE.Vector3().fromBufferAttribute(nor, mid);
-  if (n.dot(p.sub(awayFrom)) < 0) {
-    geo.dispose();
-    geo = buildCurvedGlassGridPane(segU, segV, fn, true);
-  }
-  return geo;
-}
-
-export function squareToDisc(a: number, b: number): [number, number] {
-  return [a * Math.sqrt(1 - (b * b) / 2), b * Math.sqrt(1 - (a * a) / 2)];
+  return createLinearCabin(KING_CABIN, KING_DIMENSIONS, kingUtoX);
 }

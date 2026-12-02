@@ -74,29 +74,39 @@ export const SALLY_BODY = {
   bottom: makeCurve([
     [0, 0.27], [0.04, 0.22], [0.2, 0.17], [0.45, 0.13], [0.65, 0.13], [0.8, 0.16], [0.93, 0.2], [1, 0.25],
   ]),
-  /** Superellipse exponent above / below the widest point. Higher = boxier. */
-  expUpper: makeCurve([[0, 2.6], [0.1, 3.3], [0.3, 3.8], [0.7, 3.8], [0.9, 3.3], [1, 2.7]]),
+  /** Superellipse exponent above / below the widest point. Firm shoulder along cabin belt. */
+  expUpper: makeCurve([[0, 2.6], [0.1, 4.2], [0.22, 5.5], [0.5, 5.5], [0.72, 5.2], [0.88, 3.3], [1, 2.7]]),
   expLower: makeCurve([[0, 2.4], [0.1, 2.6], [0.5, 2.7], [0.9, 2.6], [1, 2.4]]),
   /** Center crown (local Y units). Kept small so the deck/hood does not hump. */
   crown: makeCurve([[0, 0.02], [0.2, 0.04], [0.5, 0.03], [0.8, 0.045], [1, 0.02]]),
   capLength: 0.045,
 } as const;
 
-/** Greenhouse (cabin): one continuous smooth arc from ducktail, over the roof, down the windshield. */
+const wsHeaderU = 0.55;
+const wsHeaderY = 0.964;
+const wsCowlU = 0.735;
+const wsCowlY = 0.638;
+const wsLineY = (u: number): number =>
+  wsHeaderY + ((u - wsHeaderU) / (wsCowlU - wsHeaderU)) * (wsCowlY - wsHeaderY);
+
+/** Greenhouse (cabin): smooth roof arc, straight raked windshield from header to cowl. */
 export const SALLY_CABIN = {
   uStart: 0.06,
   uEnd: 0.735,
-  /** Constant belt height inside the body. The glass starts a bit above it. */
-  beltY: 0.6,
+  /** Belt height inside the body shoulder so cabin meets body cleanly without V-groove. */
+  beltY: 0.585,
   top: makeCurve([
     [0.06, 0.6], [0.1, 0.635], [0.15, 0.705], [0.2, 0.785], [0.26, 0.865], [0.33, 0.93],
-    [0.4, 0.975], [0.47, 0.998], [0.54, 0.99], [0.6, 0.945], [0.66, 0.855], [0.7, 0.75], [0.735, 0.655],
+    [0.4, 0.975], [0.47, 0.998], [0.515, 0.991], [0.55, wsHeaderY],
+    [0.585, wsLineY(0.585)], [0.625, wsLineY(0.625)], [0.665, wsLineY(0.665)],
+    [0.705, wsLineY(0.705)], [0.735, wsCowlY],
   ]),
-  /** Half width at the belt as a fraction of maxHalfW. Side walls lean in smoothly above it. */
+  /** Half width at the belt as a fraction of maxHalfW (<= body width at belt). */
   halfW: makeCurve([
-    [0.06, 0.66], [0.12, 0.74], [0.2, 0.79], [0.3, 0.8], [0.5, 0.8], [0.62, 0.805], [0.7, 0.82], [0.735, 0.84],
+    [0.06, 0.64], [0.12, 0.71], [0.2, 0.755], [0.3, 0.765], [0.5, 0.765], [0.62, 0.77], [0.7, 0.78], [0.735, 0.79],
   ]),
-  crown: makeCurve([[0.06, 0.01], [0.2, 0.03], [0.5, 0.035], [0.735, 0.015]]),
+  crown: makeCurve([[0.06, 0.01], [0.2, 0.032], [0.47, 0.04], [0.58, 0.013], [0.66, 0.011], [0.735, 0.01]]),
+  wallSlope: 0.23,
   exponent: 3.1,
 } as const;
 

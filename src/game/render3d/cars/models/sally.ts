@@ -113,8 +113,8 @@ export function buildSally(ctx: CarBuildContext): void {
       16,
       8,
       (t, v, out) => {
-        const u = lerp(0.722, 0.588, v);
-        const alpha = lerp(0.84, 0.58, v);
+        const u = lerp(0.722, 0.580, v);
+        const alpha = lerp(0.40, 0.39, v);
         cabin.point(u, Math.PI / 2 - alpha + t * 2 * alpha, out, 0.012);
       },
       awayFrom,
@@ -126,13 +126,14 @@ export function buildSally(ctx: CarBuildContext): void {
       8,
       (t, v, out) => {
         const u = lerp(0.135, 0.265, v);
-        const alpha = lerp(0.76, 0.44, v);
+        const alpha = lerp(0.36, 0.355, v);
         cabin.point(u, Math.PI / 2 - alpha + t * 2 * alpha, out, 0.012);
       },
       awayFrom,
     ),
   );
 
+  const wallN = new THREE.Vector3();
   const sidePane = (
     side: 1 | -1,
     rearBot: number,
@@ -141,10 +142,11 @@ export function buildSally(ctx: CarBuildContext): void {
     frontTop: number,
     yBotFrac: number,
     topK: number,
-  ): THREE.BufferGeometry =>
-    buildOutwardPane(
-      12,
-      8,
+  ): THREE.BufferGeometry => {
+    cabin.sideWallNormal(side, wallN);
+    return buildOutwardPane(
+      10,
+      2,
       (t, v, out) => {
         const uRear = lerp(rearBot, rearTop, v);
         const uFront = lerp(frontBot, frontTop, v);
@@ -152,14 +154,15 @@ export function buildSally(ctx: CarBuildContext): void {
         const yBotW = yBotFrac * SALLY_DIMENSIONS.maxHeight;
         const topLocal = cabin.beltLocalY + (cabin.roofY(u) - cabin.beltLocalY) * topK;
         const y = lerp(yBotW, topLocal * SY, v);
-        const z = cabin.zAtHeight(u, y) + 0.012;
-        out.set(sallyUtoX(u), y / SY, side * z);
+        const z = cabin.zAtHeight(u, y);
+        out.set(sallyUtoX(u), y / SY, side * z).addScaledVector(wallN, 0.011);
       },
       awayFrom,
     );
+  };
 
   for (const side of [-1, 1] as const) {
-    glassGeos.push(sidePane(side, 0.436, 0.452, 0.705, 0.592, 0.668, 0.8)); // door window
+    glassGeos.push(sidePane(side, 0.436, 0.452, 0.705, 0.584, 0.668, 0.8)); // door window
     glassGeos.push(sidePane(side, 0.185, 0.3, 0.418, 0.418, 0.668, 0.8)); // rear quarter window
   }
   const glassMesh = new THREE.Mesh(mergeStaticGeometries(glassGeos, false), mats.glass);

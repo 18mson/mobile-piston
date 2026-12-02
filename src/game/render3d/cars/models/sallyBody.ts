@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { buildCurvedGlassGridPane } from '../smoothBody';
+import {
+  buildOutwardPane,
+  createLinearCabin,
+  squareToDisc,
+  type LinearCabin,
+} from './cabinSection';
 import {
   SALLY_BODY,
   SALLY_CABIN,
@@ -7,6 +12,9 @@ import {
   sallyUtoX,
   sallyXtoU,
 } from './sallyProfile';
+
+export { buildOutwardPane, squareToDisc };
+export type SallyCabin = LinearCabin;
 
 const BODY_H = SALLY_DIMENSIONS.maxHeight;
 const SY = SALLY_DIMENSIONS.bodyScaleY;
@@ -229,161 +237,6 @@ export function createSallyShell(arches: ArchSpec[]): SallyShell {
 // Cabin (greenhouse)
 // ---------------------------------------------------------------------------------------------
 
-export interface SallyCabin {
-  /** Point on the cabin surface; upper arc theta in [0, PI] (0 = +Z belt, PI/2 = roof center). */
-  point(u: number, theta: number, out: THREE.Vector3, offset?: number): THREE.Vector3;
-  /** Outer Z (positive side) of the cabin at car u and world height. */
-  zAtHeight(u: number, yWorld: number): number;
-  /** Roof height (local Y) along the center line. */
-  roofY(u: number): number;
-  beltLocalY: number;
-  halfWidthAtBelt(u: number): number;
-  buildGeometry(): THREE.BufferGeometry;
-}
-
 export function createSallyCabin(): SallyCabin {
-  const E = SALLY_CABIN.exponent;
-  const pow = 2 / E;
-  const yB = toLocalY(SALLY_CABIN.beltY);
-
-  const sec = (u: number) => {
-    const yT = toLocalY(SALLY_CABIN.top(u));
-    return {
-      h: Math.max(0.004, yT - yB),
-      w: SALLY_CABIN.halfW(u) * MAX_W,
-      crown: SALLY_CABIN.crown(u),
-    };
-  };
-
-  const rawPoint = (u: number, theta: number, out: THREE.Vector3): void => {
-    const s = sec(u);
-    const c = Math.cos(theta);
-    const sn = Math.sin(theta);
-    const sx = Math.sign(c) * Math.pow(Math.abs(c), pow);
-    let y: number;
-    if (sn >= 0) y = yB + s.h * Math.pow(sn, pow) + s.crown * Math.pow(sn, 1.4);
-    else y = yB + 0.16 * sn;
-    out.set(sallyUtoX(u), y, sx * s.w);
-  };
-
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-
-  const point: SallyCabin['point'] = (u, theta, out, offset = 0) => {
-    rawPoint(u, theta, out);
-    if (offset !== 0) {
-      const dt = 0.01;
-      rawPoint(u, theta + dt, a);
-      rawPoint(u, theta - dt, b);
-      const ty = a.y - b.y;
-      const tz = a.z - b.z;
-      const len = Math.hypot(ty, tz) || 1;
-      out.y += (-tz / len) * offset;
-      out.z += (ty / len) * offset;
-    }
-    return out;
-  };
-
-  const zAtHeight: SallyCabin['zAtHeight'] = (u, yWorld) => {
-    const yl = Math.max(yB + 0.001, yWorld / SY);
-    let lo = 0;
-    let hi = Math.PI / 2;
-    for (let i = 0; i < 32; i += 1) {
-      const mid = (lo + hi) * 0.5;
-      rawPoint(u, mid, a);
-      if (a.y < yl) lo = mid;
-      else hi = mid;
-    }
-    rawPoint(u, lo, a);
-    return a.z;
-  };
-
-  const buildGeometry: SallyCabin['buildGeometry'] = () => {
-    const NS = 76;
-    const NR = 56;
-    const positions: number[] = [];
-    const indices: number[] = [];
-    const v = new THREE.Vector3();
-    for (let i = 0; i <= NS; i += 1) {
-      const u = SALLY_CABIN.uStart + ((SALLY_CABIN.uEnd - SALLY_CABIN.uStart) * i) / NS;
-      for (let k = 0; k < NR; k += 1) {
-        rawPoint(u, warpTheta((k / NR) * Math.PI * 2), v);
-        positions.push(v.x, v.y, v.z);
-      }
-    }
-    for (let r = 0; r < NS; r += 1) {
-      const r0 = r * NR;
-      const r1 = (r + 1) * NR;
-      for (let i = 0; i < NR; i += 1) {
-        const iN = (i + 1) % NR;
-        indices.push(r0 + i, r1 + i, r0 + iN, r0 + iN, r1 + i, r1 + iN);
-      }
-    }
-    // Flat end caps (hidden inside the body, but keeps the loft watertight).
-    for (const [ring, flip] of [
-      [0, false],
-      [NS, true],
-    ] as const) {
-      const ci = positions.length / 3;
-      let cx = 0;
-      let cy = 0;
-      for (let k = 0; k < NR; k += 1) {
-        cx += positions[(ring * NR + k) * 3];
-        cy += positions[(ring * NR + k) * 3 + 1];
-      }
-      positions.push(cx / NR, cy / NR, 0);
-      for (let k = 0; k < NR; k += 1) {
-        const p = ring * NR + k;
-        const q = ring * NR + ((k + 1) % NR);
-        if (flip) indices.push(ci, q, p);
-        else indices.push(ci, p, q);
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setIndex(indices);
-    geo.computeVertexNormals();
-    return geo;
-  };
-
-  return {
-    point,
-    zAtHeight,
-    roofY: (u) => yB + sec(u).h + sec(u).crown,
-    beltLocalY: yB,
-    halfWidthAtBelt: (u) => sec(u).w,
-    buildGeometry,
-  };
-}
-
-// ---------------------------------------------------------------------------------------------
-// Pane helpers
-// ---------------------------------------------------------------------------------------------
-
-/**
- * Builds a curved glass/lens pane and flips its winding so the face normal points away from
- * `awayFrom` (a point inside the car), no matter how its u/v grid happens to be laid out.
- */
-export function buildOutwardPane(
-  segU: number,
-  segV: number,
-  fn: (u: number, v: number, out: THREE.Vector3) => void,
-  awayFrom: THREE.Vector3,
-): THREE.BufferGeometry {
-  let geo = buildCurvedGlassGridPane(segU, segV, fn, false);
-  const pos = geo.getAttribute('position');
-  const nor = geo.getAttribute('normal');
-  const mid = Math.floor(((segV / 2) * (segU + 1) + segU / 2));
-  const p = new THREE.Vector3().fromBufferAttribute(pos, mid);
-  const n = new THREE.Vector3().fromBufferAttribute(nor, mid);
-  if (n.dot(p.sub(awayFrom)) < 0) {
-    geo.dispose();
-    geo = buildCurvedGlassGridPane(segU, segV, fn, true);
-  }
-  return geo;
-}
-
-/** Maps a square grid onto a disc so lens panes get round/oval corners. */
-export function squareToDisc(a: number, b: number): [number, number] {
-  return [a * Math.sqrt(1 - (b * b) / 2), b * Math.sqrt(1 - (a * a) / 2)];
+  return createLinearCabin(SALLY_CABIN, SALLY_DIMENSIONS, sallyUtoX);
 }

@@ -133,7 +133,7 @@ export function buildKing(ctx: CarBuildContext): void {
       8,
       (t, v, out) => {
         const u = lerp(0.665, 0.545, v);
-        const alpha = lerp(0.84, 0.58, v);
+        const alpha = lerp(0.40, 0.39, v);
         cabin.point(u, Math.PI / 2 - alpha + t * 2 * alpha, out, 0.012);
       },
       awayFrom,
@@ -146,13 +146,14 @@ export function buildKing(ctx: CarBuildContext): void {
       8,
       (t, v, out) => {
         const u = lerp(0.175, 0.315, v);
-        const alpha = lerp(0.76, 0.46, v);
+        const alpha = lerp(0.36, 0.355, v);
         cabin.point(u, Math.PI / 2 - alpha + t * 2 * alpha, out, 0.012);
       },
       awayFrom,
     ),
   );
 
+  const wallN = new THREE.Vector3();
   const sidePane = (
     side: 1 | -1,
     rearBot: number,
@@ -161,10 +162,11 @@ export function buildKing(ctx: CarBuildContext): void {
     frontTop: number,
     yBotFrac: number,
     topK: number,
-  ): THREE.BufferGeometry =>
-    buildOutwardPane(
-      12,
-      8,
+  ): THREE.BufferGeometry => {
+    cabin.sideWallNormal(side, wallN);
+    return buildOutwardPane(
+      10,
+      2,
       (t, v, out) => {
         const uRear = lerp(rearBot, rearTop, v);
         const uFront = lerp(frontBot, frontTop, v);
@@ -172,11 +174,12 @@ export function buildKing(ctx: CarBuildContext): void {
         const yBotW = yBotFrac * KING_DIMENSIONS.maxHeight;
         const topLocal = cabin.beltLocalY + (cabin.roofY(u) - cabin.beltLocalY) * topK;
         const y = lerp(yBotW, topLocal * SY, v);
-        const z = cabin.zAtHeight(u, y) + 0.012;
-        out.set(kingUtoX(u), y / SY, side * z);
+        const z = cabin.zAtHeight(u, y);
+        out.set(kingUtoX(u), y / SY, side * z).addScaledVector(wallN, 0.011);
       },
       awayFrom,
     );
+  };
 
   for (const side of [-1, 1] as const) {
     glassGeos.push(sidePane(side, 0.418, 0.432, 0.648, 0.548, 0.665, 0.80)); // door window
@@ -383,7 +386,7 @@ export function buildKing(ctx: CarBuildContext): void {
       shell.zAtHeight(w.x, h),
       shell.zAtHeight(w.x + (w.x > 0 ? w.radius * 0.65 : -w.radius * 0.5), h * 0.92),
     );
-    const outer = zTop + 0.03;
+    const outer = zTop + (w.x > 0 ? 0.03 : 0.012);
     return {
       radius: w.radius,
       width: w.width,

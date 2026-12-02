@@ -96,11 +96,12 @@ export const KING_BODY = {
   ]),
   expUpper: makeCurve([
     [0, 2.8],
-    [0.1, 3.5],
-    [0.22, 4.0],
-    [0.5, 3.8],
-    [0.78, 4.0],
-    [0.86, 3.3],
+    [0.1, 3.8],
+    [0.22, 5.2],
+    [0.5, 5.2],
+    [0.74, 4.8],
+    [0.82, 4.0],
+    [0.88, 3.3],
     [1, 2.4],
   ]),
   expLower: makeCurve([
@@ -124,7 +125,7 @@ export const KING_BODY = {
 export const KING_CABIN = {
   uStart: 0.14,
   uEnd: 0.68,
-  beltY: 0.64,
+  beltY: 0.625,
   top: makeCurve([
     [0.14, 0.645],
     [0.19, 0.72],
@@ -137,20 +138,21 @@ export const KING_CABIN = {
     [0.63, 0.79],
     [0.68, 0.66],
   ]),
-  /** Widest at beltline, leaning inward smoothly above it (tumblehome). */
+  /** Widest at beltline (<= body width at belt), leaning inward linearly above it. */
   halfW: makeCurve([
-    [0.14, 0.78],
-    [0.24, 0.82],
-    [0.42, 0.835],
-    [0.58, 0.83],
-    [0.68, 0.84],
+    [0.14, 0.75],
+    [0.24, 0.78],
+    [0.42, 0.795],
+    [0.58, 0.795],
+    [0.68, 0.805],
   ]),
   crown: makeCurve([
     [0.14, 0.008],
-    [0.32, 0.02],
-    [0.45, 0.022],
+    [0.32, 0.018],
+    [0.45, 0.02],
     [0.68, 0.01],
   ]),
+  wallSlope: 0.24,
   exponent: 3.1,
 } as const;
 
