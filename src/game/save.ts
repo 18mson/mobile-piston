@@ -227,6 +227,9 @@ export function normalizeSave(raw: unknown): SaveData {
   if (data.drivingLineMode === 'off' || data.drivingLineMode === 'brake') {
     normalized.drivingLineMode = data.drivingLineMode;
   }
+  if (data.selectedRulesMode === 'arcade') {
+    normalized.selectedRulesMode = 'arcade';
+  }
   const carUsage = normalizeCarUsage(data.carUsage);
   if (Object.keys(carUsage).length > 0) {
     normalized.carUsage = carUsage;
