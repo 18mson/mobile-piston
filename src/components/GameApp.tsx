@@ -95,7 +95,9 @@ declare global {
   }
 }
 function BootScreen({ progress }: { progress: { done: number; total: number } | null }) {
-  const pct = progress ? Math.round((progress.done / Math.max(1, progress.total)) * 100) : 0;
+  const pct = progress
+    ? 15 + Math.round((progress.done / Math.max(1, progress.total)) * 85)
+    : 10;
   return (
     <div className="boot-screen" role="status" aria-live="polite">
       <div className="boot-mark" aria-hidden="true">
@@ -107,7 +109,14 @@ function BootScreen({ progress }: { progress: { done: number; total: number } | 
           ? `Menyiapkan aset & garasi (${progress.done}/${progress.total})`
           : 'Menyiapkan lintasan & mesin 3D'}
       </p>
-      <div className="garage-loading-bar" aria-hidden="true">
+      <div
+        className="garage-loading-bar"
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label="Progres memuat game"
+      >
         <div className="garage-loading-fill" style={{ width: `${pct}%` }} />
       </div>
       <p className="boot-note">Memuat model mobil 3D, lintasan, dan audio.</p>
@@ -398,19 +407,35 @@ export default function GameApp() {
       return;
     }
 
-    let engine: GameEngine;
-    try {
-      engine = new GameEngine(canvas, {
-        onReady: () => {
-          const entries = Object.values(CARS).map((car) => ({ car, number: car.number ?? 1 }));
-          setBootProgress({ done: 0, total: entries.length });
-          void Promise.all([
-            warmCarPreviews(entries, (done, total) => setBootProgress({ done, total })),
-            typeof fetch !== 'undefined' ? fetch('/audio/bgm.mp3').catch(() => undefined) : Promise.resolve(),
-          ]).then(() => {
-            setScreen('title');
-          });
-        },
+    let disposed = false;
+    let engine: GameEngine | null = null;
+    let finishTimer = 0;
+
+    const unlockOnce = () => {
+      void engine?.audioController.unlock();
+    };
+
+    const rafId = window.requestAnimationFrame(() => {
+      if (disposed) return;
+      try {
+        engine = new GameEngine(canvas, {
+          onReady: () => {
+            if (disposed) return;
+            const entries = Object.values(CARS).map((car) => ({ car, number: car.number ?? 1 }));
+            setBootProgress({ done: 0, total: entries.length });
+            void Promise.all([
+              warmCarPreviews(entries, (done, total) => {
+                if (!disposed) setBootProgress({ done, total });
+              }),
+              typeof fetch !== 'undefined' ? fetch('/audio/bgm.mp3').catch(() => undefined) : Promise.resolve(),
+            ]).then(() => {
+              if (disposed) return;
+              setBootProgress({ done: entries.length, total: entries.length });
+              finishTimer = window.setTimeout(() => {
+                if (!disposed) setScreen('title');
+              }, 100);
+            });
+          },
         onSnapshot: (next) => {
           setSnapshot(next);
           if (next.lap !== lapRef.current) {
@@ -504,37 +529,44 @@ export default function GameApp() {
           const nextSave: SaveData = { ...saveRef.current, cameraMode: mode };
           commitSave(nextSave);
         },
-      }, getTrack(loaded.selectedTrackId));
-    } catch (error) {
-      setErrorMessage('WebGL tidak tersedia di browser ini. Aktifkan akselerasi grafis lalu muat ulang.');
-      setScreen('error');
-      return;
-    }
+        }, getTrack(loaded.selectedTrackId));
+      } catch {
+        setErrorMessage('WebGL tidak tersedia di browser ini. Aktifkan akselerasi grafis lalu muat ulang.');
+        setScreen('error');
+        return;
+      }
 
-    engineRef.current = engine;
-    engine.setMuted(loaded.audioMuted);
-    engine.setDrivingLineMode(loaded.drivingLineMode ?? 'full');
-    engine.setTouchDevice(touchCapable);
+      if (disposed) {
+        engine.destroy();
+        engine = null;
+        return;
+      }
 
-    const unlockOnce = () => {
-      void engine.audioController.unlock();
-    };
-    window.addEventListener('pointerdown', unlockOnce, { once: true });
-    window.addEventListener('keydown', unlockOnce, { once: true });
+      engineRef.current = engine;
+      engine.setMuted(loaded.audioMuted);
+      engine.setDrivingLineMode(loaded.drivingLineMode ?? 'full');
+      engine.setTouchDevice(touchCapable);
 
-    if (process.env.NODE_ENV !== 'production') {
-      window.__MOBILE_PISTON__ = {
-        finishRace: () => engine.debugFinishRace(),
-        getMode: () => engine.currentMode,
-        getDebugState: () => engine.debugState(),
-      };
-    }
+      window.addEventListener('pointerdown', unlockOnce, { once: true });
+      window.addEventListener('keydown', unlockOnce, { once: true });
+
+      if (process.env.NODE_ENV !== 'production') {
+        window.__MOBILE_PISTON__ = {
+          finishRace: () => engine!.debugFinishRace(),
+          getMode: () => engine!.currentMode,
+          getDebugState: () => engine!.debugState(),
+        };
+      }
+    });
 
     return () => {
+      disposed = true;
+      window.cancelAnimationFrame(rafId);
+      if (finishTimer) window.clearTimeout(finishTimer);
       window.removeEventListener('pointerdown', unlockOnce);
       window.removeEventListener('keydown', unlockOnce);
       if (process.env.NODE_ENV !== 'production') delete window.__MOBILE_PISTON__;
-      engine.destroy();
+      engine?.destroy();
       engineRef.current = null;
     };
   }, []);

@@ -15,6 +15,7 @@ import type { CarBuildContext } from '../types';
 import { addAxlePair } from '../wheels';
 import {
   buildOutwardPane,
+  buildPlanWrappedPane,
   createKingCabin,
   createKingShell,
   squareToDisc,
@@ -126,28 +127,34 @@ export function buildKing(ctx: CarBuildContext): void {
   const awayFrom = new THREE.Vector3(0, cabin.beltLocalY - 0.2, 0);
   const glassGeos: THREE.BufferGeometry[] = [];
 
-  // Windshield (steeply raked)
+  // Windshield (steeply raked, gentle Superbird wrap-around)
   glassGeos.push(
-    buildOutwardPane(
-      16,
-      8,
-      (t, v, out) => {
-        const u = lerp(0.665, 0.545, v);
-        const alpha = lerp(0.40, 0.39, v);
-        cabin.point(u, Math.PI / 2 - alpha + t * 2 * alpha, out, 0.012);
+    buildPlanWrappedPane(
+      cabin,
+      {
+        uBot: 0.665,
+        uTop: 0.545,
+        sweepBot: 0.07,
+        sweepTop: 0.035,
+        sweepDir: -1,
+        pillarMargin: 0.085,
+        carLength: KING_DIMENSIONS.length,
       },
       awayFrom,
     ),
   );
   // Fastback rear glass
   glassGeos.push(
-    buildOutwardPane(
-      16,
-      8,
-      (t, v, out) => {
-        const u = lerp(0.175, 0.315, v);
-        const alpha = lerp(0.36, 0.355, v);
-        cabin.point(u, Math.PI / 2 - alpha + t * 2 * alpha, out, 0.012);
+    buildPlanWrappedPane(
+      cabin,
+      {
+        uBot: 0.175,
+        uTop: 0.315,
+        sweepBot: 0.06,
+        sweepTop: 0.03,
+        sweepDir: 1,
+        pillarMargin: 0.095,
+        carLength: KING_DIMENSIONS.length,
       },
       awayFrom,
     ),
@@ -182,7 +189,7 @@ export function buildKing(ctx: CarBuildContext): void {
   };
 
   for (const side of [-1, 1] as const) {
-    glassGeos.push(sidePane(side, 0.418, 0.432, 0.648, 0.548, 0.665, 0.80)); // door window
+    glassGeos.push(sidePane(side, 0.418, 0.432, 0.640, 0.526, 0.665, 0.80)); // door window
     glassGeos.push(sidePane(side, 0.215, 0.31, 0.398, 0.398, 0.665, 0.80)); // rear quarter window
   }
   const glassMesh = new THREE.Mesh(mergeStaticGeometries(glassGeos, false), mats.glass);

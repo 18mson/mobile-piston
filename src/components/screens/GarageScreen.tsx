@@ -9,6 +9,7 @@ import TirePicker from '../TirePicker';
 import { CARS, CAR_COLORS, CAR_ORDER, deriveCarRole, getCarPalette } from '../../game/data/cars';
 import { applyCosmetics } from '../../game/data/cosmetics';
 import CarThumb from '../CarThumb';
+import { BackIcon, CustomizeIcon } from '../ActionIcons';
 import CarTechSpecs from '../CarTechSpecs';
 import StatBars from '../StatBars';
 import GarageOrbitStage from '../GarageOrbitStage';
@@ -172,8 +173,16 @@ export default function GarageScreen({
       <div className={customStyles.hudTop}>
         <div className={customStyles.hudTopLeft}>
           <div className="screen-heading-row">
-            <button className="btn btn-quiet" type="button" onClick={onBack} data-nav data-gamepad-back>
-              Kembali
+            <button
+              className="btn btn-quiet btn-icon-only"
+              type="button"
+              onClick={onBack}
+              aria-label="Kembali"
+              title="Kembali"
+              data-nav
+              data-gamepad-back
+            >
+              <BackIcon />
             </button>
             <div>
               <p className="eyebrow">Langkah 1 / 2 · Pilih mobil</p>
@@ -185,7 +194,7 @@ export default function GarageScreen({
             </div>
             {onOpenCustomize && (
               <button
-                className="btn"
+                className="btn btn-icon-only"
                 type="button"
                 disabled={!garageUnlocked || previewId != null}
                 title={
@@ -200,12 +209,12 @@ export default function GarageScreen({
                     ? 'Garasi terkunci, capai Level 3'
                     : previewId != null
                       ? 'Garasi nonaktif: pilih mobil yang sudah terbuka dulu'
-                      : `Buka Garasi untuk ${selected.name}`
+                      : `Kustomisasi ${selected.name}`
                 }
                 onClick={onOpenCustomize}
                 data-nav
               >
-                {garageUnlocked ? 'Garasi' : 'Garasi · Lv 3'}
+                <CustomizeIcon />
               </button>
             )}
             <button

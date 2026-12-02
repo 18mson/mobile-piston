@@ -28,6 +28,7 @@ import {
 import { isCarUnlocked } from '../../game/progression';
 import type { GarageFocus } from '../../game/render3d/garageRoom';
 import type { AccessorySlot, CarCosmetics, CarId, CarPalette, CarSpec, CarUsage } from '../../game/types';
+import { BackIcon } from '../ActionIcons';
 import GarageOrbitStage from '../GarageOrbitStage';
 import styles from '../garageCustom.module.css';
 
@@ -194,8 +195,16 @@ export default function CustomizeGarageScreen({
       <div className={styles.hudTop}>
         <div className={styles.hudTopLeft}>
           <div className="screen-heading-row">
-            <button className="btn btn-quiet" type="button" onClick={onBack} data-nav data-gamepad-back>
-              {returnLabel}
+            <button
+              className="btn btn-quiet btn-icon-only"
+              type="button"
+              onClick={onBack}
+              aria-label={returnLabel}
+              title={returnLabel}
+              data-nav
+              data-gamepad-back
+            >
+              <BackIcon />
             </button>
             <div>
               <p className="eyebrow">Garasi · {carSpec.kind}</p>

@@ -6,6 +6,7 @@ import { CARS, CAR_ORDER, deriveCarRole, getCarPalette } from '../../game/data/c
 import { applyCosmetics } from '../../game/data/cosmetics';
 import { carUnlockDef, isCarUnlocked } from '../../game/progression';
 import type { AccessorySlot, CarCosmetics, CarId, CarPalette, CarUsage } from '../../game/types';
+import { BackIcon, CustomizeIcon } from '../ActionIcons';
 import CarThumb from '../CarThumb';
 import CarTechSpecs from '../CarTechSpecs';
 import GarageOrbitStage from '../GarageOrbitStage';
@@ -88,8 +89,16 @@ export default function GarageCatalogScreen({
       <div className={styles.hudTop}>
         <div className={styles.hudTopLeft}>
           <div className="screen-heading-row">
-            <button className="btn btn-quiet" type="button" onClick={onBack} data-nav data-gamepad-back>
-              {returnLabel}
+            <button
+              className="btn btn-quiet btn-icon-only"
+              type="button"
+              onClick={onBack}
+              aria-label={returnLabel}
+              title={returnLabel}
+              data-nav
+              data-gamepad-back
+            >
+              <BackIcon />
             </button>
             <div>
               <p className="eyebrow">Garasi · {unlockedCount}/{orderedCars.length} Mobil</p>
@@ -102,16 +111,22 @@ export default function GarageCatalogScreen({
               </div>
             </div>
             <button
-              className="btn btn-primary screen-heading-cta"
+              className="btn btn-primary btn-icon-only screen-heading-cta"
               type="button"
               disabled={shownNeedLevel != null}
+              aria-label={
+                shownNeedLevel == null
+                  ? `Kustomisasi ${shownBase.name}`
+                  : `Kustomisasi terkunci, capai Level ${shownNeedLevel}`
+              }
+              title={shownNeedLevel == null ? 'Kustomisasi' : `Terbuka di Level ${shownNeedLevel}`}
               onClick={() => {
                 if (shownNeedLevel != null) return;
                 onOpenCar(shownBase.id);
               }}
               data-nav
             >
-              {shownNeedLevel == null ? 'Kustomisasi' : `Level ${shownNeedLevel}`}
+              <CustomizeIcon />
             </button>
           </div>
         </div>

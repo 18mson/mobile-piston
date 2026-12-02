@@ -189,13 +189,16 @@ export async function warmCarPreviews(
   let done = 0;
   for (const entry of entries) {
     const key = staticCacheKey(entry.car, entry.number, STATIC_YAW, STATIC_PITCH);
-    if (!staticCanvasCache.has(key)) {
+    const renderedNow = !staticCanvasCache.has(key);
+    if (renderedNow) {
       renderCarPreview3D(scratch, entry.car, entry.number, STATIC_YAW, STATIC_PITCH, true);
-      // Yield every car so the loading bar animates smoothly without freezing the main thread
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     }
     done += 1;
     onProgress?.(done, total);
+    if (renderedNow) {
+      // Yield after reporting progress so React paints the updated loading bar before the next car renders.
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    }
   }
 }
 

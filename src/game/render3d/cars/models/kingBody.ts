@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   buildOutwardPane,
+  buildPlanWrappedPane,
   createLinearCabin,
   squareToDisc,
   type LinearCabin,
@@ -13,7 +14,7 @@ import {
   kingXtoU,
 } from './kingProfile';
 
-export { buildOutwardPane, squareToDisc };
+export { buildOutwardPane, buildPlanWrappedPane, squareToDisc };
 export type KingCabin = LinearCabin;
 
 const BODY_H = KING_DIMENSIONS.maxHeight;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   buildOutwardPane,
+  buildPlanWrappedPane,
   createLinearCabin,
   squareToDisc,
   type LinearCabin,
@@ -13,7 +14,7 @@ import {
   sallyXtoU,
 } from './sallyProfile';
 
-export { buildOutwardPane, squareToDisc };
+export { buildOutwardPane, buildPlanWrappedPane, squareToDisc };
 export type SallyCabin = LinearCabin;
 
 const BODY_H = SALLY_DIMENSIONS.maxHeight;

@@ -8,6 +8,7 @@ import { isTrackUnlocked, trackUnlockDef } from '../../game/progression';
 import styles from '../progression.module.css';
 import { TRACK_ORDER, getTrack } from '../../game/track/tracks';
 import { formatTime } from '../../game/utils';
+import { BackIcon } from '../ActionIcons';
 import TrackPreview from '../TrackPreview';
 import TrackLeaderboard from '../TrackLeaderboard';
 
@@ -117,8 +118,16 @@ export default function TrackSelectScreen({
     <section className="screen track-select-screen" data-menu-scope="active" aria-labelledby="track-select-heading">
       <div className="garage-panel">
         <div className="screen-heading-row">
-          <button className="btn btn-quiet" type="button" onClick={onBack} data-nav data-gamepad-back>
-            Kembali
+          <button
+            className="btn btn-quiet btn-icon-only"
+            type="button"
+            onClick={onBack}
+            aria-label="Kembali"
+            title="Kembali"
+            data-nav
+            data-gamepad-back
+          >
+            <BackIcon />
           </button>
           <div>
             <p className="eyebrow">Langkah 2 / 2</p>
@@ -128,14 +137,23 @@ export default function TrackSelectScreen({
             className="btn btn-primary screen-heading-cta"
             type="button"
             disabled={shownLockLevel != null}
-            title={shownLockLevel != null ? `Capai Level ${shownLockLevel} untuk membuka ${shown.name}` : undefined}
+            aria-label={
+              shownLockLevel != null
+                ? `Lintasan terkunci, capai Level ${shownLockLevel} untuk membuka ${shown.name}`
+                : `Mulai balapan di ${shown.name}`
+            }
+            title={
+              shownLockLevel != null
+                ? `Capai Level ${shownLockLevel} untuk membuka ${shown.name}`
+                : `Mulai balapan di ${shown.name}`
+            }
             onClick={() => {
               if (shownLockLevel != null) return;
               onStart();
             }}
             data-nav
           >
-            Balapan di {shown.name}
+            Mulai
           </button>
         </div>
 

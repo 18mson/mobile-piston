@@ -21,8 +21,12 @@ export interface LinearCabinDims {
 export interface LinearCabin {
   /** Point on the cabin surface; upper arc theta in [0, PI] (0 = +Z belt, PI/2 = roof center). */
   point(u: number, theta: number, out: THREE.Vector3, offset?: number): THREE.Vector3;
+  /** Point on the upper cabin surface at u and lateral zTarget (clamped inside roof edge), with outward offset. */
+  pointAtZ(u: number, zTarget: number, out: THREE.Vector3, offset?: number): THREE.Vector3;
   /** Outer Z (positive side) of the cabin at car u and world height. */
   zAtHeight(u: number, yWorld: number): number;
+  /** Width of the upper roof edge (before corner fillet drops onto side wall) at car u. */
+  roofEdgeZ(u: number): number;
   /** Outward normal of the flat slanted side glass wall (local coords, unit length). */
   sideWallNormal(side: 1 | -1, out: THREE.Vector3): THREE.Vector3;
   /** Roof height (local Y) along the center line. */
@@ -143,6 +147,26 @@ export function createLinearCabin(
     return out.set(0, wallSlope / len, (side * 1) / len);
   };
 
+  const pointAtZ: LinearCabin['pointAtZ'] = (u, zTarget, out, offset = 0) => {
+    const s = sec(u);
+    const maxZ = s.wRoofEdge;
+    const clampedZ = Math.max(-maxZ, Math.min(maxZ, zTarget));
+    const absZ = Math.abs(clampedZ);
+    const flatLimit = Math.max(0, s.wRoofEdge - s.cornerR);
+    let theta: number;
+    if (absZ <= flatLimit) {
+      const t = flatLimit > 1e-4 ? 1 - absZ / flatLimit : 1;
+      const thPos = THETA_CORNER + t * (Math.PI / 2 - THETA_CORNER);
+      theta = clampedZ >= 0 ? thPos : Math.PI - thPos;
+    } else {
+      const cosPhi = Math.min(1, Math.max(0, (absZ - flatLimit) / Math.max(1e-4, s.cornerR)));
+      const phi = Math.acos(cosPhi);
+      const thPos = THETA_WALL + (phi / (Math.PI / 2)) * (THETA_CORNER - THETA_WALL);
+      theta = clampedZ >= 0 ? thPos : Math.PI - thPos;
+    }
+    return point(u, theta, out, offset);
+  };
+
   const buildGeometry: LinearCabin['buildGeometry'] = () => {
     const NS = 76;
     const NR = 64;
@@ -205,13 +229,58 @@ export function createLinearCabin(
 
   return {
     point,
+    pointAtZ,
     zAtHeight,
+    roofEdgeZ: (u) => sec(u).wRoofEdge,
     sideWallNormal,
     roofY: (u) => yB + sec(u).h + sec(u).crown,
     beltLocalY: yB,
     halfWidthAtBelt: (u) => sec(u).wBelt,
     buildGeometry,
   };
+}
+
+export interface PlanWrappedPaneSpec {
+  uBot: number;
+  uTop: number;
+  /** World X sweep at bottom left/right corners (positive = wrap-around). */
+  sweepBot: number;
+  /** World X sweep at top left/right corners. */
+  sweepTop: number;
+  /** -1 for windshield (corners sweep backward), +1 for rear glass (corners sweep forward). */
+  sweepDir: -1 | 1;
+  /** Constant pillar margin inside the roof edge (world units). */
+  pillarMargin: number;
+  /** Car length for converting world sweep to normalized u. */
+  carLength: number;
+  offset?: number;
+}
+
+/**
+ * Builds a windshield or rear glass pane with plan-view wrap-around curvature (sweep)
+ * and constant A/C-pillar margin from bottom to top.
+ */
+export function buildPlanWrappedPane(
+  cabin: LinearCabin,
+  spec: PlanWrappedPaneSpec,
+  awayFrom: THREE.Vector3,
+  segU = 16,
+  segV = 8,
+): THREE.BufferGeometry {
+  const offset = spec.offset ?? 0.012;
+  return buildOutwardPane(
+    segU,
+    segV,
+    (t, v, out) => {
+      const uBase = spec.uBot + (spec.uTop - spec.uBot) * v;
+      const sweepAmt = spec.sweepBot + (spec.sweepTop - spec.sweepBot) * v;
+      const dx = 2 * t - 1;
+      const u = uBase + (spec.sweepDir * sweepAmt * dx * dx) / spec.carLength;
+      const halfSpanZ = Math.max(0.15, cabin.roofEdgeZ(u) - spec.pillarMargin);
+      cabin.pointAtZ(u, dx * halfSpanZ, out, offset);
+    },
+    awayFrom,
+  );
 }
 
 /**
