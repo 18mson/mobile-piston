@@ -24,6 +24,8 @@ export class Renderer3D {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private cameraRig = new CameraRig(RENDER_WIDTH / RENDER_HEIGHT);
+  private renderWidth = RENDER_WIDTH;
+  private renderHeight = RENDER_HEIGHT;
   private world: World3D;
   private track: Track;
   private carRoot = new THREE.Group();
@@ -616,7 +618,29 @@ export class Renderer3D {
     this.renderer.setClearColor(this.weatherColor, 1);
   }
 
+  private syncRenderSize(): void {
+    const cw = this.canvas.clientWidth;
+    const ch = this.canvas.clientHeight;
+    if (cw <= 0 || ch <= 0) return;
+    const rawAspect = cw / ch;
+    let targetW = RENDER_WIDTH;
+    let targetH = RENDER_HEIGHT;
+    if (rawAspect < 1.45) {
+      const aspect = Math.max(0.65, Math.min(1.45, rawAspect));
+      const budget = RENDER_WIDTH * RENDER_HEIGHT;
+      targetW = Math.round(Math.sqrt(budget * aspect));
+      targetH = Math.round(targetW / aspect);
+    }
+    if (targetW === this.renderWidth && targetH === this.renderHeight) return;
+    this.renderWidth = targetW;
+    this.renderHeight = targetH;
+    this.renderer.setSize(targetW, targetH, false);
+    this.cameraRig.camera.aspect = targetW / targetH;
+    this.cameraRig.camera.updateProjectionMatrix();
+  }
+
   renderGarage(dt: number): void {
+    this.syncRenderSize();
     this.garageRoom.root.visible = true;
     this.world.root.visible = false;
     this.carRoot.visible = false;
@@ -655,7 +679,8 @@ export class Renderer3D {
     const camZ = this.garageLook.z + Math.sin(this.garageYaw) * cosP * this.garageDist;
     this.cameraRig.camera.position.set(camX, camY, camZ);
     this.cameraRig.camera.lookAt(this.garageLook);
-    this.cameraRig.camera.fov = 44;
+    const narrowBoost = this.cameraRig.camera.aspect < 1.35 ? Math.min(16, (1.35 - this.cameraRig.camera.aspect) * 24) : 0;
+    this.cameraRig.camera.fov = 44 + narrowBoost;
     this.cameraRig.camera.updateProjectionMatrix();
 
     this.garageCarView?.updateShowcase(dt);
@@ -664,6 +689,7 @@ export class Renderer3D {
   }
 
   renderAttract(time: number, dt: number): void {
+    this.syncRenderSize();
     if (this.garageRoom.root.visible) this.exitGarage();
     this.carRoot.visible = false;
     this.attractRoot.visible = true;
@@ -747,7 +773,8 @@ export class Renderer3D {
 
     this.cameraRig.camera.position.copy(this.attractCamPos);
     this.cameraRig.camera.lookAt(this.attractCamLook);
-    this.cameraRig.camera.fov = 54;
+    const narrowBoost = this.cameraRig.camera.aspect < 1.35 ? Math.min(16, (1.35 - this.cameraRig.camera.aspect) * 24) : 0;
+    this.cameraRig.camera.fov = 54 + narrowBoost;
     this.cameraRig.camera.updateProjectionMatrix();
 
     const sunInfo = this.world.getSunLight();
@@ -765,6 +792,7 @@ export class Renderer3D {
     mode: 'countdown' | 'racing' | 'finished' | 'paused' | RenderMode,
     alpha = 1,
   ): void {
+    this.syncRenderSize();
     if (this.garageRoom.root.visible) this.exitGarage();
     this.player = player;
     this.carRoot.visible = true;

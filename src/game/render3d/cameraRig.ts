@@ -343,7 +343,8 @@ export class CameraRig {
 
     const speedRatio = Math.min(1.2, speed / 240);
     const speedFov = THREE.MathUtils.lerp(0, 6.0, Math.max(0, speedRatio - 0.25));
-    this.camera.fov = this.activeFov + this.fovKick + speedFov;
+    const narrowBoost = this.camera.aspect < 1.35 ? Math.min(18, (1.35 - this.camera.aspect) * 26) : 0;
+    this.camera.fov = this.activeFov + this.fovKick + speedFov + narrowBoost;
     this.camera.updateProjectionMatrix();
   }
 }

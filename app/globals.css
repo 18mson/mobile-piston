@@ -4155,12 +4155,14 @@ kbd {
     left: 0;
     right: 0;
     bottom: auto;
-    height: 44dvh;
+    height: 56dvh;
+    object-fit: cover;
     border-bottom: 3px solid var(--line-strong);
   }
 
   .app-shell[data-fullscreen="true"] .game-canvas {
-    height: 44dvh;
+    height: 56dvh;
+    object-fit: cover;
   }
 
   .race-hud {
@@ -4169,12 +4171,12 @@ kbd {
   }
 
   .hud-overlay {
-    height: 44dvh;
+    height: 56dvh;
     bottom: auto;
   }
 
   .hud-top-center {
-    top: calc(44dvh + 16px);
+    top: calc(56dvh + 10px);
     left: 50%;
     transform: translateX(-50%);
     gap: 14px;
@@ -4187,7 +4189,7 @@ kbd {
   }
 
   .touch-controls {
-    top: 44dvh;
+    top: 56dvh;
     bottom: 0;
     left: 0;
     right: 0;
@@ -4196,14 +4198,14 @@ kbd {
   }
 
   .touch-cluster {
-    top: 60%;
+    top: 58%;
     bottom: auto;
     transform: translateY(-50%);
   }
 
   .app-shell .title-screen,
   .app-shell[data-fullscreen="true"] .title-screen {
-    top: 44dvh;
+    top: 56dvh;
     bottom: 0;
     left: 0;
     right: 0;
