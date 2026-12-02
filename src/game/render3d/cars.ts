@@ -8,6 +8,7 @@ import { CarEffects } from './cars/effects';
 import { buildCompactCab } from './cars/models/compactCab';
 import { buildCoupeRacer } from './cars/models/coupeRacer';
 import { buildFormulaCar } from './cars/models/formula';
+import { buildKing } from './cars/models/king';
 import { buildPrototypeRacer } from './cars/models/prototypeRacer';
 import { buildSally } from './cars/models/sally';
 import { OUTLINE_COLOR, createToonMaterial, getToonRamp } from './cars/primitives';
@@ -55,7 +56,7 @@ const CAR_BUILDERS: Record<CarId, (ctx: CarBuildContext) => void> = {
   fillmore: (ctx) => buildCompactCab(ctx, 'fillmore'),
   finn: (ctx) => buildCoupeRacer(ctx, 'finn'),
   shu: buildPrototypeRacer,
-  king: (ctx) => buildCoupeRacer(ctx, 'king'),
+  king: buildKing,
 };
 
 export class CarView {

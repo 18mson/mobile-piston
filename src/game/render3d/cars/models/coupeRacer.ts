@@ -63,7 +63,7 @@ interface CoupeSpec {
 }
 
 const COUPE_SPECS: Record<
-  'mcqueen' | 'sally' | 'chick' | 'doc' | 'cruz' | 'storm' | 'ramone' | 'finn' | 'king',
+  'mcqueen' | 'sally' | 'chick' | 'doc' | 'cruz' | 'storm' | 'ramone' | 'finn',
   CoupeSpec
 > = {
   mcqueen: {
@@ -415,56 +415,6 @@ const COUPE_SPECS: Record<
       rear: [0.6, 0.42, -5.4 * 0.29, 3.32 / 2 - 0.3, '#e8ecf0'],
     },
     flamesX: -5.4 / 2 - 0.22,
-  },
-  king: {
-    splitter: {
-      mat: 'body',
-      outline: 0.04,
-      stations: [
-        { x: 3.16, yBot: 0.34, yTop: 0.62, wBot: 1.12, wMid: 1.18, wTop: 1.02, crown: 0.06 },
-        { x: 2.6, yBot: 0.4, yTop: 0.96, wBot: 1.46, wMid: 1.56, wTop: 1.4, crown: 0.08 },
-      ],
-    },
-    body: [
-      { x: 3.12, yBot: 0.4, yTop: 0.72, wBot: 1.16, wMid: 1.24, wTop: 1.08, crown: 0.07 },
-      { x: 2.52, yBot: 0.42, yTop: 1.08, wBot: 1.5, wMid: 1.64, wTop: 1.48, crown: 0.08 },
-      { x: 1.05, yBot: 0.44, yTop: 1.18, wBot: 1.54, wMid: 1.68, wTop: 1.52, crown: 0.07 },
-      { x: -1.35, yBot: 0.44, yTop: 1.2, wBot: 1.54, wMid: 1.68, wTop: 1.52, crown: 0.07 },
-      { x: -2.68, yBot: 0.48, yTop: 1.2, wBot: 1.48, wMid: 1.6, wTop: 1.44, crown: 0.06 },
-      { x: -3.0, yBot: 0.52, yTop: 1.0, wBot: 1.3, wMid: 1.4, wTop: 1.24, crown: 0.04 },
-    ],
-    greenhouse: [
-      { x: 1.02, yBot: 1.16, yTop: 1.26, wBot: 1.36, wMid: 1.3, wTop: 1.22, crown: 0.04 },
-      { x: 0.3, yBot: 1.16, yTop: 1.76, wBot: 1.36, wMid: 1.22, wTop: 1.06, crown: 0.06 },
-      { x: -1.04, yBot: 1.18, yTop: 1.76, wBot: 1.36, wMid: 1.22, wTop: 1.06, crown: 0.06 },
-      { x: -1.96, yBot: 1.18, yTop: 1.26, wBot: 1.36, wMid: 1.3, wTop: 1.2, crown: 0.04 },
-    ],
-    roof: {
-      mat: 'body',
-      outline: 0.05,
-      stations: [
-        { x: 0.36, yBot: 1.74, yTop: 1.84, wBot: 1.08, wMid: 1.04, wTop: 0.96, crown: 0.05 },
-        { x: -1.1, yBot: 1.74, yTop: 1.84, wBot: 1.08, wMid: 1.04, wTop: 0.96, crown: 0.05 },
-      ],
-    },
-    wing: {
-      size: [0.44, 0.1, 2.92],
-      pos: [-2.78, 2.02, 0],
-      mat: 'body',
-      struts: { size: [0.24, 0.84, 0.1], pos: [-2.74, 1.56, 1.16], mat: 'body' },
-    },
-    mirrors: { x: 0.72, y: 1.22, z: 1.46, mat: 'body' },
-    sideVinyl: [-0.08, 0.84, 1.7, 2.35, 0.64],
-    hoodVinyl: [2.04, 1.22, 1.48, 1.45],
-    roofNumber: { x: -0.36, y: 1.91, color: '#f4f8fc' },
-    grille: { size: [0.12, 0.18, 1.48], pos: [3.14, 0.5, 0], outline: 0.025 },
-    headBoxes: { size: [0.16, 0.14, 0.44], pos: [2.88, 0.84, 1.0], mat: 'stripe', outline: 0.025 },
-    tail: { size: [0.14, 0.2, 0.56], pos: [-3.02, 0.88, 1.0], outline: 0.025 },
-    wheels: {
-      front: [0.62, 0.44, 5.95 * 0.29, 3.56 / 2 - 0.32, '#d6dde4'],
-      rear: [0.64, 0.48, -5.95 * 0.29, 3.56 / 2 - 0.34, '#d6dde4'],
-    },
-    flamesX: -5.95 / 2 - 0.24,
   },
 };
 
