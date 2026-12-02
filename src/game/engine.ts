@@ -1,4 +1,4 @@
-import type { CarId, CarPalette, PlayerInput, RaceResults, RaceSnapshot, RacerState, SequencedInput, TireId, Track, WorldSnapshot } from './types';
+import type { CarId, CarPalette, PlayerInput, RaceResults, RaceRulesMode, RaceSnapshot, RacerState, SequencedInput, TireId, Track, WorldSnapshot } from './types';
 import { WeatherTimeline, type WeatherConfig } from './weather';
 import type { DrivingLineMode } from './racingLine';
 import { getCar } from './data/cars';
@@ -163,7 +163,7 @@ export class GameEngine {
     return next;
   }
 
-  setTouchControl(action: 'left' | 'right' | 'brake' | 'nitro', pressed: boolean): void {
+  setTouchControl(action: 'left' | 'right' | 'brake' | 'nitro' | 'fire' | 'cycle', pressed: boolean): void {
     this.input.setTouch(action, pressed);
     if (pressed) void this.audio.unlock();
   }
@@ -180,16 +180,18 @@ export class GameEngine {
     totalLaps?: number,
     tire: TireId = 'standard',
     weather?: WeatherConfig,
+    rulesMode: RaceRulesMode = 'classic',
   ): void {
     if (this.destroyed) return;
     void this.audio.unlock();
     this.selectedCar = carId;
     this.previousBestLapMs = previousBestLapMs;
     this.raceStats.reset();
-    this.race = new RaceSim(this.track, carId, { playerPalette, totalLaps, playerTire: tire, weather });
+    this.race = new RaceSim(this.track, carId, { playerPalette, totalLaps, playerTire: tire, weather, rulesMode });
     this.renderer.setWeather(this.race.currentWeather.rain, this.race.currentWeather.wetness);
     this.renderer.setRacers(this.race.racers, cameraMode);
     this.renderer.resetMarks();
+    this.renderer.clearArcade();
     this.mode = 'countdown';
     this.countdownRemaining = 3;
     this.countdownLastShown = 3;
@@ -214,6 +216,7 @@ export class GameEngine {
     this.renderer.setWeather(0, 0);
     this.renderer.setRacers(this.race.racers, cameraMode, true);
     this.renderer.resetMarks();
+    this.renderer.clearArcade();
     this.mode = 'explore';
     this.onlineSync = null;
     this.netClient = null;
@@ -522,7 +525,7 @@ export class GameEngine {
     this.race.elapsed = 0;
     if (this.countdownRemaining <= 0) {
       this.mode = 'racing';
-      this.goTimer = 0.78;
+      this.goTimer = 0.95;
       this.audio.beep(980, 0.2, 0.18);
     }
     this.renderCurrentFrame(dt);
@@ -561,10 +564,22 @@ export class GameEngine {
     const playerInput = this.input.getInput();
     let steps = 0;
     while (this.accumulator >= FIXED_STEP && steps < 16) {
-      this.race.update(FIXED_STEP, playerInput);
+      const stepInput =
+        steps === 0
+          ? playerInput
+          : { ...playerInput, firePowerUp: false, cyclePowerUp: false };
+      this.race.update(FIXED_STEP, stepInput);
       this.accumulator -= FIXED_STEP;
       steps += 1;
     }
+
+    const arcadeEvents = this.race.drainArcadeFx();
+    for (const ev of arcadeEvents) {
+      if (!ev.racerId || ev.racerId === this.race.player.id || ev.kind === 'explosion' || ev.kind === 'barge' || ev.kind === 'wreck') {
+        this.audio.arcadeFx(ev.kind);
+      }
+    }
+    this.renderer.syncArcade(this.race.arcadeState, this.race.racers, arcadeEvents, this.race.elapsed, dt);
 
     this.impactSoundCooldown = Math.max(0, this.impactSoundCooldown - dt);
     if (this.race.player.impact > 0.34 && this.impactSoundCooldown <= 0) {

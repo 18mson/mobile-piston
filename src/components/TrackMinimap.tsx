@@ -73,7 +73,9 @@ export default function TrackMinimap({
     let currentSeg: { sx: number; sy: number }[] = [];
 
     const sampleCount = track.samples.length;
-    for (let i = 0; i <= sampleCount; i += 1) {
+    // open (sprint) roads end at the last sample; circuits close back onto the first
+    const lastIndex = track.sprint ? sampleCount - 1 : sampleCount;
+    for (let i = 0; i <= lastIndex; i += 1) {
       const sample = track.samples[i % sampleCount];
       const dx = sample.x - mapCx;
       const dy = sample.y - mapCy;
@@ -124,7 +126,10 @@ export default function TrackMinimap({
     }
 
     // Start / finish gate tick if nearby
-    const s0 = track.samples[0];
+    const gateIndex = track.sprint
+      ? Math.min(sampleCount - 1, Math.round((track.startS ?? 0) / (track.length / sampleCount)))
+      : 0;
+    const s0 = track.samples[gateIndex];
     const s0dx = s0.x - mapCx;
     const s0dy = s0.y - mapCy;
     if (Math.hypot(s0dx, s0dy) <= maxRange) {

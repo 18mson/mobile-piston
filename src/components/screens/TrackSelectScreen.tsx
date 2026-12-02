@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { LapCount, Track, TrackId, WeatherMode } from '../../game/types';
+import type { LapCount, RaceRulesMode, Track, TrackId, WeatherMode } from '../../game/types';
 import type { TrackRecordsMap } from '../../game/records';
 import { WEATHER_LABELS, WEATHER_MODES } from '../../game/weather';
 import { isTrackUnlocked, trackUnlockDef } from '../../game/progression';
@@ -17,6 +17,7 @@ const ROUTE_KIND: Record<string, string> = {
   'lereng-kopi': 'pegunungan',
   pelabuhan: 'pelabuhan',
   'rimba-lumpur': 'hutan',
+  'touge-haruna': 'sprint gunung',
 };
 
 function WeatherIcon({ mode }: { mode: WeatherMode }) {
@@ -56,6 +57,8 @@ export default function TrackSelectScreen({
   onStart,
   weather = 'clear',
   onSelectWeather,
+  rulesMode = 'classic',
+  onSelectRulesMode,
   tireName,
   xp = 0,
   unlocks,
@@ -70,6 +73,8 @@ export default function TrackSelectScreen({
   onStart: () => void;
   weather?: WeatherMode;
   onSelectWeather?: (mode: WeatherMode) => void;
+  rulesMode?: RaceRulesMode;
+  onSelectRulesMode?: (mode: RaceRulesMode) => void;
   tireName?: string;
   xp?: number;
   unlocks?: string[];
@@ -183,12 +188,37 @@ export default function TrackSelectScreen({
 
               <p className="car-blurb">{shown.subtitle}</p>
               <p className="track-select-meta">
-                {selectedLaps} putaran / 8 mobil / start P8{tireName ? ` / Ban ${tireName}` : ''}
+                {shown.sprint ? 'Sprint, tanpa putaran' : `${selectedLaps} putaran`} / {rulesMode === 'arcade' ? 'Arcade Power-Up' : 'Klasik'} / 8 mobil / start P8{tireName ? ` / Ban ${tireName}` : ''}
               </p>
 
-              {(onSelectLaps || onSelectWeather) && (
+              {(onSelectLaps || onSelectWeather || onSelectRulesMode) && (
                 <div className="track-select-options">
-                  {onSelectLaps && (
+                  {onSelectRulesMode && (
+                    <div className="lap-picker" role="group" aria-label="Mode balapan">
+                      <span className="label">Mode</span>
+                      <div className="lap-pills">
+                        {(
+                          [
+                            { id: 'classic', label: 'Klasik' },
+                            { id: 'arcade', label: 'Arcade' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            className="btn btn-small lap-pill"
+                            data-active={rulesMode === opt.id}
+                            aria-pressed={rulesMode === opt.id}
+                            onClick={() => onSelectRulesMode(opt.id)}
+                            data-nav
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {onSelectLaps && !shown.sprint && (
                     <div className="lap-picker" role="group" aria-label="Jumlah putaran">
                       <span className="label">Putaran</span>
                       <div className="lap-pills">

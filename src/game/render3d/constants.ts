@@ -69,6 +69,25 @@ export function terrainHeightAt(
     if (distance < roadClear) height = Math.min(height, ROAD_Y - 0.14);
     return { height, kind: height > 11.5 ? 'rock' : 'grass', trackDistance: distance };
   }
+  if (track.theme === 'mountain') {
+    // Touge: flat corridor with an embankment behind the guardrail, forested ridges further out and a tall
+    // mountain wall around the edge of the map. Everything rises with distance from the road so the road stays visible.
+    const distance = Math.min(9999, nearestDistance(track, worldX, worldY));
+    const bank = smoothstep(roadClear, roadClear + 26, distance) * 1.3;
+    const rise = smoothstep(roadClear + 18, roadClear + 150, distance);
+    const ridges =
+      (Math.sin(worldX * 0.008 + 0.4) * 0.7 +
+        Math.sin(worldY * 0.01 + 1.3) * 0.55 +
+        Math.sin((worldX + worldY) * 0.0045) * 0.5 +
+        Math.sin(worldX * 0.02 - worldY * 0.016) * 0.2 +
+        1.3) *
+      6.2;
+    const edge = Math.min(worldX, 2400 - worldX, worldY, 1600 - worldY);
+    const edgeRise = smoothstep(280, 30, edge) * 13;
+    let height = 0.5 + bank + (ridges + edgeRise) * rise;
+    if (distance < roadClear) height = Math.min(height, ROAD_Y - 0.14);
+    return { height, kind: height > 10.5 ? 'rock' : 'grass', trackDistance: distance };
+  }
   if (track.theme === 'wetland') {
     // Jungle flats: low, gently rolling ground between the lanes (so the road stays visible),
     // a raised tree-line berm around the edge of the map. No sea, no pond.
@@ -138,6 +157,7 @@ function nearestDistance(track: Track, x: number, y: number): number {
   // Exact segment projection to prevent discretization inaccuracies across curves
   let exactBest = Math.sqrt(best);
   for (const startIdx of [bestIdx - 1, bestIdx]) {
+    if (track.sprint && (startIdx < 0 || startIdx > length - 2)) continue;
     const a = samples[(startIdx + length) % length];
     const b = samples[(startIdx + 1) % length];
     const segX = b.x - a.x;

@@ -14,6 +14,7 @@ import type {
   CarPalette,
   LapCount,
   RaceResults,
+  RaceRulesMode,
   RaceSnapshot,
   RoomStatePacket,
   SaveData,
@@ -105,6 +106,7 @@ export default function GameScreenLayer({
   onSelectTrack,
   onSelectLaps,
   onSelectWeather,
+  onSelectRulesMode,
   onStartRace,
   onOpenMultiplayer,
   onRefreshRooms,
@@ -173,6 +175,7 @@ export default function GameScreenLayer({
   onSelectTrack: (id: TrackId) => void;
   onSelectLaps: (laps: LapCount) => void;
   onSelectWeather: (mode: WeatherMode) => void;
+  onSelectRulesMode: (mode: RaceRulesMode) => void;
   onStartRace: () => void;
   onOpenMultiplayer: () => void;
   onRefreshRooms: () => void;
@@ -354,6 +357,8 @@ export default function GameScreenLayer({
           bestLapMs={save.bestLapMs}
           weather={save.selectedWeather ?? 'clear'}
           onSelectWeather={onSelectWeather}
+          rulesMode={save.selectedRulesMode ?? 'classic'}
+          onSelectRulesMode={onSelectRulesMode}
           tireName={save.selectedTire && save.selectedTire !== 'standard' ? save.selectedTire : undefined}
           xp={save.xp ?? 0}
           unlocks={save.unlocks}
@@ -392,6 +397,7 @@ export default function GameScreenLayer({
           )}
           {isTouch && !isSpectating && (
             <TouchControls
+              isArcade={snapshot?.rulesMode === 'arcade'}
               onChange={(action, pressed) => engineRef.current?.setTouchControl(action, pressed)}
             />
           )}

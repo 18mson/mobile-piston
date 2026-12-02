@@ -160,6 +160,11 @@ function buildTerrain(track: Track): THREE.Mesh {
   const swampB = color('#50763a');
   const swampDark = color('#2a4d2e');
   const mudPatch = color('#6a5a3a');
+  const pineA = color('#2b5a3b');
+  const pineB = color('#38683f');
+  const pineDark = color('#1c4230');
+  const autumn = color('#9a5a2c');
+  const autumnRed = color('#8c3d28');
 
   for (let iy = 0; iy <= depth; iy += 1) {
     const wy = iy * stepY;
@@ -181,6 +186,12 @@ function buildTerrain(track: Track): THREE.Mesh {
           const swampPatch = Math.sin(wx * 0.011 + 1.3) * Math.cos(wy * 0.009 - 0.4);
           c = swampPatch > 0.45 ? mudPatch : swampPatch < -0.25 ? swampDark : value > 0.6 ? swampB : swampA;
           if (value > 0.9) c = swampDark;
+        } else if (track.theme === 'mountain') {
+          // conifer forest floor with patches of autumn leaves
+          const leaves = Math.sin(wx * 0.013 + 0.7) * Math.cos(wy * 0.011 + 2.1);
+          c = value > 0.62 ? pineB : pineA;
+          if (leaves > 0.42) c = value > 0.5 ? autumn : autumnRed;
+          if (value > 0.9) c = pineDark;
         } else if (track.theme === 'highland') {
           // contour-line terraces, like tea / coffee plantation steps on a hillside
           const band = Math.floor(info.height * 1.6) % 2 === 0;
@@ -226,12 +237,13 @@ function buildTerrain(track: Track): THREE.Mesh {
 
 function ribbonLateral(track: Track, i: number, nominalLateral: number): { latPos: number; latNeg: number } {
   const count = track.samples.length;
-  const prev = track.samples[(i - 2 + count) % count];
-  const next = track.samples[(i + 2) % count];
+  const open = Boolean(track.sprint);
+  const prev = track.samples[open ? Math.max(0, i - 2) : (i - 2 + count) % count];
+  const next = track.samples[open ? Math.min(count - 1, i + 2) : (i + 2) % count];
   const cross = prev.tx * next.ty - prev.ty * next.tx;
   const dotVal = Math.max(-1, Math.min(1, prev.tx * next.tx + prev.ty * next.ty));
   const dTheta = Math.abs(Math.atan2(cross, dotVal));
-  const ds = Math.max(0.1, (next.dist - prev.dist + track.length) % track.length);
+  const ds = Math.max(0.1, open ? next.dist - prev.dist : (next.dist - prev.dist + track.length) % track.length);
   const localR = dTheta > 0.001 ? (ds / dTheta) * WORLD_SCALE : 9999;
 
   // Only clamp when the inner edge would cross past the curve center (prevents bowtie flip without shrinking hairpins)
@@ -247,7 +259,7 @@ function createRibbon(
   halfWidth: number,
   y: number,
   material: THREE.Material,
-  closeLoop = true,
+  closeLoop = !track.sprint,
 ): THREE.Mesh {
   const positions: number[] = [];
   const normals: number[] = [];
@@ -336,6 +348,7 @@ function addRoad(group: THREE.Group, track: Track): void {
       normals.push(0, 1, 0, 0, 1, 0);
       const u = (sample.dist * WORLD_SCALE) / 3;
       uvs.push(0, u, 1, u);
+      if (track.sprint && i === count - 1) continue;
       const next = (i + 1) % count;
       indices.push(i * 2, next * 2, i * 2 + 1, i * 2 + 1, next * 2, next * 2 + 1);
     }
@@ -352,7 +365,7 @@ function addRoad(group: THREE.Group, track: Track): void {
     group.add(curb);
   }
 
-  const start = track.samples[0];
+  const start = sampleAt(track, track.startS ?? 0);
   const startGroup = new THREE.Group();
   const heading = Math.atan2(start.tx, start.ty);
   startGroup.position.set(toSceneX(start.x), ROAD_Y + 0.035, toSceneZ(start.y));
@@ -369,7 +382,7 @@ function addRoad(group: THREE.Group, track: Track): void {
 
   const gridMaterial = new THREE.MeshBasicMaterial({ color: '#d9d0b6' });
   for (const slot of track.gridSlots) {
-    const sample = sampleAt(track, slot.distance);
+    const sample = sampleAt(track, (track.startS ?? 0) + slot.distance);
     const cx = toSceneX(sample.x) + sample.nx * slot.lateral * WORLD_SCALE;
     const cz = toSceneZ(sample.y) + sample.ny * slot.lateral * WORLD_SCALE;
     const slotGroup = new THREE.Group();
@@ -584,6 +597,26 @@ function addSurfaces(
 function sampleAt(track: Track, distance: number) {
   const length = track.samples.length;
   const step = track.length / length;
+  if (track.sprint) {
+    // open road: clamp instead of wrapping
+    const maxS = (length - 1) * step;
+    const d = Math.min(maxS, Math.max(0, distance));
+    const idx = Math.min(length - 2, Math.floor(d / step));
+    const a = track.samples[idx];
+    const b = track.samples[idx + 1];
+    const t = (d - a.dist) / step;
+    const tx = a.tx + (b.tx - a.tx) * t;
+    const ty = a.ty + (b.ty - a.ty) * t;
+    const mag = Math.hypot(tx, ty) || 1;
+    return {
+      x: a.x + (b.x - a.x) * t,
+      y: a.y + (b.y - a.y) * t,
+      tx: tx / mag,
+      ty: ty / mag,
+      nx: -ty / mag,
+      ny: tx / mag,
+    };
+  }
   let normalized = ((distance % track.length) + track.length) % track.length;
   if (normalized >= track.length) normalized -= track.length;
   const index = Math.floor(normalized / step) % length;
@@ -604,7 +637,7 @@ function sampleAt(track: Track, distance: number) {
 }
 
 function createWater(track: Track, group: THREE.Group): { texture: THREE.Texture; mesh: THREE.Mesh } {
-  if (track.theme === 'highland' || track.theme === 'wetland') {
+  if (track.theme === 'highland' || track.theme === 'wetland' || track.theme === 'mountain') {
     // no sea or pond inland; keep a harmless placeholder so the update loop stays the same
     return { texture: new THREE.Texture(), mesh: new THREE.Mesh() };
   }
@@ -722,7 +755,7 @@ function createPalmGeometries(): { trunk: THREE.BufferGeometry; crown: THREE.Buf
   return { trunk, crown };
 }
 
-function buildBroadleafTrees(group: THREE.Group, locations: TerrainPlacement[], seed: number): void {
+function buildBroadleafTrees(group: THREE.Group, locations: TerrainPlacement[], seed: number, baseColor = '#3e8b47'): void {
   const trunk = new THREE.CylinderGeometry(0.13, 0.24, 2.6, 5);
   trunk.translate(0, 1.3, 0);
   const canopy = new THREE.IcosahedronGeometry(1, 0);
@@ -734,7 +767,7 @@ function buildBroadleafTrees(group: THREE.Group, locations: TerrainPlacement[], 
   const canopies = new THREE.InstancedMesh(canopy, canopyMaterial, locations.length);
   const dummy = new THREE.Object3D();
   const rng = mulberry32(seed);
-  const base = new THREE.Color('#3e8b47');
+  const base = new THREE.Color(baseColor);
   locations.forEach((place, index) => {
     const scale = 0.8 + rng() * 0.85;
     dummy.position.set(toSceneX(place.x), place.height, toSceneZ(place.y));
@@ -868,9 +901,14 @@ function createLighthouse(worldX: number, worldY: number, height: number): THREE
   return group;
 }
 
-function createStartTowers(track: Track): THREE.Group {
+function createStartTowers(
+  track: Track,
+  atDistance = track.startS ?? 0,
+  title = track.name,
+  caption?: string,
+): THREE.Group {
   const group = new THREE.Group();
-  const start = track.samples[0];
+  const start = sampleAt(track, atDistance);
   const material = new THREE.MeshLambertMaterial({ color: '#f0dfb7', flatShading: true });
   const orange = new THREE.MeshLambertMaterial({ color: '#e76239', flatShading: true });
   const dark = new THREE.MeshLambertMaterial({ color: '#253238', flatShading: true });
@@ -904,7 +942,7 @@ function createStartTowers(track: Track): THREE.Group {
   group.add(beam);
   const banner = new THREE.Mesh(
     new THREE.PlaneGeometry(half * 1.75, 2.3),
-    new THREE.MeshBasicMaterial({ map: createStartBannerTexture(track.name), side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ map: createStartBannerTexture(title, caption ?? (track.sprint ? 'SPRINT / 8 MOBIL' : undefined)), side: THREE.DoubleSide }),
   );
   banner.position.set(toSceneX(start.x), y + 7.35, toSceneZ(start.y));
   banner.rotation.y = Math.atan2(-start.tx, -start.ty);
@@ -1042,6 +1080,226 @@ function addCoastFoam(root: THREE.Group): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Mountain pass (touge) dressing: guardrails, hairpin chevron boards, end barriers, conifers
+// ---------------------------------------------------------------------------
+
+function createChevronTexture(): THREE.CanvasTexture {
+  const canvas = makeCanvas(64, 64);
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  ctx.fillStyle = '#f2c230';
+  ctx.fillRect(0, 0, 64, 64);
+  ctx.strokeStyle = '#1b1b1b';
+  ctx.lineWidth = 8;
+  ctx.lineCap = 'butt';
+  for (let k = 0; k < 2; k += 1) {
+    ctx.beginPath();
+    ctx.moveTo(14, 12 + k * 26);
+    ctx.lineTo(32, 30 + k * 26);
+    ctx.lineTo(50, 12 + k * 26);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#1b1b1b';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, 60, 60);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** Steel guardrails along both edges of the road (placed on the physical wall line), plus chevron boards on hairpin outsides */
+function addGuardrails(group: THREE.Group, track: Track): void {
+  const count = track.samples.length;
+  const railLateral = (track.width / 2 + track.shoulder + 1.2) * WORLD_SCALE;
+  const railMaterial = new THREE.MeshLambertMaterial({ color: '#c3c9cc', flatShading: true, side: THREE.DoubleSide });
+  const shadowMaterial = new THREE.MeshLambertMaterial({ color: '#7d878c', flatShading: true, side: THREE.DoubleSide });
+
+  for (const side of [1, -1]) {
+    for (const band of [
+      { y0: 0.34, y1: 0.62, material: shadowMaterial },
+      { y0: 0.62, y1: 1.0, material: railMaterial },
+    ]) {
+      const positions: number[] = [];
+      const indices: number[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const sample = track.samples[i];
+        const { latPos, latNeg } = ribbonLateral(track, i, railLateral);
+        const edge = (side > 0 ? latPos : latNeg) * side;
+        const x = toSceneX(sample.x) + sample.nx * edge;
+        const z = toSceneZ(sample.y) + sample.ny * edge;
+        positions.push(x, ROAD_Y + band.y0, z, x, ROAD_Y + band.y1, z);
+        if (i < count - 1) {
+          const a = i * 2;
+          indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+        }
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setIndex(indices);
+      geometry.computeVertexNormals();
+      const rail = new THREE.Mesh(geometry, band.material);
+      rail.castShadow = true;
+      rail.name = 'guardrail';
+      group.add(rail);
+    }
+  }
+
+  // posts every few samples
+  const postStep = 3;
+  const postCount = Math.ceil(count / postStep) * 2;
+  const posts = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.18, 1.05, 0.18),
+    new THREE.MeshLambertMaterial({ color: '#8b9296', flatShading: true }),
+    postCount,
+  );
+  const dummy = new THREE.Object3D();
+  let index = 0;
+  for (let i = 0; i < count; i += postStep) {
+    const sample = track.samples[i];
+    for (const side of [1, -1]) {
+      const { latPos, latNeg } = ribbonLateral(track, i, railLateral);
+      const edge = (side > 0 ? latPos : latNeg) * side;
+      dummy.position.set(toSceneX(sample.x) + sample.nx * edge, ROAD_Y + 0.5, toSceneZ(sample.y) + sample.ny * edge);
+      dummy.rotation.set(0, Math.atan2(sample.tx, sample.ty), 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      posts.setMatrixAt(index, dummy.matrix);
+      index += 1;
+    }
+  }
+  posts.count = index;
+  posts.castShadow = true;
+  posts.instanceMatrix.needsUpdate = true;
+  group.add(posts);
+
+  // chevron boards on the OUTSIDE of every sharp bend, behind the rail
+  const boards: { x: number; z: number; face: number }[] = [];
+  const span = 7;
+  let lastBoardAt = -999;
+  for (let i = span; i < count - span; i += 3) {
+    const a = track.samples[i - span];
+    const b = track.samples[i + span];
+    const cross = a.tx * b.ty - a.ty * b.tx;
+    const dot = Math.max(-1, Math.min(1, a.tx * b.tx + a.ty * b.ty));
+    const turn = Math.abs(Math.atan2(cross, dot));
+    if (turn < 0.42 || i - lastBoardAt < 5) continue;
+    const outer = cross > 0 ? -1 : 1;
+    const sample = track.samples[i];
+    const edge = railLateral + 0.9;
+    boards.push({
+      x: toSceneX(sample.x) + sample.nx * edge * outer,
+      z: toSceneZ(sample.y) + sample.ny * edge * outer,
+      face: Math.atan2(-sample.nx * outer, -sample.ny * outer),
+    });
+    lastBoardAt = i;
+  }
+  if (boards.length > 0) {
+    const boardMesh = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(1.5, 1.5),
+      new THREE.MeshLambertMaterial({ map: createChevronTexture(), side: THREE.DoubleSide }),
+      boards.length,
+    );
+    const stakeMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.12, 1.6, 0.12),
+      new THREE.MeshLambertMaterial({ color: '#4a4f52', flatShading: true }),
+      boards.length,
+    );
+    boards.forEach((board, k) => {
+      dummy.position.set(board.x, ROAD_Y + 1.75, board.z);
+      dummy.rotation.set(0, board.face, 0);
+      dummy.updateMatrix();
+      boardMesh.setMatrixAt(k, dummy.matrix);
+      dummy.position.set(board.x, ROAD_Y + 0.8, board.z);
+      dummy.updateMatrix();
+      stakeMesh.setMatrixAt(k, dummy.matrix);
+    });
+    boardMesh.instanceMatrix.needsUpdate = true;
+    stakeMesh.instanceMatrix.needsUpdate = true;
+    group.add(boardMesh, stakeMesh);
+  }
+}
+
+/** Striped concrete barriers across both ends of an open (sprint) road */
+function addEndBarriers(group: THREE.Group, track: Track): void {
+  const material = new THREE.MeshLambertMaterial({ color: '#e7e1d2', flatShading: true });
+  const stripe = new THREE.MeshLambertMaterial({ color: '#e76239', flatShading: true });
+  const width = (track.width + track.shoulder * 2) * WORLD_SCALE;
+  for (const sample of [track.samples[0], track.samples[track.samples.length - 1]]) {
+    const isFirst = sample === track.samples[0];
+    const dir = isFirst ? -1 : 1;
+    const holder = new THREE.Group();
+    holder.position.set(toSceneX(sample.x) + sample.tx * dir * 1.6, ROAD_Y, toSceneZ(sample.y) + sample.ty * dir * 1.6);
+    holder.rotation.y = Math.atan2(sample.tx, sample.ty);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(width, 1.5, 1.4), material);
+    body.position.y = 0.75;
+    body.castShadow = true;
+    holder.add(body);
+    for (let k = 0; k < 6; k += 1) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(width / 12, 1.52, 1.42), stripe);
+      band.position.set((k - 2.5) * (width / 6), 0.75, 0);
+      holder.add(band);
+    }
+    group.add(holder);
+  }
+}
+
+function createFinishLine(track: Track): THREE.Group {
+  const group = new THREE.Group();
+  const finish = sampleAt(track, track.finishS ?? track.length);
+  group.position.set(toSceneX(finish.x), ROAD_Y + 0.036, toSceneZ(finish.y));
+  group.rotation.y = Math.atan2(finish.tx, finish.ty);
+  const line = new THREE.Mesh(
+    new THREE.PlaneGeometry(track.width * WORLD_SCALE, 3.2),
+    new THREE.MeshLambertMaterial({ map: createGridTexture(), color: '#ffffff' }),
+  );
+  line.rotation.x = -Math.PI / 2;
+  line.position.y = 0.01;
+  line.receiveShadow = true;
+  group.add(line);
+  return group;
+}
+
+function buildPines(group: THREE.Group, track: Track, locations: TerrainPlacement[]): void {
+  const trunk = new THREE.CylinderGeometry(0.12, 0.22, 2.2, 5);
+  trunk.translate(0, 1.1, 0);
+  const cones = [
+    new THREE.ConeGeometry(1.5, 3.4, 6).translate(0, 3.1, 0),
+    new THREE.ConeGeometry(1.15, 3.0, 6).translate(0, 4.9, 0),
+    new THREE.ConeGeometry(0.8, 2.6, 6).translate(0, 6.6, 0),
+  ];
+  const trunkMaterial = new THREE.MeshLambertMaterial({ color: '#5b402c', flatShading: true });
+  const foliageMaterial = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
+  const trunks = new THREE.InstancedMesh(trunk, trunkMaterial, locations.length);
+  const layers = cones.map((geometry) => new THREE.InstancedMesh(geometry, foliageMaterial, locations.length));
+  const dummy = new THREE.Object3D();
+  const rng = mulberry32(5103 + track.samples.length);
+  const base = new THREE.Color('#2f6a43');
+  locations.forEach((place, index) => {
+    const scale = 0.85 + rng() * 0.95;
+    dummy.position.set(toSceneX(place.x), place.height, toSceneZ(place.y));
+    dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+    dummy.scale.set(scale, scale * (0.9 + rng() * 0.5), scale);
+    dummy.updateMatrix();
+    trunks.setMatrixAt(index, dummy.matrix);
+    const tint = base.clone().offsetHSL((rng() - 0.5) * 0.05, (rng() - 0.5) * 0.1, (rng() - 0.5) * 0.1);
+    for (const layer of layers) {
+      layer.setMatrixAt(index, dummy.matrix);
+      layer.setColorAt(index, tint);
+    }
+  });
+  trunks.castShadow = true;
+  trunks.instanceMatrix.needsUpdate = true;
+  group.add(trunks);
+  for (const layer of layers) {
+    layer.castShadow = true;
+    layer.instanceMatrix.needsUpdate = true;
+    if (layer.instanceColor) layer.instanceColor.needsUpdate = true;
+    group.add(layer);
+  }
+}
+
 export function createWorld(track: Track): World3D {
   const root = new THREE.Group();
   const rng = mulberry32(21091 + track.samples.length);
@@ -1051,10 +1309,17 @@ export function createWorld(track: Track): World3D {
   const water = createWater(track, root);
   root.add(buildTerrain(track));
   addRoad(root, track);
+  const mountain = track.theme === 'mountain';
+  if (mountain) addGuardrails(root, track);
+  if (track.sprint) {
+    addEndBarriers(root, track);
+    root.add(createFinishLine(track));
+    root.add(createStartTowers(track, track.finishS ?? track.length, 'FINISH', 'GARIS FINIS'));
+  }
   const { shimmer: puddleShimmer, puddles } = addSurfaces(root, track);
   const racingLine = createForzaRacingLine(track);
   root.add(racingLine.mesh);
-  if (track.theme !== 'highland' && track.theme !== 'wetland') addCoastFoam(root);
+  if (track.theme !== 'highland' && track.theme !== 'wetland' && !mountain) addCoastFoam(root);
 
   const terrainPlacements: TerrainPlacement[] = [];
   const roadMargin = track.width / 2 + track.shoulder;
@@ -1091,7 +1356,8 @@ export function createWorld(track: Track): World3D {
     }
   }
 
-  buildPalms(root, track, palms);
+  if (mountain) buildPines(root, track, palms);
+  else buildPalms(root, track, palms);
 
   const broadleaf: TerrainPlacement[] = [];
   const broadleafRng = mulberry32(7502);
@@ -1104,7 +1370,7 @@ export function createWorld(track: Track): World3D {
     broadleaf.push({ x, y, height: info.height, trackDistance: info.trackDistance, kind: info.kind });
     if (broadleaf.length > 260) break;
   }
-  buildBroadleafTrees(root, broadleaf, 741);
+  buildBroadleafTrees(root, broadleaf, 741, mountain ? '#c0652b' : undefined);
 
   const grassLocations: TerrainPlacement[] = [];
   for (let i = 0; i < 5000; i += 1) {
@@ -1164,18 +1430,18 @@ export function createWorld(track: Track): World3D {
     [1420, 1290, -0.25],
     [760, 1320, 0.4],
   ];
-  for (const [x, y, angle] of hutPositions) {
+  for (const [x, y, angle] of mountain ? [] : hutPositions) {
     const info = terrainHeightAt(track, COAST, x, y);
     if (info.kind === 'sea' || info.trackDistance < roadMargin + 26) continue;
     const hut = createHut(x, y, info.height, angle);
     root.add(hut);
   }
-  if (track.theme !== 'highland' && track.theme !== 'wetland') {
+  if (track.theme !== 'highland' && track.theme !== 'wetland' && !mountain) {
     const lighthouse = createLighthouse(1670, 480, terrainHeightAt(track, COAST, 1670, 480).height);
     root.add(lighthouse);
   }
   root.add(createStartTowers(track));
-  root.add(createRoadsideTires(track));
+  if (!mountain) root.add(createRoadsideTires(track));
 
   for (let i = 0; i < 12; i += 1) {
     const sample = track.samples[Math.floor((i / 12) * track.samples.length)];
@@ -1194,14 +1460,14 @@ export function createWorld(track: Track): World3D {
     [1900, 320, 0.9, -0.2],
     [340, 270, 1.0, 0.6],
     [1520, 250, 0.8, -0.5],
-  ]) {
+  ].filter(() => !mountain)) {
     root.add(createBoat(x, z, scale, angle));
   }
   for (const [x, z, scale, seed] of [
     [2100, 170, 1.5, 11],
     [370, 140, 1.0, 23],
     [2250, 1300, 1.2, 39],
-  ]) {
+  ].filter(() => !mountain)) {
     root.add(createDistantIsland(x, z, scale, seed));
   }
 

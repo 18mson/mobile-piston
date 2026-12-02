@@ -140,7 +140,7 @@ export default function LobbyEntryView({
                       </span>
                     </strong>
                     <small>
-                      {getTrack(item.trackId).name} · {item.totalLaps} putaran · {item.playerCount}/{item.maxPlayers} pemain
+                      {getTrack(item.trackId).name} · {getTrack(item.trackId).sprint ? 'sprint' : `${item.totalLaps} putaran`} · {item.playerCount}/{item.maxPlayers} pemain
                     </small>
                   </div>
                   <button

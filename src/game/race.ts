@@ -1,10 +1,12 @@
 import type {
+  ArcadeFxEvent,
   CarId,
   CarPalette,
   NetRacerState,
   PlayerInput,
   RaceResult,
   RaceResults,
+  RaceRulesMode,
   RaceSnapshot,
   RacerConfig,
   RacerState,
@@ -14,7 +16,8 @@ import type {
 } from './types';
 import { AI_LIVERIES, getCar, getCarPalette } from './data/cars';
 import { nearestOnTrack, pointAtDistance, sampleAtDistance } from './track/geometry';
-import { computeAiInput } from './ai';
+import { computeAiInput, computeAiPowerUpAction } from './ai';
+import { createArcadeState, initArcadeRacers, stepArcade, type ArcadeSimState } from './arcade';
 import { resolveRacerCollisions, stepRacer, type PhysicsEnv } from './physics';
 import { getTire } from './data/tires';
 import { WeatherTimeline, type WeatherConfig, type WeatherState } from './weather';
@@ -25,7 +28,9 @@ const NEUTRAL_INPUT: PlayerInput = { steer: 0, brake: false, nitro: false, pause
 
 function createRacer(config: RacerConfig, track: Track, slotIndex: number): RacerState {
   const slot = track.gridSlots[slotIndex];
-  const gridDistance = mod(slot.distance, track.length);
+  const sprint = Boolean(track.sprint);
+  // sprint: the grid sits on the runway behind the start line (no wrapping round to the end of an open road)
+  const gridDistance = sprint ? Math.max(0, (track.startS ?? 0) + slot.distance) : mod(slot.distance, track.length);
   const point = pointAtDistance(track, gridDistance, slot.lateral);
   const sample = sampleAtDistance(track, gridDistance);
   return {
@@ -48,8 +53,8 @@ function createRacer(config: RacerConfig, track: Track, slotIndex: number): Race
     drifting: false,
     lap: 0,
     s: gridDistance,
-    progress: gridDistance - track.length,
-    startedLap: false,
+    progress: sprint ? gridDistance : gridDistance - track.length,
+    startedLap: sprint,
     passedHalf: false,
     finished: false,
     finishTime: null,
@@ -93,6 +98,8 @@ export interface RaceOptions {
   weather?: WeatherConfig;
   /** Offline races only: tyre the player runs on (default standard) */
   playerTire?: TireId;
+  /** Offline races only: classic pure racing or arcade Blur-style power-ups (default classic) */
+  rulesMode?: RaceRulesMode;
 }
 
 /** AI tyre choices per weather mode. Mixed on purpose so the field is not all on the same gamble. */
@@ -108,6 +115,8 @@ export class RaceSim {
   readonly player: RacerState;
   readonly totalLaps: number;
   readonly explore: boolean;
+  readonly rulesMode: RaceRulesMode;
+  readonly arcadeState: ArcadeSimState | null = null;
   elapsed = 0;
   readonly weatherConfig: WeatherConfig;
   private readonly weather: WeatherTimeline;
@@ -121,7 +130,9 @@ export class RaceSim {
         ? { playerPalette: paletteOrOptions }
         : (paletteOrOptions ?? {});
     this.explore = Boolean(opts.explore);
-    this.totalLaps = opts.totalLaps && opts.totalLaps >= 1 ? Math.floor(opts.totalLaps) : TOTAL_LAPS;
+    this.rulesMode = this.explore ? 'arcade' : (opts.rulesMode ?? 'classic');
+    // sprint tracks have no laps: one run from the start line to the finish line
+    this.totalLaps = track.sprint ? 1 : opts.totalLaps && opts.totalLaps >= 1 ? Math.floor(opts.totalLaps) : TOTAL_LAPS;
     this.weatherConfig = opts.weather ?? { mode: 'clear', seed: 1 };
     this.weather = new WeatherTimeline(this.weatherConfig);
     this.currentWeather = this.weather.at(0);
@@ -182,6 +193,8 @@ export class RaceSim {
       solo.nitro = 100;
       this.racers = [solo];
       this.player = solo;
+      this.arcadeState = createArcadeState(track);
+      initArcadeRacers(this.racers);
       return;
     }
 
@@ -200,6 +213,10 @@ export class RaceSim {
     const slots = [0, 1, 2, 3, 4, 5, 6, 7];
     this.racers = configurations.map((config, index) => createRacer(config, track, slots[index]));
     this.player = this.racers[7];
+    if (this.rulesMode === 'arcade') {
+      this.arcadeState = createArcadeState(track);
+      initArcadeRacers(this.racers);
+    }
   }
 
   get playerFinished(): boolean {
@@ -223,33 +240,51 @@ export class RaceSim {
       racer.prevAngle = racer.angle;
       const spec = getCar(racer.carId);
       const exploreInput = inputOrMap instanceof Map ? (inputOrMap.get(racer.id) ?? NEUTRAL_INPUT) : inputOrMap;
-      stepRacer(racer, spec, this.track, exploreInput, dt, { wetness: 0, tire: getTire(racer.tire) });
+      const stepExploreInput = this.arcadeState ? { ...exploreInput, nitro: false } : exploreInput;
+      stepRacer(racer, spec, this.track, stepExploreInput, dt, { wetness: 0, tire: getTire(racer.tire) });
+      if (this.arcadeState) {
+        racer.nitro = 0;
+        stepArcade(this.arcadeState, this.racers, new Map([[racer.id, stepExploreInput]]), this.track, dt, this.tick);
+      }
       racer.wrongWay = false;
       racer.wrongWayTime = 0;
       racer.stuckTime = 0;
-      if (!racer.nitroActive) {
+      if (!this.arcadeState && !racer.nitroActive) {
         racer.nitro = Math.min(100, racer.nitro + dt * 10);
       }
       return;
     }
 
     const previous = new Map<string, number>();
+    const arcadeInputs = new Map<string, PlayerInput>();
     for (const racer of this.racers) {
       racer.prevX = racer.x;
       racer.prevY = racer.y;
       racer.prevAngle = racer.angle;
       previous.set(racer.id, racer.s);
-      if (racer.finished) continue;
+      // circuits: a finished car stops where it is. Sprints: it rolls out and brakes (so it does not block the cars behind)
+      if (racer.finished && !this.track.sprint) continue;
 
       const isHuman = racer.isHuman ?? racer.isPlayer;
-      const input = isHuman
-        ? (inputOrMap instanceof Map ? (inputOrMap.get(racer.id) ?? NEUTRAL_INPUT) : inputOrMap)
-        : computeAiInput(racer, this.racers, this.track, this.elapsed);
+      let input = racer.finished
+        ? computeAiInput(racer, this.racers, this.track, this.elapsed)
+        : isHuman
+          ? (inputOrMap instanceof Map ? (inputOrMap.get(racer.id) ?? NEUTRAL_INPUT) : inputOrMap)
+          : computeAiInput(racer, this.racers, this.track, this.elapsed);
+      if (this.arcadeState) {
+        input = { ...input, nitro: false };
+        if (!isHuman && !racer.finished && computeAiPowerUpAction(racer, this.racers)) {
+          input = { ...input, firePowerUp: true };
+        }
+      }
+      arcadeInputs.set(racer.id, input);
       const spec = getCar(racer.carId);
       const env: PhysicsEnv = { wetness, tire: getTire(racer.tire) };
       stepRacer(racer, spec, this.track, input, dt, env);
 
-      if (Math.hypot(racer.vx, racer.vy) < 5) {
+      if (racer.finished) {
+        racer.stuckTime = 0;
+      } else if (Math.hypot(racer.vx, racer.vy) < 5) {
         racer.stuckTime += dt;
       } else {
         racer.stuckTime = Math.max(0, racer.stuckTime - dt * 2);
@@ -273,10 +308,35 @@ export class RaceSim {
     }
 
     resolveRacerCollisions(this.racers);
+    if (this.arcadeState) {
+      stepArcade(this.arcadeState, this.racers, arcadeInputs, this.track, dt, this.tick);
+    }
 
     for (const racer of this.racers) {
-      if (racer.finished) continue;
       const hit = nearestOnTrack(this.track, racer.x, racer.y);
+      if (this.track.sprint) {
+        racer.s = hit.s;
+        if (racer.finished) continue;
+        racer.progress = racer.s;
+        const finishS = this.track.finishS ?? this.track.length;
+        if (racer.s >= finishS) {
+          // interpolate the crossing instant between the last two steps
+          const before = previous.get(racer.id) ?? racer.s;
+          const span = racer.s - before;
+          const frac = span > 1e-6 ? clamp((finishS - before) / span, 0, 1) : 1;
+          const crossTime = this.elapsed - (1 - frac) / 120;
+          const runMs = Math.max(1, Math.round((crossTime - racer.lapStartTime) * 1000));
+          racer.lapTimes.push(runMs);
+          racer.lastLapMs = runMs;
+          racer.bestLapMs = runMs;
+          racer.lap = 1;
+          racer.finished = true;
+          racer.finishTime = crossTime;
+          racer.progress = finishS;
+        }
+        continue;
+      }
+      if (racer.finished) continue;
       racer.s = hit.s;
       const before = previous.get(racer.id) ?? racer.s;
       if (!racer.passedHalf && racer.s > this.track.length * 0.52) {
@@ -352,6 +412,13 @@ export class RaceSim {
     for (const racer of this.racers) {
       if (!racer.finished) {
         racer.finished = true;
+        if (this.track.sprint) {
+          const remaining = Math.max(0, (this.track.finishS ?? this.track.length) - racer.s);
+          racer.finishTime = this.elapsed + remaining / 150;
+          racer.lapTimes.push(Math.round(racer.finishTime * 1000));
+          racer.bestLapMs = Math.round((racer.finishTime - racer.lapStartTime) * 1000);
+          continue;
+        }
         const estLap = racer.bestLapMs ? racer.bestLapMs / 1000 : 25;
         racer.finishTime = this.elapsed + (this.totalLaps - racer.lap) * estLap;
       }
@@ -386,9 +453,17 @@ export class RaceSim {
     racer.impact = 0;
   }
 
+  drainArcadeFx(): ArcadeFxEvent[] {
+    if (!this.arcadeState || this.arcadeState.fxQueue.length === 0) return [];
+    const events = this.arcadeState.fxQueue;
+    this.arcadeState.fxQueue = [];
+    return events;
+  }
+
   snapshot(mode: RaceSnapshot['mode'], countdown: number | null, totalRacers = this.racers.length): RaceSnapshot {
     const ranked = this.ranked();
     const playerPosition = ranked.findIndex((racer) => racer.isPlayer) + 1;
+    const isArcade = this.rulesMode === 'arcade';
     return {
       mode,
       countdown,
@@ -404,6 +479,18 @@ export class RaceSim {
       playerFinished: this.player.finished,
       wrongWay: Boolean(this.player.wrongWay),
       weather: { rain: this.currentWeather.rain, wetness: this.currentWeather.wetness },
+      rulesMode: this.rulesMode,
+      ...(isArcade
+        ? {
+            hp: this.player.hp ?? 100,
+            maxHp: this.player.maxHp ?? 100,
+            wrecked: (this.player.wreckTimer ?? 0) > 0,
+            powerUps: [...(this.player.powerUps ?? [])],
+            activeSlot: this.player.activeSlot ?? 0,
+            shieldActive: (this.player.shieldTimer ?? 0) > 0,
+            arcadeBoost: (this.player.arcadeBoostTimer ?? 0) > 0,
+          }
+        : {}),
       playerAngle: this.player.angle,
       playerX: this.player.x,
       playerY: this.player.y,

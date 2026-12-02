@@ -547,6 +547,41 @@ export class GameAudio {
     this.beep(480, 0.055, 0.065);
   }
 
+  arcadeFx(kind: import('./types').ArcadeFxKind): void {
+    switch (kind) {
+      case 'pickup':
+        this.beep(660, 0.06, 0.11);
+        this.beep(880, 0.07, 0.1);
+        break;
+      case 'shunt_fire':
+        this.beep(380, 0.09, 0.12);
+        break;
+      case 'explosion':
+      case 'wreck':
+        this.beep(110, 0.22, 0.18);
+        break;
+      case 'shield':
+        this.beep(520, 0.12, 0.11);
+        break;
+      case 'shield_block':
+        this.beep(780, 0.09, 0.13);
+        break;
+      case 'barge':
+        this.beep(190, 0.16, 0.15);
+        break;
+      case 'nitro':
+        this.beep(720, 0.14, 0.12);
+        break;
+      case 'mine_drop':
+        this.beep(260, 0.08, 0.1);
+        break;
+      case 'repair':
+        this.beep(540, 0.08, 0.11);
+        this.beep(720, 0.1, 0.11);
+        break;
+    }
+  }
+
   setMenuMusic(active: boolean): void {
     this.menuMusicDesired = active;
     if (active) {

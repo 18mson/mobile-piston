@@ -1,13 +1,20 @@
 import type { PlayerInput } from './types';
 import { clamp } from './utils';
 
-type TouchAction = 'left' | 'right' | 'brake' | 'nitro';
+type TouchAction = 'left' | 'right' | 'brake' | 'nitro' | 'fire' | 'cycle';
 
 const DEADZONE = 0.18;
 
 export class InputManager {
   private keys = new Set<string>();
-  private touch: Record<TouchAction, boolean> = { left: false, right: false, brake: false, nitro: false };
+  private touch: Record<TouchAction, boolean> = {
+    left: false,
+    right: false,
+    brake: false,
+    nitro: false,
+    fire: false,
+    cycle: false,
+  };
   private gamepadSteer = 0;
   private gamepadBrake = false;
   private gamepadNitro = false;
@@ -17,14 +24,22 @@ export class InputManager {
   private prevGamepadCamera = false;
   private cameraRequested = false;
   private resetRequested = false;
+  private fireRequested = false;
+  private cycleRequested = false;
   private steer = 0;
   private pauseRequested = false;
   private gamepadReset = false;
   private prevGamepadReset = false;
+  private prevGamepadFire = false;
+  private prevGamepadCycle = false;
   lastSource: 'keyboard' | 'touch' | 'gamepad' = 'keyboard';
 
   setKey(code: string, pressed: boolean, isRepeat = false): void {
-    if (pressed && !isRepeat) this.lastSource = 'keyboard';
+    if (pressed && !isRepeat) {
+      this.lastSource = 'keyboard';
+      if (code === 'KeyE' || code === 'Enter') this.fireRequested = true;
+      if (code === 'KeyQ') this.cycleRequested = true;
+    }
     if (pressed) this.keys.add(code);
     else this.keys.delete(code);
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(code)) {
@@ -37,8 +52,13 @@ export class InputManager {
   }
 
   setTouch(action: TouchAction, pressed: boolean): void {
+    const prev = this.touch[action];
     this.touch[action] = pressed;
-    if (pressed) this.lastSource = 'touch';
+    if (pressed) {
+      this.lastSource = 'touch';
+      if (!prev && action === 'fire') this.fireRequested = true;
+      if (!prev && action === 'cycle') this.cycleRequested = true;
+    }
   }
 
   /** Marks touch-capable mobile devices so gas runs automatically from race start until a keyboard key takes over. */
@@ -51,7 +71,7 @@ export class InputManager {
   }
 
   clearTouch(): void {
-    this.touch = { left: false, right: false, brake: false, nitro: false };
+    this.touch = { left: false, right: false, brake: false, nitro: false, fire: false, cycle: false };
   }
 
   requestPause(): void {
@@ -106,15 +126,23 @@ export class InputManager {
       if (this.gamepadPause && !this.prevGamepadPause) this.pauseRequested = true;
       if (this.gamepadCamera && !this.prevGamepadCamera) this.cameraRequested = true;
       if (this.gamepadReset && !this.prevGamepadReset) this.resetRequested = true;
+      const gpFire = Boolean(pad.buttons[2]?.pressed || pad.buttons[5]?.pressed);
+      const gpCycle = Boolean(pad.buttons[4]?.pressed);
+      if (gpFire && !this.prevGamepadFire) this.fireRequested = true;
+      if (gpCycle && !this.prevGamepadCycle) this.cycleRequested = true;
       this.prevGamepadPause = this.gamepadPause;
       this.prevGamepadCamera = this.gamepadCamera;
       this.prevGamepadReset = this.gamepadReset;
+      this.prevGamepadFire = gpFire;
+      this.prevGamepadCycle = gpCycle;
       this.gamepadSteer = padSteer;
     } else {
       this.gamepadSteer = 0;
       this.prevGamepadPause = false;
       this.prevGamepadCamera = false;
       this.prevGamepadReset = false;
+      this.prevGamepadFire = false;
+      this.prevGamepadCycle = false;
     }
 
     const left = this.keys.has('ArrowLeft') || this.keys.has('KeyA') || this.touch.left;
@@ -141,6 +169,11 @@ export class InputManager {
 
     const gas = this.lastSource === 'keyboard' ? manualGasPressed : !brake;
 
+    const firePowerUp = this.fireRequested;
+    const cyclePowerUp = this.cycleRequested;
+    this.fireRequested = false;
+    this.cycleRequested = false;
+
     return {
       steer: clamp(this.steer, -1, 1),
       brake,
@@ -151,6 +184,8 @@ export class InputManager {
         this.gamepadNitro,
       pause: false,
       gas,
+      firePowerUp,
+      cyclePowerUp,
     };
   }
 

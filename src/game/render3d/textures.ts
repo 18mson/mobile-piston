@@ -239,7 +239,7 @@ export function createNumberTexture(number: number, color = '#f5ebd2'): THREE.Ca
   return texture;
 }
 
-export function createStartBannerTexture(trackName: string): THREE.CanvasTexture {
+export function createStartBannerTexture(trackName: string, caption = 'PUTARAN 3 / 8 MOBIL'): THREE.CanvasTexture {
   const canvas = makeCanvas(1024, 96);
   const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
   ctx.fillStyle = '#0c1820';
@@ -252,7 +252,7 @@ export function createStartBannerTexture(trackName: string): THREE.CanvasTexture
   ctx.fillStyle = '#f5ebd2';
   ctx.font = 'bold 18px monospace';
   ctx.textBaseline = 'middle';
-  ctx.fillText('PUTARAN 3 / 8 MOBIL', 42, 27);
+  ctx.fillText(caption, 42, 27);
   ctx.font = 'bold 52px monospace';
   ctx.fillText(trackName.toUpperCase(), 42, 62);
   ctx.fillStyle = '#ff8f3d';

@@ -172,6 +172,8 @@ export function createForzaRacingLine(track: Track): ForzaRacingLineController {
     attrNormalXZ[v1 * 2] = s.nx;
     attrNormalXZ[v1 * 2 + 1] = s.ny;
 
+    // open (sprint) road: no quad from the last sample back to the first
+    if (line.open && i === n - 1) continue;
     const next = (i + 1) % n;
     const a = v0;
     const b = v1;

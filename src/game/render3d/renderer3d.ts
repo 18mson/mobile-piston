@@ -10,7 +10,10 @@ import type { DrivingLineMode } from '../racingLine';
 import { nearestOnTrack, sampleAtDistance } from '../track/geometry';
 import { RENDER_HEIGHT, RENDER_WIDTH, ROAD_Y, toSceneX, toSceneZ } from './constants';
 import { ParticleFx } from './particles';
+import { ArcadeWorldVisuals, SpriteSheetFxPool } from './spriteFx';
 import { WeatherFx } from './weatherFx';
+import type { ArcadeFxEvent } from '../types';
+import type { ArcadeSimState } from '../arcade';
 import { setGlassSunLight } from './glassMaterial';
 
 export { type CameraMode } from './cameraRig';
@@ -65,6 +68,8 @@ export class Renderer3D {
   private lastSkidPos = new Map<string, { x: number; y: number }>();
   // Dirt, tyre smoke and collision sparks
   private fx = new ParticleFx();
+  private spriteFx = new SpriteSheetFxPool();
+  private arcadeVisuals = new ArcadeWorldVisuals();
   // Rain streaks + the current weather levels (0..1)
   private weatherFx = new WeatherFx();
   private rainLevel = 0;
@@ -222,6 +227,8 @@ export class Renderer3D {
     this.wakeMesh.instanceMatrix.needsUpdate = true;
     this.scene.add(this.wakeMesh);
     this.scene.add(this.fx.mesh);
+    this.scene.add(this.spriteFx.root);
+    this.scene.add(this.arcadeVisuals.root);
     this.scene.add(this.weatherFx.mesh);
   }
 
@@ -1004,7 +1011,32 @@ export class Renderer3D {
     this.renderer.render(this.scene, this.cameraRig.camera);
   }
 
+  syncArcade(
+    arcade: ArcadeSimState | null,
+    racers: RacerState[],
+    events: ArcadeFxEvent[],
+    time: number,
+    dt: number,
+  ): void {
+    for (const ev of events) {
+      this.spriteFx.spawn(ev);
+    }
+    this.spriteFx.update(dt, racers);
+    if (arcade) {
+      this.arcadeVisuals.sync(arcade.pickups, arcade.projectiles, arcade.mines, racers, time);
+    } else {
+      this.arcadeVisuals.clear();
+    }
+  }
+
+  clearArcade(): void {
+    this.spriteFx.clear();
+    this.arcadeVisuals.clear();
+  }
+
   dispose(): void {
+    this.spriteFx.dispose();
+    this.arcadeVisuals.dispose();
     this.disposeCars();
     this.scene.traverse((object) => {
       const mesh = object as THREE.Mesh;

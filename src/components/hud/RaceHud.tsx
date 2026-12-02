@@ -1,9 +1,54 @@
 'use client';
 
 import styles from '../progression.module.css';
-import type { RaceSnapshot, Track } from '../../game/types';
+import { POWERUPS } from '../../game/data/powerups';
+import type { PowerUpId, RaceSnapshot, Track } from '../../game/types';
 import { formatTime } from '../../game/utils';
 import TrackMinimap from '../TrackMinimap';
+import CountdownSprite from './CountdownSprite';
+
+function PowerUpIcon({ id }: { id: PowerUpId }) {
+  switch (id) {
+    case 'nitro':
+      return (
+        <svg className="arcade-slot-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M13 2L4 14H11L10 22L20 10H13L13 2Z" fill="currentColor" />
+        </svg>
+      );
+    case 'shunt':
+      return (
+        <svg className="arcade-slot-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3L19 14H14V21H10V14H5L12 3Z" fill="currentColor" />
+        </svg>
+      );
+    case 'shield':
+      return (
+        <svg className="arcade-slot-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3L20 6.5V12.5C20 17 16.6 20.4 12 22C7.4 20.4 4 17 4 12.5V6.5L12 3Z" fill="none" stroke="currentColor" strokeWidth="2.4" />
+        </svg>
+      );
+    case 'barge':
+      return (
+        <svg className="arcade-slot-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="4" y="4" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.2" />
+          <rect x="9" y="9" width="6" height="6" fill="currentColor" />
+        </svg>
+      );
+    case 'mine':
+      return (
+        <svg className="arcade-slot-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="7" y="7" width="10" height="10" fill="currentColor" />
+          <path d="M12 2V5M12 19V22M2 12H5M19 12H22" stroke="currentColor" strokeWidth="2.4" />
+        </svg>
+      );
+    case 'repair':
+      return (
+        <svg className="arcade-slot-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M10 4H14V10H20V14H14V20H10V14H4V10H10V4Z" fill="currentColor" />
+        </svg>
+      );
+  }
+}
 
 export default function RaceHud({
   snapshot,
@@ -65,6 +110,13 @@ export default function RaceHud({
           : 'KAM';
 
   const isExplore = snapshot.mode === 'explore';
+  // sprint tracks have no laps: show how far along the run the player is instead
+  const playerRow = snapshot.racers.find((racer) => racer.isPlayer);
+  const runStart = track.startS ?? 0;
+  const runEnd = track.finishS ?? track.length;
+  const runPercent = snapshot.playerFinished
+    ? 100
+    : Math.max(0, Math.min(100, Math.floor((((playerRow?.s ?? 0) - runStart) / Math.max(1, runEnd - runStart)) * 100)));
 
   return (
     <div className="race-hud">
@@ -77,13 +129,23 @@ export default function RaceHud({
               <span className="hud-total">/{snapshot.totalRacers}</span>
             </strong>
           </div>
-          <div className="hud-plate hud-lap">
-            <span className="hud-label">Putaran</span>
-            <strong>
-              {snapshot.lap}
-              <span className="hud-total">/{snapshot.laps}</span>
-            </strong>
-          </div>
+          {track.sprint ? (
+            <div className="hud-plate hud-lap">
+              <span className="hud-label">Jarak</span>
+              <strong>
+                {runPercent}
+                <span className="hud-total">%</span>
+              </strong>
+            </div>
+          ) : (
+            <div className="hud-plate hud-lap">
+              <span className="hud-label">Putaran</span>
+              <strong>
+                {snapshot.lap}
+                <span className="hud-total">/{snapshot.laps}</span>
+              </strong>
+            </div>
+          )}
           {snapshot.weather && (snapshot.weather.rain > 0.04 || snapshot.weather.wetness > 0.2) && (
             <div className={`hud-plate ${styles.hudWeather}`} aria-live="polite">
               <span className="hud-label">Cuaca</span>
@@ -228,22 +290,92 @@ export default function RaceHud({
           </div>
         </div>
 
-        <div className="hud-nitro-compact">
-          <div className="meter-copy">
-            <span className="hud-label">Nitro</span>
-            <span>{nitro}%</span>
+        {snapshot.rulesMode !== 'arcade' && (
+          <div className="hud-nitro-compact">
+            <div className="meter-copy">
+              <span className="hud-label">Nitro</span>
+              <span>{nitro}%</span>
+            </div>
+            <div
+              className="nitro-track"
+              role="meter"
+              aria-label="Meter nitro"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={nitro}
+            >
+              <span className="nitro-fill" style={{ width: `${nitro}%` }} />
+            </div>
           </div>
-          <div
-            className="nitro-track"
-            role="meter"
-            aria-label="Meter nitro"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={nitro}
-          >
-            <span className="nitro-fill" style={{ width: `${nitro}%` }} />
+        )}
+
+        {snapshot.rulesMode === 'arcade' && (
+          <div className="arcade-hud">
+            <div className="arcade-hp-wrap">
+              <div className="meter-copy">
+                <span className="hud-label">HP</span>
+                <span>
+                  {snapshot.wrecked
+                    ? 'HANCUR!'
+                    : snapshot.shieldActive
+                      ? `${Math.round(snapshot.hp ?? 100)} · SHD`
+                      : `${Math.round(snapshot.hp ?? 100)}%`}
+                </span>
+              </div>
+              <div
+                className="arcade-hp-track"
+                role="meter"
+                aria-label="Ketahanan mobil"
+                aria-valuemin={0}
+                aria-valuemax={snapshot.maxHp ?? 100}
+                aria-valuenow={Math.round(snapshot.hp ?? 100)}
+              >
+                <span
+                  className="arcade-hp-fill"
+                  data-low={(snapshot.hp ?? 100) <= 35}
+                  style={{
+                    width: `${Math.max(0, Math.min(100, Math.round(((snapshot.hp ?? 100) / Math.max(1, snapshot.maxHp ?? 100)) * 100)))}%`,
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="arcade-slots" role="group" aria-label="Slot Power-Up">
+              {[0, 1, 2].map((slotIdx) => {
+                const powerId = snapshot.powerUps?.[slotIdx];
+                const def = powerId ? POWERUPS[powerId] : null;
+                const isActive = (snapshot.activeSlot ?? 0) === slotIdx && def != null;
+                return (
+                  <div
+                    key={slotIdx}
+                    className="arcade-slot"
+                    data-active={isActive}
+                    data-empty={!def}
+                    style={
+                      def
+                        ? {
+                            borderColor: def.color,
+                            color: def.color,
+                            boxShadow: isActive ? `0 0 12px ${def.color}55, inset 0 1px 0 rgba(255,255,255,0.45)` : undefined,
+                          }
+                        : undefined
+                    }
+                    title={def ? `${def.name}: ${def.blurb}` : 'Slot kosong'}
+                  >
+                    {def && powerId ? (
+                      <>
+                        <PowerUpIcon id={powerId} />
+                        <strong>{def.short}</strong>
+                      </>
+                    ) : (
+                      <span>--</span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {snapshot.wrongWay && (
@@ -255,9 +387,7 @@ export default function RaceHud({
 
       {countdown != null && (
         <div className="countdown-overlay" role="status" aria-live="assertive">
-          <span className={countdown === 0 ? 'countdown-go' : 'countdown-number'}>
-            {countdown === 0 ? 'GO!' : countdown}
-          </span>
+          <CountdownSprite value={countdown} />
         </div>
       )}
     </div>

@@ -88,6 +88,7 @@ export const UNLOCKS: UnlockDef[] = [
   { id: 'tire:terrain', kind: 'tire', refId: 'terrain', level: 14, label: 'Ban Tanah' },
   { id: 'car:ramone', kind: 'car', refId: 'ramone', level: 15, label: 'Ramone' },
   { id: 'car:fillmore', kind: 'car', refId: 'fillmore', level: 17, label: 'Fillmore' },
+  { id: 'track:touge-haruna', kind: 'track', refId: 'touge-haruna', level: 16, label: 'Touge Haruna' },
   { id: 'car:finn', kind: 'car', refId: 'finn', level: 19, label: 'Finn' },
   { id: 'car:shu', kind: 'car', refId: 'shu', level: 21, label: 'Shu' },
   { id: 'car:king', kind: 'car', refId: 'king', level: 24, label: 'King' },

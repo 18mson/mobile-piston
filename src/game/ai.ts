@@ -40,10 +40,18 @@ export function computeAiInput(
   track: Track,
   time: number,
 ): PlayerInput {
-  if (racer.finished) return { steer: 0, brake: false, nitro: false, pause: false };
-
   const spec = getCar(racer.carId);
   const speed = Math.hypot(racer.vx, racer.vy);
+
+  // Sprint tracks: once past the finish line the car follows the road centre and brakes to a stop in the run-out
+  if (track.sprint && (racer.finished || racer.s > (track.finishS ?? Number.POSITIVE_INFINITY))) {
+    const rollTarget = pointAtDistance(track, racer.s + 70, 0);
+    const rollAngle = shortestAngle(racer.angle, Math.atan2(rollTarget.y - racer.y, rollTarget.x - racer.x));
+    const rollSteer = clamp(rollAngle / Math.max(0.05, maxSteerAngle(spec, speed)), -1, 1);
+    return { steer: rollSteer, brake: speed > 14, nitro: false, pause: false, gas: false };
+  }
+  if (racer.finished) return { steer: 0, brake: false, nitro: false, pause: false };
+
   const curvature = curvatureAt(track, racer.s + 26, 96);
   const curvatureFar = curvatureAt(track, racer.s + 84, 110);
   const maxCurve = Math.max(Math.abs(curvature), Math.abs(curvatureFar) * 0.85);
@@ -122,4 +130,40 @@ export function computeAiInput(
 
   const gas = !brake && speed < targetSpeed + 4;
   return { steer, brake, nitro, pause: false, gas };
+}
+
+export function computeAiPowerUpAction(racer: RacerState, racers: RacerState[]): boolean {
+  const slots = racer.powerUps;
+  if (!slots || slots.length === 0 || racer.finished || (racer.wreckTimer ?? 0) > 0) return false;
+  const active = slots[Math.min(racer.activeSlot ?? 0, slots.length - 1)];
+  const hp = racer.hp ?? 100;
+  const cosA = Math.cos(racer.angle);
+  const sinA = Math.sin(racer.angle);
+
+  switch (active) {
+    case 'repair':
+      return hp <= 65;
+    case 'shield':
+      return hp <= 80 || (racer.shieldTimer ?? 0) <= 0;
+    case 'nitro':
+      return !racer.nitroActive && Math.hypot(racer.vx, racer.vy) > 45;
+    case 'barge':
+      return racers.some((o) => o.id !== racer.id && !o.finished && Math.hypot(o.x - racer.x, o.y - racer.y) <= 58);
+    case 'shunt':
+      return racers.some((o) => {
+        if (o.id === racer.id || o.finished || (o.wreckTimer ?? 0) > 0) return false;
+        const dx = o.x - racer.x;
+        const dy = o.y - racer.y;
+        const dist = Math.hypot(dx, dy);
+        return dist > 10 && dist <= 320 && (dx * cosA + dy * sinA) / dist > 0.45;
+      });
+    case 'mine':
+      return racers.some((o) => {
+        if (o.id === racer.id || o.finished) return false;
+        const dx = o.x - racer.x;
+        const dy = o.y - racer.y;
+        const dist = Math.hypot(dx, dy);
+        return dist > 10 && dist <= 130 && (dx * cosA + dy * sinA) / dist < -0.35;
+      });
+  }
 }

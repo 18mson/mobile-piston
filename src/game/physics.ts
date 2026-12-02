@@ -12,6 +12,35 @@ export function getCarCollision(carId: CarId): CarCollision {
 
 function applyTrackPenalty(racer: RacerState, track: Track, spec: CarSpec, dt: number): void {
   const carRadius = spec.collision?.radius ?? CAR_RADIUS;
+  if (track.sprint) {
+    // barriers across both ends of an open road
+    const first = track.samples[0];
+    const last = track.samples[track.samples.length - 1];
+    const past = (racer.x - last.x) * last.tx + (racer.y - last.y) * last.ty + carRadius;
+    if (past > 0) {
+      racer.x -= last.tx * past;
+      racer.y -= last.ty * past;
+      const along = racer.vx * last.tx + racer.vy * last.ty;
+      if (along > 0) {
+        racer.vx -= last.tx * along * 1.3;
+        racer.vy -= last.ty * along * 1.3;
+        racer.impact = Math.max(racer.impact, Math.min(1, along / 90));
+        racer.impactKind = 'wall';
+      }
+    }
+    const behind = (first.x - racer.x) * first.tx + (first.y - racer.y) * first.ty + carRadius;
+    if (behind > 0) {
+      racer.x += first.tx * behind;
+      racer.y += first.ty * behind;
+      const along = racer.vx * first.tx + racer.vy * first.ty;
+      if (along < 0) {
+        racer.vx -= first.tx * along * 1.3;
+        racer.vy -= first.ty * along * 1.3;
+        racer.impact = Math.max(racer.impact, Math.min(1, -along / 90));
+        racer.impactKind = 'wall';
+      }
+    }
+  }
   const hit = nearestOnTrack(track, racer.x, racer.y);
   const hardLimit = track.width / 2 + track.shoulder - carRadius;
   const softLimit = track.width / 2 - carRadius;
@@ -141,20 +170,27 @@ export function stepRacer(
     recovery = Math.max(0, recovery - dt / recoverTime);
   }
   const recoveryLoss = recovery * recoverPenalty;
-  const wantNitro = input.nitro && racer.nitro > 0.5 && !racer.finished;
+  const wrecked = (racer.wreckTimer ?? 0) > 0;
+  const arcadeBoost = (racer.arcadeBoostTimer ?? 0) > 0;
+  const stunned = (racer.stunTimer ?? 0) > 0;
+  const wantNitro = !wrecked && input.nitro && racer.nitro > 0.5 && !racer.finished;
 
-  racer.nitroActive = wantNitro;
+  racer.nitroActive = wantNitro || arcadeBoost;
   if (wantNitro) {
     racer.nitro = Math.max(0, racer.nitro - 34 * dt);
   }
 
-  const topSpeed = (spec.stats.topSpeed + (wantNitro ? spec.stats.nitroBoost : 0)) * tire.topSpeed * (1 - recoveryLoss * RECOVER_TOPSPEED_SHARE);
-  const acceleration = spec.stats.acceleration + (wantNitro ? spec.stats.nitroAcceleration : 0);
+  let topSpeed = (spec.stats.topSpeed + (wantNitro ? spec.stats.nitroBoost : 0) + (arcadeBoost ? 85 : 0)) * tire.topSpeed * (1 - recoveryLoss * RECOVER_TOPSPEED_SHARE);
+  let acceleration = spec.stats.acceleration + (wantNitro ? spec.stats.nitroAcceleration : 0) + (arcadeBoost ? 140 : 0);
+  if (stunned) {
+    topSpeed *= 0.65;
+    acceleration *= 0.55;
+  }
 
-  const isBraking = Boolean(input.brake && !racer.finished);
-  const isCoasting = input.gas === false && !isBraking && !racer.finished;
-  const onThrottle = !isBraking && !isCoasting && !racer.finished;
-  const brakeWhileThrottle = isBraking && input.gas !== false;
+  const isBraking = wrecked || Boolean(input.brake && !racer.finished);
+  const isCoasting = !wrecked && input.gas === false && !isBraking && !racer.finished;
+  const onThrottle = !wrecked && !isBraking && !isCoasting && !racer.finished;
+  const brakeWhileThrottle = !wrecked && isBraking && input.gas !== false;
 
   // 1. Car-local velocity (forward / lateral) in the current heading
   const cosA0 = Math.cos(racer.angle);

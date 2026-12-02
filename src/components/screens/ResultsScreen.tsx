@@ -22,13 +22,15 @@ export default function ResultsScreen({
   onMenu: () => void;
   onReturnToLobby?: () => void;
 }) {
+  // sprint tracks (point to point) are a single run: no laps, so no "best lap"
+  const sprint = results.totalLaps === 1;
   return (
     <section className="screen results-screen" data-menu-scope="active" aria-labelledby="results-heading">
       <div className="results-panel panel">
         <div className="results-heading">
           <div>
             <p className="eyebrow">
-              {trackName} / {results.totalLaps ?? 3} putaran
+              {trackName} / {sprint ? 'sprint' : `${results.totalLaps ?? 3} putaran`}
             </p>
             <h2 id="results-heading">Hasil balapan</h2>
           </div>
@@ -43,10 +45,12 @@ export default function ResultsScreen({
             <span className="label">Waktu total</span>
             <strong>{formatTime(results.totalTimeMs)}</strong>
           </div>
-          <div>
-            <span className="label">Putaran terbaik</span>
-            <strong>{formatTime(results.playerBestLapMs)}</strong>
-          </div>
+          {!sprint && (
+            <div>
+              <span className="label">Putaran terbaik</span>
+              <strong>{formatTime(results.playerBestLapMs)}</strong>
+            </div>
+          )}
           <div>
             <span className="label">Rekor sebelumnya</span>
             <strong>{results.previousBestLapMs == null ? 'Belum ada' : formatTime(results.previousBestLapMs)}</strong>
@@ -55,7 +59,7 @@ export default function ResultsScreen({
 
         {results.isNewRecord && (
           <p className="record-note" role="status">
-            Rekor putaran baru tersimpan di perangkat ini.
+            {sprint ? 'Rekor waktu baru tersimpan di perangkat ini.' : 'Rekor putaran baru tersimpan di perangkat ini.'}
           </p>
         )}
 
@@ -69,7 +73,7 @@ export default function ResultsScreen({
                 <th scope="col">Pos</th>
                 <th scope="col">Pembalap</th>
                 <th scope="col">Waktu</th>
-                <th scope="col">Putaran terbaik</th>
+                {!sprint && <th scope="col">Putaran terbaik</th>}
               </tr>
             </thead>
             <tbody>
@@ -81,7 +85,7 @@ export default function ResultsScreen({
                     {result.isPlayer && <span className="you-tag">Kamu</span>}
                   </th>
                   <td>{result.timeMs == null ? 'Belum finis' : formatTime(result.timeMs)}</td>
-                  <td>{formatTime(result.bestLapMs)}</td>
+                  {!sprint && <td>{formatTime(result.bestLapMs)}</td>}
                 </tr>
               ))}
             </tbody>

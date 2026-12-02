@@ -14,12 +14,62 @@ export type CarId =
   | 'finn'
   | 'shu'
   | 'king';
-export type TrackId = 'lereng-kopi' | 'pelabuhan' | 'rimba-lumpur';
-export type TrackTheme = 'coast' | 'highland' | 'wetland';
+export type TrackId = 'lereng-kopi' | 'pelabuhan' | 'rimba-lumpur' | 'touge-haruna';
+export type TrackTheme = 'coast' | 'highland' | 'wetland' | 'mountain';
 /** Road surfaces other than asphalt. Puddles can sit on top of dirt (mud puddles). */
 export type SurfaceKind = 'dirt' | 'puddle';
 export type TireId = 'standard' | 'grip' | 'rain' | 'terrain';
 export type WeatherMode = 'clear' | 'rain' | 'dynamic';
+export type RaceRulesMode = 'classic' | 'arcade';
+export type PowerUpId = 'shunt' | 'nitro' | 'shield' | 'barge' | 'mine' | 'repair';
+
+export interface ArcadePickup {
+  id: number;
+  x: number;
+  y: number;
+  s: number;
+  powerUp: PowerUpId;
+  cooldown: number;
+}
+
+export interface ArcadeProjectile {
+  id: number;
+  ownerId: string;
+  targetId: string | null;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  life: number;
+}
+
+export interface ArcadeMine {
+  id: number;
+  ownerId: string;
+  x: number;
+  y: number;
+  life: number;
+}
+
+export type ArcadeFxKind =
+  | 'pickup'
+  | 'shunt_fire'
+  | 'explosion'
+  | 'shield'
+  | 'shield_block'
+  | 'barge'
+  | 'nitro'
+  | 'mine_drop'
+  | 'repair'
+  | 'wreck';
+
+export interface ArcadeFxEvent {
+  kind: ArcadeFxKind;
+  x: number;
+  y: number;
+  racerId?: string;
+}
 
 export type ScreenName = 'loading' | 'title' | 'garage' | 'racing' | 'paused' | 'results' | 'error';
 
@@ -142,6 +192,15 @@ export interface Track {
   worldHeight: number;
   samples: TrackSample[];
   length: number;
+  /**
+   * Point-to-point (sprint) track: the road is an open line from `samples[0]` to the last sample, there is no lap
+   * counter, and the race ends when a car passes `finishS`. Absent / false = normal closed circuit.
+   */
+  sprint?: boolean;
+  /** Sprint tracks: distance along the road of the start line (the grid sits behind it). Circuits: 0. */
+  startS?: number;
+  /** Sprint tracks: distance along the road of the finish line. */
+  finishS?: number;
   startPoint: { x: number; y: number };
   startHeading: number;
   boostPads: BoostPad[];
@@ -158,6 +217,8 @@ export interface PlayerInput {
   nitro: boolean;
   pause: boolean;
   gas?: boolean;
+  firePowerUp?: boolean;
+  cyclePowerUp?: boolean;
 }
 
 export interface RacerState {
@@ -211,6 +272,15 @@ export interface RacerState {
   longAccel: number;
   /** Lingering slowdown after dirt / wall / bump, 1 = just made a mistake, fades to 0 (see physics.ts). Optional, synced in online races. */
   recovery?: number;
+  /** Arcade mode fields (absent in classic mode). */
+  hp?: number;
+  maxHp?: number;
+  wreckTimer?: number;
+  powerUps?: PowerUpId[];
+  activeSlot?: number;
+  shieldTimer?: number;
+  stunTimer?: number;
+  arcadeBoostTimer?: number;
 }
 
 export interface RaceSnapshot {
@@ -229,6 +299,14 @@ export interface RaceSnapshot {
   wrongWay: boolean;
   /** Current weather: rain intensity and road wetness, both 0..1 */
   weather?: { rain: number; wetness: number };
+  rulesMode?: RaceRulesMode;
+  hp?: number;
+  maxHp?: number;
+  wrecked?: boolean;
+  powerUps?: PowerUpId[];
+  activeSlot?: number;
+  shieldActive?: boolean;
+  arcadeBoost?: boolean;
   playerAngle?: number;
   playerX?: number;
   playerY?: number;
@@ -302,6 +380,7 @@ export interface SaveData {
   unlocks?: string[];
   selectedTire?: TireId;
   selectedWeather?: WeatherMode;
+  selectedRulesMode?: RaceRulesMode;
   xp?: number;
   cosmetics?: Partial<Record<CarId, CarCosmetics>>;
   accessories?: Partial<Record<CarId, Partial<Record<AccessorySlot, string>>>>;

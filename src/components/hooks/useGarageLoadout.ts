@@ -24,6 +24,7 @@ import type {
   CarId,
   CarPalette,
   LapCount,
+  RaceRulesMode,
   SaveData,
   TireId,
   TrackId,
@@ -108,6 +109,16 @@ export function useGarageLoadout({
       const nextSave: SaveData = { ...saveRef.current };
       if (mode === 'clear') delete nextSave.selectedWeather;
       else nextSave.selectedWeather = mode;
+      commitSave(nextSave);
+    },
+    [commitSave, saveRef],
+  );
+
+  const selectRulesMode = useCallback(
+    (mode: RaceRulesMode) => {
+      const nextSave: SaveData = { ...saveRef.current };
+      if (mode === 'classic') delete nextSave.selectedRulesMode;
+      else nextSave.selectedRulesMode = mode;
       commitSave(nextSave);
     },
     [commitSave, saveRef],
@@ -241,6 +252,7 @@ export function useGarageLoadout({
     selectLaps,
     selectTire,
     selectWeather,
+    selectRulesMode,
     selectCar,
     selectCarColor,
     selectCosmetic,

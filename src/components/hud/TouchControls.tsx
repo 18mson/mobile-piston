@@ -3,13 +3,15 @@
 import { useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 
-type TouchAction = 'left' | 'right' | 'brake' | 'nitro';
+type TouchAction = 'left' | 'right' | 'brake' | 'nitro' | 'fire' | 'cycle';
 
 const ACTIONS: { action: TouchAction; className: string; aria: string }[] = [
   { action: 'left', className: 'touch-steer touch-left', aria: 'Belok kiri' },
   { action: 'right', className: 'touch-steer touch-right', aria: 'Belok kanan' },
   { action: 'brake', className: 'touch-brake', aria: 'Rem dan mundur' },
   { action: 'nitro', className: 'touch-nitro', aria: 'Boost dan nitro' },
+  { action: 'fire', className: 'touch-fire', aria: 'Pakai power-up' },
+  { action: 'cycle', className: 'touch-cycle', aria: 'Ganti slot power-up' },
 ];
 
 function TouchArrowIcon({ action }: { action: TouchAction }) {
@@ -34,6 +36,12 @@ function TouchArrowIcon({ action }: { action: TouchAction }) {
       </svg>
     );
   }
+  if (action === 'fire') {
+    return <span className="touch-boost-label">PAKAI</span>;
+  }
+  if (action === 'cycle') {
+    return <span className="touch-boost-label">GANTI</span>;
+  }
   return (
     <span className="touch-boost-wrap" aria-hidden="true">
       <svg className="touch-icon" viewBox="0 0 24 24">
@@ -45,8 +53,10 @@ function TouchArrowIcon({ action }: { action: TouchAction }) {
 }
 
 export default function TouchControls({
+  isArcade = false,
   onChange,
 }: {
+  isArcade?: boolean;
   onChange: (action: TouchAction, pressed: boolean) => void;
 }) {
   const [active, setActive] = useState<Record<TouchAction, boolean>>({
@@ -54,6 +64,8 @@ export default function TouchControls({
     right: false,
     brake: false,
     nitro: false,
+    fire: false,
+    cycle: false,
   });
 
   const setPressed = (action: TouchAction, pressed: boolean) => {
@@ -96,7 +108,12 @@ export default function TouchControls({
         ))}
       </div>
       <div className="touch-cluster touch-cluster-right">
-        {ACTIONS.filter((item) => item.action === 'brake' || item.action === 'nitro').map((item) => (
+        {ACTIONS.filter(
+          (item) =>
+            item.action === 'brake' ||
+            (!isArcade && item.action === 'nitro') ||
+            (isArcade && (item.action === 'fire' || item.action === 'cycle')),
+        ).map((item) => (
           <button
             key={item.action}
             type="button"

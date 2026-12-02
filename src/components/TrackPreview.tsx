@@ -44,16 +44,30 @@ export default function TrackPreview({ track, className = '' }: { track: Track; 
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
-    ctx.closePath();
+    if (track.sprint) {
+      const end = track.samples[track.samples.length - 1];
+      const [ex, ey] = project(end.x, end.y);
+      ctx.lineTo(ex, ey);
+    }
+    if (!track.sprint) ctx.closePath();
     ctx.stroke();
     ctx.globalAlpha = 1;
 
-    const start = track.samples[0];
-    const [sx, sy] = project(start.x, start.y);
+    const startPoint = track.sprint ? { x: track.startPoint.x, y: track.startPoint.y } : track.samples[0];
+    const [sx, sy] = project(startPoint.x, startPoint.y);
     ctx.fillStyle = '#ff8f3d';
     ctx.fillRect(Math.round(sx) - 2, Math.round(sy) - 2, 4, 4);
     ctx.fillStyle = '#f5ebd2';
     ctx.fillRect(Math.round(sx), Math.round(sy), 1, 1);
+    if (track.sprint) {
+      // finish marker
+      const finishIndex = Math.min(track.samples.length - 1, Math.round((track.finishS ?? 0) / (track.length / track.samples.length)));
+      const [fx, fy] = project(track.samples[finishIndex].x, track.samples[finishIndex].y);
+      ctx.fillStyle = '#f5ebd2';
+      ctx.fillRect(Math.round(fx) - 2, Math.round(fy) - 2, 4, 4);
+      ctx.fillStyle = '#17222a';
+      ctx.fillRect(Math.round(fx) - 1, Math.round(fy) - 1, 2, 2);
+    }
   }, [track]);
 
   return <canvas ref={ref} className={`track-preview ${className}`} aria-hidden="true" />;

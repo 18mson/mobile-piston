@@ -51,6 +51,8 @@ export interface CornerSummary {
 
 export interface OptimalRacingLine {
   trackId: TrackId;
+  /** Open (sprint) road: the line does not wrap from its last sample back to its first */
+  open?: boolean;
   /** Total arc length of the optimal racing line */
   length: number;
   /** Total arc length of the track centreline */
@@ -101,12 +103,15 @@ function signedMengerCurvature(
  */
 export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
   const targetSpacing = 1.8;
+  const open = Boolean(track.sprint);
   const n = Math.max(240, Math.round(track.length / targetSpacing));
   const ds = track.length / n;
   const halfW = track.width * 0.5;
   const margin = Math.min(RACING_LINE_MARGIN, halfW * 0.45);
   const maxD = Math.max(1, halfW - margin);
 
+  // circuits wrap round the lap seam; open (sprint) roads clamp at both ends
+  const wrap = (k: number): number => (open ? Math.min(n - 1, Math.max(0, k)) : ((k % n) + n) % n);
   const cx = new Float64Array(n);
   const cy = new Float64Array(n);
   const cnx = new Float64Array(n);
@@ -132,8 +137,8 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
   const kStep = Math.max(4, Math.round(18 / ds));
   const kappaCenter = new Float64Array(n);
   for (let i = 0; i < n; i += 1) {
-    const im = (i - kStep + n) % n;
-    const ip = (i + kStep) % n;
+    const im = wrap(i - kStep);
+    const ip = wrap(i + kStep);
     kappaCenter[i] = signedMengerCurvature(cx[im], cy[im], cx[i], cy[i], cx[ip], cy[ip]);
   }
 
@@ -184,10 +189,10 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
     const sp = stage.span;
     for (let iter = 0; iter < stage.iters; iter += 1) {
       for (let i = 0; i < n; i += 1) {
-        const i1 = (i - sp + n) % n;
-        const i2 = (i + sp) % n;
-        const j1 = (i - sp * 2 + n) % n;
-        const j2 = (i + sp * 2) % n;
+        const i1 = wrap(i - sp);
+        const i2 = wrap(i + sp);
+        const j1 = wrap(i - sp * 2);
+        const j2 = wrap(i + sp * 2);
 
         const p1x = cx[i1] + cnx[i1] * d[i1];
         const p1y = cy[i1] + cny[i1] * d[i1];
@@ -204,7 +209,7 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
       }
 
       for (let i = 0; i < n; i += 1) {
-        const prev = dNext[(i - 1 + n) % n];
+        const prev = dNext[wrap(i - 1)];
         d[i] = clampWithSurfaces(i, clamp(dNext[i], prev - maxSlope, prev + maxSlope));
       }
     }
@@ -233,8 +238,8 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
         dNext[i] = 0;
         continue;
       }
-      const im = (i - 1 + n) % n;
-      const ip = (i + 1) % n;
+      const im = wrap(i - 1);
+      const ip = wrap(i + 1);
       dNext[i] = clampCusp(i, 0.25 * d[im] + 0.5 * d[i] + 0.25 * d[ip]);
     }
     for (let i = 0; i < n; i += 1) d[i] = dNext[i];
@@ -249,8 +254,8 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
         dNext[i] = d[i];
         continue;
       }
-      const im = (i - 1 + n) % n;
-      const ip = (i + 1) % n;
+      const im = wrap(i - 1);
+      const ip = wrap(i + 1);
       dNext[i] = clampCusp(i, 0.25 * d[im] + 0.5 * d[i] + 0.25 * d[ip]);
     }
     for (let i = 1; i < n; i += 1) {
@@ -268,12 +273,12 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
     totalLineLength += Math.hypot(px[i] - px[i - 1], py[i] - py[i - 1]);
     lineS[i] = totalLineLength;
   }
-  totalLineLength += Math.hypot(px[0] - px[n - 1], py[0] - py[n - 1]);
+  if (!open) totalLineLength += Math.hypot(px[0] - px[n - 1], py[0] - py[n - 1]);
 
   const samples: OptimalLineSample[] = new Array(n);
   for (let i = 0; i < n; i += 1) {
-    const im = (i - 1 + n) % n;
-    const ip = (i + 1) % n;
+    const im = wrap(i - 1);
+    const ip = wrap(i + 1);
     const dx = px[ip] - px[im];
     const dy = py[ip] - py[im];
     const mag = Math.hypot(dx, dy) || 1;
@@ -282,8 +287,8 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
     const nx = -ty;
     const ny = tx;
 
-    const km = (i - kStep + n) % n;
-    const kp = (i + kStep) % n;
+    const km = wrap(i - kStep);
+    const kp = wrap(i + kStep);
     const kappaLine = signedMengerCurvature(px[km], py[km], px[i], py[i], px[kp], py[kp]);
     const surf = track.surfaces ? surfaceAt(track, centerS[i], d[i], 0.5) : null;
 
@@ -309,6 +314,7 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
 
   return {
     trackId: track.id,
+    open,
     length: totalLineLength,
     centerLength: track.length,
     step: ds,
@@ -433,8 +439,11 @@ export function computeTargetSpeedProfile(
   }
 
   // Forward acceleration pass (twice around the closed loop)
+  const openLine = Boolean(line.open);
+  if (openLine) vTarget[0] = Math.min(vTarget[0], 30); // standing start
   for (let pass = 0; pass < 2; pass += 1) {
     for (let i = 0; i < n; i += 1) {
+      if (openLine && i === 0) continue;
       const prev = (i - 1 + n) % n;
       const ds = mod(line.samples[i].s - line.samples[prev].s, line.length) || line.step;
       const vReach = Math.sqrt(vTarget[prev] * vTarget[prev] + 2 * aAccel * ds);
@@ -445,6 +454,7 @@ export function computeTargetSpeedProfile(
   // Backward braking pass (twice around the closed loop)
   for (let pass = 0; pass < 2; pass += 1) {
     for (let i = n - 1; i >= 0; i -= 1) {
+      if (openLine && i === n - 1) continue;
       const next = (i + 1) % n;
       const ds = mod(line.samples[next].s - line.samples[i].s, line.length) || line.step;
       const vSafe = Math.sqrt(vTarget[next] * vTarget[next] + 2 * aBrake * ds);
@@ -486,12 +496,14 @@ export function projectOntoOptimalLine(
 ): { index: number; s: number; distance: number; tx: number; ty: number } {
   const samples = line.samples;
   const n = samples.length;
-  let bestIdx = ((hintIndex % n) + n) % n;
+  const open = Boolean(line.open);
+  const at = (k: number): number => (open ? Math.min(n - 1, Math.max(0, k)) : ((k % n) + n) % n);
+  let bestIdx = at(hintIndex);
   let bestDist2 = Number.POSITIVE_INFINITY;
 
   const span = Math.min(n, searchRadius * 2 + 1);
   for (let offset = -searchRadius; offset <= searchRadius && offset < span; offset += 1) {
-    const idx = (bestIdx + offset + n) % n;
+    const idx = at(bestIdx + offset);
     const dx = x - samples[idx].x;
     const dy = y - samples[idx].y;
     const d2 = dx * dx + dy * dy;
@@ -515,7 +527,7 @@ export function projectOntoOptimalLine(
   }
 
   const cur = samples[bestIdx];
-  const next = samples[(bestIdx + 1) % n];
+  const next = samples[at(bestIdx + 1)];
   const segX = next.x - cur.x;
   const segY = next.y - cur.y;
   const segLen2 = segX * segX + segY * segY || 1;
@@ -526,7 +538,7 @@ export function projectOntoOptimalLine(
 
   return {
     index: bestIdx,
-    s: mod(cur.s + t * segLen, line.length),
+    s: open ? cur.s + t * segLen : mod(cur.s + t * segLen, line.length),
     distance: Math.hypot(x - px, y - py),
     tx: cur.tx,
     ty: cur.ty,

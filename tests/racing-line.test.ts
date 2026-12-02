@@ -30,12 +30,14 @@ describe('Forza-style optimal racing line & speed profile', () => {
       // 2. Shorter or equal than centreline
       expect(line.length).toBeLessThanOrEqual(line.centerLength + 1e-3);
 
-      // 3. Loop seam continuity (first vs last sample)
+      // 3. Loop seam continuity (first vs last sample) on closed circuits
       const first = line.samples[0];
       const last = line.samples[line.samples.length - 1];
       expect(Math.abs(first.d)).toBeLessThan(0.05);
       expect(Math.abs(last.d - first.d)).toBeLessThan(1.0);
-      expect(Math.hypot(last.x - first.x, last.y - first.y)).toBeLessThan(line.step * 2.2);
+      if (!track.sprint) {
+        expect(Math.hypot(last.x - first.x, last.y - first.y)).toBeLessThan(line.step * 2.2);
+      }
 
       // 4. Out-in-out & curvature reduction on corners (excluding tight chicanes where optimal line compromises)
       const maxD = track.width * 0.5 - line.margin;

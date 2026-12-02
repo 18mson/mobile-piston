@@ -39,8 +39,15 @@ export interface BuildTrackOptions {
   width: number;
   shoulder: number;
   points: Vec2[];
-  startPoint: Vec2;
-  startHeading: number;
+  /** Circuits only (sprint tracks start at `sprint.runway`) */
+  startPoint?: Vec2;
+  /** Circuits only */
+  startHeading?: number;
+  /**
+   * Makes the track a point-to-point sprint: `points` is an OPEN line (the last point does not join the first).
+   * `runway` = road length behind the start line (where the grid sits), `runout` = road left after the finish line.
+   */
+  sprint?: { runway: number; runout: number };
   gridSlots: { distance: number; lateral: number }[];
   boostPadFractions: { fraction: number; lateral: number; length: number }[];
   /** Boost pads placed by world position (resolved to the nearest point of the road) */
@@ -83,8 +90,132 @@ function pointDistance(a: Vec2, b: Vec2): number {
   return Math.hypot(b.x - a.x, b.y - a.y);
 }
 
-export function buildTrack(options: BuildTrackOptions): Track {
+function buildSprintTrack(options: BuildTrackOptions): Track {
   const points = options.points;
+  const sprint = options.sprint as { runway: number; runout: number };
+  const stepsPerSegment = 40;
+  const raw: Vec2[] = [];
+  const last = points.length - 1;
+  for (let i = 0; i < last; i += 1) {
+    // open spline: the first / last point are repeated so the road does not curl at its ends
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(last, i + 2)];
+    for (let step = 0; step < stepsPerSegment; step += 1) {
+      raw.push(catmullRom(p0, p1, p2, p3, step / stepsPerSegment));
+    }
+  }
+  raw.push(points[last]);
+
+  const rawDistances: number[] = [0];
+  for (let i = 1; i < raw.length; i += 1) {
+    rawDistances.push(rawDistances[i - 1] + pointDistance(raw[i - 1], raw[i]));
+  }
+  const total = rawDistances[raw.length - 1];
+  const count = Math.max(160, Math.round(total / 4) + 1);
+  const uniformStep = total / (count - 1);
+  const ordered: Vec2[] = [];
+  let segment = 0;
+  for (let i = 0; i < count; i += 1) {
+    const target = i * uniformStep;
+    while (segment < raw.length - 2 && rawDistances[segment + 1] < target) segment += 1;
+    const startDistance = rawDistances[segment];
+    const endDistance = rawDistances[segment + 1];
+    const t = endDistance === startDistance ? 0 : Math.min(1, (target - startDistance) / (endDistance - startDistance));
+    const a = raw[segment];
+    const b = raw[segment + 1];
+    ordered.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+  }
+
+  const samples: TrackSample[] = [];
+  for (let i = 0; i < ordered.length; i += 1) {
+    const previous = ordered[Math.max(0, i - 1)];
+    const next = ordered[Math.min(ordered.length - 1, i + 1)];
+    const txRaw = next.x - previous.x;
+    const tyRaw = next.y - previous.y;
+    const magnitude = Math.hypot(txRaw, tyRaw) || 1;
+    const tx = txRaw / magnitude;
+    const ty = tyRaw / magnitude;
+    samples.push({ x: ordered[i].x, y: ordered[i].y, tx, ty, nx: -ty, ny: tx, dist: i * uniformStep });
+  }
+
+  // NOTE: `length` is samples.length * step (like circuits) so `length / samples.length` stays the sample step everywhere.
+  // The last real sample sits at (samples.length - 1) * step; sampleAtDistance / nearestOnTrack never wrap on sprint tracks.
+  const length = samples.length * uniformStep;
+  const roadEnd = (samples.length - 1) * uniformStep;
+  const startS = sprint.runway;
+  const finishS = Math.max(startS + 100, roadEnd - sprint.runout);
+  const distanceOf = (point: Vec2): number => {
+    let best = Number.POSITIVE_INFINITY;
+    let bestDist = 0;
+    for (const sample of samples) {
+      const d = (sample.x - point.x) ** 2 + (sample.y - point.y) ** 2;
+      if (d < best) {
+        best = d;
+        bestDist = sample.dist;
+      }
+    }
+    return bestDist;
+  };
+  const surfaces: SurfaceZone[] = (options.surfaces ?? []).map((zone) => {
+    const a = distanceOf(zone.from);
+    const b = distanceOf(zone.to);
+    return {
+      kind: zone.kind,
+      start: Math.min(a, b),
+      length: Math.max(8, Math.abs(b - a)),
+      lateral: zone.lateral ?? 0,
+      halfWidth: zone.halfWidth ?? options.width / 2 + options.shoulder,
+    };
+  });
+  const startIndex = Math.min(samples.length - 1, Math.round(startS / uniformStep));
+  const startSample = samples[startIndex];
+  return {
+    id: options.id,
+    theme: options.theme ?? 'coast',
+    name: options.name,
+    subtitle: options.subtitle,
+    width: options.width,
+    shoulder: options.shoulder,
+    worldWidth: options.worldWidth,
+    worldHeight: options.worldHeight,
+    samples,
+    length,
+    sprint: true,
+    startS,
+    finishS,
+    startPoint: { x: startSample.x, y: startSample.y },
+    startHeading: Math.atan2(startSample.ty, startSample.tx),
+    boostPads: [
+      ...options.boostPadFractions.map((pad) => ({
+        distance: startS + pad.fraction * (finishS - startS),
+        lateral: pad.lateral,
+        length: pad.length,
+      })),
+      ...(options.boostPadAnchors ?? []).map((pad) => ({
+        distance: distanceOf(pad),
+        lateral: pad.lateral,
+        length: pad.length,
+      })),
+    ],
+    ...(surfaces.length > 0 ? { surfaces } : {}),
+    gridSlots: options.gridSlots,
+    attract: options.attract,
+    light: options.light ?? null,
+  };
+}
+
+/** Furthest distance a position on the road can have (open tracks stop here, circuits wrap) */
+export function roadEndDistance(track: Track): number {
+  return track.sprint ? track.length - track.length / track.samples.length : track.length;
+}
+
+export function buildTrack(options: BuildTrackOptions): Track {
+  if (options.sprint) return buildSprintTrack(options);
+  const points = options.points;
+  const startPoint = options.startPoint as Vec2;
+  const startHeading = options.startHeading as number;
   const stepsPerSegment = 72;
   const raw: Vec2[] = [];
 
@@ -125,7 +256,7 @@ export function buildTrack(options: BuildTrackOptions): Track {
   let startIndex = 0;
   let closest = Number.POSITIVE_INFINITY;
   for (let i = 0; i < resampled.length; i += 1) {
-    const d = pointDistance(resampled[i], options.startPoint);
+    const d = pointDistance(resampled[i], startPoint);
     if (d < closest) {
       closest = d;
       startIndex = i;
@@ -137,7 +268,7 @@ export function buildTrack(options: BuildTrackOptions): Track {
   const headingB = ordered[1];
   const rawHeading = Math.atan2(headingB.y - headingA.y, headingB.x - headingA.x);
   const wantsReverse =
-    Math.cos(rawHeading - options.startHeading) < 0;
+    Math.cos(rawHeading - startHeading) < 0;
   if (wantsReverse) ordered = [ordered[0], ...ordered.slice(1).reverse()];
 
   const samples: TrackSample[] = [];
@@ -219,8 +350,42 @@ export function buildTrack(options: BuildTrackOptions): Track {
 }
 
 export function sampleAtDistance(track: Track, distance: number): TrackPoint {
-  const s = mod(distance, track.length);
   const step = track.length / track.samples.length;
+  if (track.sprint) {
+    // open road: no wrapping. Before the first / after the last sample the road is extended straight along its end tangent
+    const count = track.samples.length;
+    const maxS = (count - 1) * step;
+    if (distance <= 0 || distance >= maxS) {
+      const end = distance <= 0 ? track.samples[0] : track.samples[count - 1];
+      const extra = distance <= 0 ? distance : distance - maxS;
+      return {
+        x: end.x + end.tx * extra,
+        y: end.y + end.ty * extra,
+        tx: end.tx,
+        ty: end.ty,
+        nx: end.nx,
+        ny: end.ny,
+        index: distance <= 0 ? 0 : count - 1,
+      };
+    }
+    const index = Math.min(count - 2, Math.floor(distance / step));
+    const current = track.samples[index];
+    const next = track.samples[index + 1];
+    const local = (distance - current.dist) / step;
+    const txRaw = current.tx + (next.tx - current.tx) * local;
+    const tyRaw = current.ty + (next.ty - current.ty) * local;
+    const magnitude = Math.hypot(txRaw, tyRaw) || 1;
+    return {
+      x: current.x + (next.x - current.x) * local,
+      y: current.y + (next.y - current.y) * local,
+      tx: txRaw / magnitude,
+      ty: tyRaw / magnitude,
+      nx: -tyRaw / magnitude,
+      ny: txRaw / magnitude,
+      index,
+    };
+  }
+  const s = mod(distance, track.length);
   const index = Math.floor(s / step) % track.samples.length;
   const nextIndex = (index + 1) % track.samples.length;
   const current = track.samples[index];
@@ -263,7 +428,10 @@ export function nearestOnTrack(track: Track, x: number, y: number): TrackHit {
 
   let best: TrackHit | null = null;
   const length = track.samples.length;
+  const open = Boolean(track.sprint);
   for (const startIndex of [bestIndex - 1, bestIndex]) {
+    // open road: the last sample does not join the first, so there is no segment across the seam
+    if (open && (startIndex < 0 || startIndex > length - 2)) continue;
     const a = track.samples[(startIndex + length) % length];
     const b = track.samples[(startIndex + 1) % length];
     const segX = b.x - a.x;

@@ -451,7 +451,8 @@ export default function GameApp() {
       const wantedTire = saveRef.current.selectedTire ?? 'standard';
       const tire: TireId = isTireUnlocked(wantedTire, saveRef.current) ? wantedTire : 'standard';
       const weather = { mode: saveRef.current.selectedWeather ?? 'clear', seed: randomWeatherSeed() };
-      engine.startRace(id, record, savedCam, palette, totalLaps, tire, weather);
+      const rulesMode = saveRef.current.selectedRulesMode ?? 'classic';
+      engine.startRace(id, record, savedCam, palette, totalLaps, tire, weather, rulesMode);
       window.requestAnimationFrame(() => canvasRef.current?.focus({ preventScroll: true }));
     },
     [enterFullscreenLandscape, isTouch, mp, saveRef],
@@ -659,6 +660,7 @@ export default function GameApp() {
           onSelectTrack={garage.selectTrack}
           onSelectLaps={garage.selectLaps}
           onSelectWeather={garage.selectWeather}
+          onSelectRulesMode={garage.selectRulesMode}
           onStartRace={() => startRace()}
           onOpenMultiplayer={mp.openMultiplayer}
           onRefreshRooms={mp.refreshPublicRooms}

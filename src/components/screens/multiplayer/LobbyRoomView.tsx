@@ -240,25 +240,27 @@ export default function LobbyRoomView({
             </div>
           </div>
 
-          <div className="mp-race-opt-group">
-            <span className="label">Putaran {isHost ? '(Host)' : '(Dipilih Host)'}</span>
-            <div className="lap-pills" role="group" aria-label="Jumlah putaran">
-              {LAP_OPTIONS.map((laps) => (
-                <button
-                  key={laps}
-                  type="button"
-                  className="btn btn-small lap-pill"
-                  disabled={!isHost}
-                  data-active={roomLaps === laps}
-                  aria-pressed={roomLaps === laps}
-                  aria-label={`${laps} Putaran`}
-                  onClick={() => onSelectLaps?.(laps)}
-                >
-                  {laps}
-                </button>
-              ))}
+          {!getTrack(room.trackId).sprint && (
+            <div className="mp-race-opt-group">
+              <span className="label">Putaran {isHost ? '(Host)' : '(Dipilih Host)'}</span>
+              <div className="lap-pills" role="group" aria-label="Jumlah putaran">
+                {LAP_OPTIONS.map((laps) => (
+                  <button
+                    key={laps}
+                    type="button"
+                    className="btn btn-small lap-pill"
+                    disabled={!isHost}
+                    data-active={roomLaps === laps}
+                    aria-pressed={roomLaps === laps}
+                    aria-label={`${laps} Putaran`}
+                    onClick={() => onSelectLaps?.(laps)}
+                  >
+                    {laps}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         <div className="mp-room-actions">
