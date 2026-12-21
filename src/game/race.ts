@@ -15,24 +15,26 @@ import type {
   WeatherMode,
 } from './types';
 import { AI_LIVERIES, getCar, getCarPalette } from './data/cars';
-import { nearestOnTrack, pointAtDistance, sampleAtDistance } from './track/geometry';
 import { computeAiInput, computeAiPowerUpAction } from './ai';
 import { createArcadeState, initArcadeRacers, stepArcade, type ArcadeSimState } from './arcade';
 import { resolveRacerCollisions, stepRacer, type PhysicsEnv } from './physics';
 import { getTire } from './data/tires';
 import { WeatherTimeline, type WeatherConfig, type WeatherState } from './weather';
 import { clamp, mod } from './utils';
+import { asWorldQuery } from './world/splineWorldQuery';
+import type { WorldLike, WorldQuery } from './world/worldQuery';
+import { MAT_DIRT, MAT_GRASS, MAT_SAND } from './voxel/materials';
 
 const TOTAL_LAPS = 3;
 const NEUTRAL_INPUT: PlayerInput = { steer: 0, brake: false, nitro: false, pause: false };
 
-function createRacer(config: RacerConfig, track: Track, slotIndex: number): RacerState {
-  const slot = track.gridSlots[slotIndex];
-  const sprint = Boolean(track.sprint);
+function createRacer(config: RacerConfig, world: WorldQuery, slotIndex: number): RacerState {
+  const slot = world.gridSlots[slotIndex];
+  const sprint = world.sprint;
   // sprint: the grid sits on the runway behind the start line (no wrapping round to the end of an open road)
-  const gridDistance = sprint ? Math.max(0, (track.startS ?? 0) + slot.distance) : mod(slot.distance, track.length);
-  const point = pointAtDistance(track, gridDistance, slot.lateral);
-  const sample = sampleAtDistance(track, gridDistance);
+  const gridDistance = sprint ? Math.max(0, world.startS + slot.distance) : mod(slot.distance, world.length);
+  const point = world.pointAtDistance(gridDistance, slot.lateral);
+  const sample = world.sampleAtDistance(gridDistance);
   return {
     id: config.id,
     label: config.label,
@@ -44,6 +46,9 @@ function createRacer(config: RacerConfig, track: Track, slotIndex: number): Race
     skill: config.skill,
     x: point.x,
     y: point.y,
+    z: 0,
+    vz: 0,
+    airborne: false,
     angle: Math.atan2(sample.ty, sample.tx),
     vx: 0,
     vy: 0,
@@ -53,7 +58,7 @@ function createRacer(config: RacerConfig, track: Track, slotIndex: number): Race
     drifting: false,
     lap: 0,
     s: gridDistance,
-    progress: sprint ? gridDistance : gridDistance - track.length,
+    progress: sprint ? gridDistance : gridDistance - world.length,
     startedLap: sprint,
     passedHalf: false,
     finished: false,
@@ -67,6 +72,7 @@ function createRacer(config: RacerConfig, track: Track, slotIndex: number): Race
     padCooldown: 0,
     prevX: point.x,
     prevY: point.y,
+    prevZ: 0,
     prevAngle: Math.atan2(sample.ty, sample.tx),
     wrongWay: false,
     wrongWayTime: 0,
@@ -110,6 +116,7 @@ const AI_TIRES: Record<WeatherMode, TireId[]> = {
 };
 
 export class RaceSim {
+  readonly world: WorldQuery;
   readonly track: Track;
   readonly racers: RacerState[];
   readonly player: RacerState;
@@ -118,12 +125,29 @@ export class RaceSim {
   readonly rulesMode: RaceRulesMode;
   readonly arcadeState: ArcadeSimState | null = null;
   elapsed = 0;
+  /** Debug-only (set from the opt-in world-debug bridge): prevent player auto-respawn/damage. */
+  debugGodModePlayer = false;
+  /** Debug-only top-speed override for the player; null keeps the stock car spec. */
+  debugTopSpeedOverride: number | null = null;
+  /** Explore-only surface speed caps as shares of stock top speed (V2.3). */
+  exploreGrassCapShare = 0.55;
+  exploreDirtCapShare = 0.85;
+  exploreSandCapShare = 0.65;
+  /**
+   * Optional explore-only grade drag (V3, default OFF): uphill slowdown
+   * coefficient. Deceleration = grade * factor * 100 wu/s² along the
+   * velocity direction (factor 1 at a 6% grade ≈ 6 wu/s²). Never active
+   * in circuit events and never touches AI input computation.
+   */
+  debugGradeDragFactor = 0;
   readonly weatherConfig: WeatherConfig;
   private readonly weather: WeatherTimeline;
   currentWeather: WeatherState = { rain: 0, wetness: 0 };
   tick = 0;
 
-  constructor(track: Track, playerCarId: CarId, paletteOrOptions?: CarPalette | RaceOptions) {
+  constructor(trackOrWorld: WorldLike, playerCarId: CarId, paletteOrOptions?: CarPalette | RaceOptions) {
+    this.world = asWorldQuery(trackOrWorld);
+    const track = this.world.track;
     this.track = track;
     const opts: RaceOptions =
       paletteOrOptions && 'body' in paletteOrOptions
@@ -132,7 +156,7 @@ export class RaceSim {
     this.explore = Boolean(opts.explore);
     this.rulesMode = this.explore ? 'arcade' : (opts.rulesMode ?? 'classic');
     // sprint tracks have no laps: one run from the start line to the finish line
-    this.totalLaps = track.sprint ? 1 : opts.totalLaps && opts.totalLaps >= 1 ? Math.floor(opts.totalLaps) : TOTAL_LAPS;
+    this.totalLaps = this.world.sprint ? 1 : opts.totalLaps && opts.totalLaps >= 1 ? Math.floor(opts.totalLaps) : TOTAL_LAPS;
     this.weatherConfig = opts.weather ?? { mode: 'clear', seed: 1 };
     this.weather = new WeatherTimeline(this.weatherConfig);
     this.currentWeather = this.weather.at(0);
@@ -160,7 +184,7 @@ export class RaceSim {
 
       // AI starts in front slots, human racers start together behind
       const configurations: RacerConfig[] = [...aiConfigs, ...humanConfigs];
-      this.racers = configurations.map((config, index) => createRacer(config, track, index));
+      this.racers = configurations.map((config, index) => createRacer(config, this.world, index));
       this.player = this.racers.find((r) => r.isPlayer) ?? this.racers[0];
       return;
     }
@@ -178,7 +202,7 @@ export class RaceSim {
     };
 
     if (this.explore) {
-      const solo = createRacer(playerConfig, track, 0);
+      const solo = createRacer(playerConfig, this.world, 0);
       if (opts.initialPose) {
         solo.x = opts.initialPose.x;
         solo.y = opts.initialPose.y;
@@ -189,11 +213,15 @@ export class RaceSim {
         solo.prevX = opts.initialPose.x;
         solo.prevY = opts.initialPose.y;
         solo.prevAngle = opts.initialPose.angle;
+        solo.z = this.world.groundHeightFor(solo.x, solo.y, this.world.groundHeight(solo.x, solo.y));
+        solo.prevZ = solo.z;
+        solo.vz = 0;
+        solo.airborne = false;
       }
       solo.nitro = 100;
       this.racers = [solo];
       this.player = solo;
-      this.arcadeState = createArcadeState(track);
+      this.arcadeState = createArcadeState(this.world);
       initArcadeRacers(this.racers);
       return;
     }
@@ -211,10 +239,10 @@ export class RaceSim {
       playerConfig,
     ];
     const slots = [0, 1, 2, 3, 4, 5, 6, 7];
-    this.racers = configurations.map((config, index) => createRacer(config, track, slots[index]));
+    this.racers = configurations.map((config, index) => createRacer(config, this.world, slots[index]));
     this.player = this.racers[7];
     if (this.rulesMode === 'arcade') {
-      this.arcadeState = createArcadeState(track);
+      this.arcadeState = createArcadeState(this.world);
       initArcadeRacers(this.racers);
     }
   }
@@ -227,6 +255,63 @@ export class RaceSim {
     return this.racers.every((racer) => racer.finished);
   }
 
+  private specForRacer(racer: RacerState) {
+    const base = getCar(racer.carId);
+    if (racer.isPlayer && this.debugTopSpeedOverride !== null) {
+      return { ...base, stats: { ...base.stats, topSpeed: this.debugTopSpeedOverride } };
+    }
+    return base;
+  }
+
+  private clampExploreSurfaceSpeed(racer: RacerState): void {
+    if (!this.explore) return;
+    const material = this.world.surfaceMaterialIdAt?.(racer.x, racer.y) ?? null;
+    const share =
+      material === MAT_GRASS
+        ? this.exploreGrassCapShare
+        : material === MAT_DIRT
+          ? this.exploreDirtCapShare
+          : material === MAT_SAND
+            ? this.exploreSandCapShare
+            : null;
+    if (share === null) return;
+    const cap = getCar(racer.carId).stats.topSpeed * Math.max(0.05, Math.min(1.5, share));
+    const speed = Math.hypot(racer.vx, racer.vy);
+    if (speed > cap && speed > 0) {
+      const scale = cap / speed;
+      racer.vx *= scale;
+      racer.vy *= scale;
+    }
+  }
+
+  private applyGradeDrag(racer: RacerState, dt: number): void {
+    if (!this.explore || this.debugGradeDragFactor <= 0 || dt <= 0) return;
+    const speed = Math.hypot(racer.vx, racer.vy);
+    if (speed < 5) return;
+    const dirX = racer.vx / speed;
+    const dirY = racer.vy / speed;
+    const probe = 10;
+    const hint = racer.z ?? 0;
+    const ahead = this.world.groundHeightFor(racer.x + dirX * probe, racer.y + dirY * probe, hint);
+    const behind = this.world.groundHeightFor(racer.x - dirX * probe, racer.y - dirY * probe, hint);
+    const grade = (ahead - behind) / (2 * probe);
+    if (grade <= 0) return;
+    const decel = grade * this.debugGradeDragFactor * 100 * dt;
+    const nextSpeed = Math.max(0, speed - decel);
+    const scale = nextSpeed / speed;
+    racer.vx *= scale;
+    racer.vy *= scale;
+  }
+
+  private applyGodMode(racer: RacerState): void {
+    if (!this.debugGodModePlayer || !racer.isPlayer) return;
+    if (racer.maxHp !== undefined) racer.hp = racer.maxHp;
+    racer.wreckTimer = 0;
+    racer.stunTimer = 0;
+    racer.stuckTime = 0;
+    racer.corridorTime = 0;
+  }
+
   update(dt: number, inputOrMap: PlayerInput | Map<string, PlayerInput>): void {
     this.elapsed += dt;
     this.tick += 1;
@@ -237,20 +322,52 @@ export class RaceSim {
       const racer = this.player;
       racer.prevX = racer.x;
       racer.prevY = racer.y;
+      racer.prevZ = racer.z ?? 0;
       racer.prevAngle = racer.angle;
-      const spec = getCar(racer.carId);
+      const spec = this.specForRacer(racer);
       const exploreInput = inputOrMap instanceof Map ? (inputOrMap.get(racer.id) ?? NEUTRAL_INPUT) : inputOrMap;
       const stepExploreInput = this.arcadeState ? { ...exploreInput, nitro: false } : exploreInput;
-      stepRacer(racer, spec, this.track, stepExploreInput, dt, { wetness: 0, tire: getTire(racer.tire) });
+      stepRacer(racer, spec, this.world, stepExploreInput, dt, { wetness: 0, tire: getTire(racer.tire) });
       if (this.arcadeState) {
         racer.nitro = 0;
-        stepArcade(this.arcadeState, this.racers, new Map([[racer.id, stepExploreInput]]), this.track, dt, this.tick);
+        stepArcade(this.arcadeState, this.racers, new Map([[racer.id, stepExploreInput]]), this.world, dt, this.tick);
+        this.applyGodMode(racer);
       }
+      this.clampExploreSurfaceSpeed(racer);
+      this.applyGradeDrag(racer, dt);
       racer.wrongWay = false;
       racer.wrongWayTime = 0;
-      racer.stuckTime = 0;
+      // Explore stuck respawn (W9): recover to the nearest road point when
+      // wedged (off-road exploration has no race reset otherwise).
+      if (Math.hypot(racer.vx, racer.vy) < 5) {
+        racer.stuckTime += dt;
+      } else {
+        racer.stuckTime = Math.max(0, racer.stuckTime - dt * 2);
+      }
+      if (!this.debugGodModePlayer && racer.stuckTime > 2.6) {
+        const hit = this.world.nearestRoadPoint(racer.x, racer.y);
+        const point = this.world.pointAtDistance(hit.s, clamp(hit.side, -6, 6));
+        const sample = this.world.sampleAtDistance(hit.s);
+        racer.x = point.x;
+        racer.y = point.y;
+        racer.z = this.world.groundHeightFor(point.x, point.y, racer.z ?? 0);
+        racer.vz = 0;
+        racer.airborne = false;
+        racer.angle = Math.atan2(sample.ty, sample.tx);
+        racer.vx = sample.tx * 44;
+        racer.vy = sample.ty * 44;
+        racer.s = hit.s;
+        racer.stuckTime = 0;
+        racer.yawRate = 0;
+        racer.longAccel = 0;
+        racer.recovery = 0;
+      }
       if (!this.arcadeState && !racer.nitroActive) {
         racer.nitro = Math.min(100, racer.nitro + dt * 10);
+      }
+      if ((this.world.checkpointGateCount ?? 0) > 0) {
+        const hit = this.world.nearestRoadPoint(racer.x, racer.y);
+        this.world.advanceProgress(racer, racer.s, hit, this.elapsed, this.totalLaps);
       }
       return;
     }
@@ -260,17 +377,18 @@ export class RaceSim {
     for (const racer of this.racers) {
       racer.prevX = racer.x;
       racer.prevY = racer.y;
+      racer.prevZ = racer.z ?? 0;
       racer.prevAngle = racer.angle;
       previous.set(racer.id, racer.s);
       // circuits: a finished car stops where it is. Sprints: it rolls out and brakes (so it does not block the cars behind)
-      if (racer.finished && !this.track.sprint) continue;
+      if (racer.finished && !this.world.sprint) continue;
 
       const isHuman = racer.isHuman ?? racer.isPlayer;
       let input = racer.finished
-        ? computeAiInput(racer, this.racers, this.track, this.elapsed)
+        ? computeAiInput(racer, this.racers, this.world, this.elapsed)
         : isHuman
           ? (inputOrMap instanceof Map ? (inputOrMap.get(racer.id) ?? NEUTRAL_INPUT) : inputOrMap)
-          : computeAiInput(racer, this.racers, this.track, this.elapsed);
+          : computeAiInput(racer, this.racers, this.world, this.elapsed);
       if (this.arcadeState) {
         input = { ...input, nitro: false };
         if (!isHuman && !racer.finished && computeAiPowerUpAction(racer, this.racers)) {
@@ -278,9 +396,10 @@ export class RaceSim {
         }
       }
       arcadeInputs.set(racer.id, input);
-      const spec = getCar(racer.carId);
+      const godPlayer = this.debugGodModePlayer && racer.isPlayer;
+      const spec = this.specForRacer(racer);
       const env: PhysicsEnv = { wetness, tire: getTire(racer.tire) };
-      stepRacer(racer, spec, this.track, input, dt, env);
+      stepRacer(racer, spec, this.world, input, dt, env);
 
       if (racer.finished) {
         racer.stuckTime = 0;
@@ -290,89 +409,71 @@ export class RaceSim {
         racer.stuckTime = Math.max(0, racer.stuckTime - dt * 2);
       }
 
-      if (racer.stuckTime > 2.6) {
-        const hit = nearestOnTrack(this.track, racer.x, racer.y);
-        const point = pointAtDistance(this.track, hit.s, clamp(hit.side, -6, 6));
-        racer.x = point.x;
-        racer.y = point.y;
-        const sample = sampleAtDistance(this.track, hit.s);
-        racer.angle = Math.atan2(sample.ty, sample.tx);
-        racer.vx = sample.tx * 44;
-        racer.vy = sample.ty * 44;
+      if (!godPlayer && racer.stuckTime > 2.6) {
+        const respawn = this.world.getRespawnPose?.(racer);
+        if (respawn) {
+          racer.x = respawn.x;
+          racer.y = respawn.y;
+          racer.z = respawn.z;
+          racer.vz = 0;
+          racer.airborne = false;
+          racer.angle = respawn.angle;
+          racer.vx = Math.cos(respawn.angle) * 44;
+          racer.vy = Math.sin(respawn.angle) * 44;
+          racer.s = respawn.s;
+        } else {
+          const hit = this.world.nearestRoadPoint(racer.x, racer.y);
+          const point = this.world.pointAtDistance(hit.s, clamp(hit.side, -6, 6));
+          racer.x = point.x;
+          racer.y = point.y;
+          const sample = this.world.sampleAtDistance(hit.s);
+          racer.angle = Math.atan2(sample.ty, sample.tx);
+          racer.vx = sample.tx * 44;
+          racer.vy = sample.ty * 44;
+        }
         racer.yawRate = 0;
         racer.longAccel = 0;
         racer.recovery = 0;
         racer.stuckTime = 0;
         racer.impact = 0.5;
       }
+
+      // Corridor-warn (W5 world events): warn by staying outside, then
+      // respawn onto the nearest route point after a grace period.
+      if (this.world.boundaryMode === 'corridor-warn' && !racer.finished && !godPlayer) {
+        const hit = this.world.nearestRoadPoint(racer.x, racer.y);
+        const halfW = this.world.corridorHalfWidthWu ?? 150;
+        if (Math.abs(hit.side) > halfW) {
+          racer.corridorTime = (racer.corridorTime ?? 0) + dt;
+          if (racer.corridorTime > 3) {
+            const sample = this.world.sampleAtDistance(hit.s);
+            racer.x = hit.x;
+            racer.y = hit.y;
+            racer.z = this.world.groundHeightFor(hit.x, hit.y, racer.z ?? 0);
+            racer.vz = 0;
+            racer.airborne = false;
+            racer.angle = Math.atan2(sample.ty, sample.tx);
+            racer.vx = sample.tx * 44;
+            racer.vy = sample.ty * 44;
+            racer.s = hit.s;
+            racer.corridorTime = 0;
+            racer.stuckTime = 0;
+          }
+        } else {
+          racer.corridorTime = 0;
+        }
+      }
     }
 
     resolveRacerCollisions(this.racers);
     if (this.arcadeState) {
-      stepArcade(this.arcadeState, this.racers, arcadeInputs, this.track, dt, this.tick);
+      stepArcade(this.arcadeState, this.racers, arcadeInputs, this.world, dt, this.tick);
     }
+    this.applyGodMode(this.player);
 
     for (const racer of this.racers) {
-      const hit = nearestOnTrack(this.track, racer.x, racer.y);
-      if (this.track.sprint) {
-        racer.s = hit.s;
-        if (racer.finished) continue;
-        racer.progress = racer.s;
-        const finishS = this.track.finishS ?? this.track.length;
-        if (racer.s >= finishS) {
-          // interpolate the crossing instant between the last two steps
-          const before = previous.get(racer.id) ?? racer.s;
-          const span = racer.s - before;
-          const frac = span > 1e-6 ? clamp((finishS - before) / span, 0, 1) : 1;
-          const crossTime = this.elapsed - (1 - frac) / 120;
-          const runMs = Math.max(1, Math.round((crossTime - racer.lapStartTime) * 1000));
-          racer.lapTimes.push(runMs);
-          racer.lastLapMs = runMs;
-          racer.bestLapMs = runMs;
-          racer.lap = 1;
-          racer.finished = true;
-          racer.finishTime = crossTime;
-          racer.progress = finishS;
-        }
-        continue;
-      }
-      if (racer.finished) continue;
-      racer.s = hit.s;
-      const before = previous.get(racer.id) ?? racer.s;
-      if (!racer.passedHalf && racer.s > this.track.length * 0.52) {
-        racer.passedHalf = true;
-      }
-
-      const crossedLine =
-        before > this.track.length * 0.78 &&
-        racer.s < this.track.length * 0.22;
-
-      if (crossedLine && !racer.startedLap) {
-        racer.startedLap = true;
-        racer.lapStartTime = this.elapsed;
-        racer.passedHalf = false;
-      } else if (crossedLine && racer.passedHalf) {
-        const lapSeconds = this.elapsed - racer.lapStartTime;
-        const lapMs = Math.max(1, Math.round(lapSeconds * 1000));
-        racer.lapTimes.push(lapMs);
-        racer.lastLapMs = lapMs;
-        racer.bestLapMs = racer.bestLapMs == null ? lapMs : Math.min(racer.bestLapMs, lapMs);
-        racer.lapStartTime = this.elapsed;
-        racer.passedHalf = false;
-        racer.lap += 1;
-
-        if (racer.lap >= this.totalLaps) {
-          racer.finished = true;
-          racer.finishTime = this.elapsed;
-          racer.progress = this.totalLaps * this.track.length;
-        }
-      }
-
-      if (!racer.finished) {
-        racer.progress = racer.startedLap
-          ? racer.lap * this.track.length + racer.s
-          : racer.s - this.track.length;
-      }
+      const hit = this.world.nearestRoadPoint(racer.x, racer.y);
+      this.world.advanceProgress(racer, previous.get(racer.id) ?? racer.s, hit, this.elapsed, this.totalLaps);
     }
   }
 
@@ -386,13 +487,14 @@ export class RaceSim {
     for (const racer of this.racers) {
       racer.prevX = racer.x;
       racer.prevY = racer.y;
+      racer.prevZ = racer.z ?? 0;
       racer.prevAngle = racer.angle;
       racer.finished = false;
-      const input = computeAiInput(racer, this.racers, this.track, this.elapsed);
-      const spec = getCar(racer.carId);
+      const input = computeAiInput(racer, this.racers, this.world, this.elapsed);
+      const spec = this.specForRacer(racer);
       const env: PhysicsEnv = { wetness, tire: getTire(racer.tire) };
-      stepRacer(racer, spec, this.track, input, dt, env);
-      racer.s = nearestOnTrack(this.track, racer.x, racer.y).s;
+      stepRacer(racer, spec, this.world, input, dt, env);
+      racer.s = this.world.nearestRoadPoint(racer.x, racer.y).s;
     }
 
     resolveRacerCollisions(this.racers);
@@ -436,9 +538,12 @@ export class RaceSim {
 
   resetPlayerCar(): void {
     const racer = this.player;
-    const hit = nearestOnTrack(this.track, racer.x, racer.y);
+    const hit = this.world.nearestRoadPoint(racer.x, racer.y);
     racer.x = hit.x;
     racer.y = hit.y;
+    racer.z = this.world.groundHeightFor(hit.x, hit.y, this.world.groundHeight(hit.x, hit.y));
+    racer.vz = 0;
+    racer.airborne = false;
     racer.angle = Math.atan2(hit.ty, hit.tx);
     racer.vx = 0;
     racer.vy = 0;
@@ -447,6 +552,7 @@ export class RaceSim {
     racer.recovery = 0;
     racer.prevX = hit.x;
     racer.prevY = hit.y;
+    racer.prevZ = racer.z;
     racer.prevAngle = racer.angle;
     racer.wrongWay = false;
     racer.wrongWayTime = 0;
@@ -464,6 +570,12 @@ export class RaceSim {
     const ranked = this.ranked();
     const playerPosition = ranked.findIndex((racer) => racer.isPlayer) + 1;
     const isArcade = this.rulesMode === 'arcade';
+    const gateInfo = this.world.getNextGateInfo?.(this.player) ?? null;
+    const gateDx = gateInfo ? gateInfo.x - this.player.x : 0;
+    const gateDy = gateInfo ? gateInfo.y - this.player.y : 0;
+    const gateBearing = gateInfo
+      ? Math.atan2(Math.sin(Math.atan2(gateDy, gateDx) - this.player.angle), Math.cos(Math.atan2(gateDy, gateDx) - this.player.angle))
+      : undefined;
     return {
       mode,
       countdown,
@@ -478,6 +590,18 @@ export class RaceSim {
       lastLapMs: this.player.lastLapMs,
       playerFinished: this.player.finished,
       wrongWay: Boolean(this.player.wrongWay),
+      gateCount: this.world.checkpointGateCount,
+      nextGateIndex: this.world.checkpointGateCount ? (this.player.nextGate ?? 0) : undefined,
+      offCorridor:
+        this.world.boundaryMode === 'corridor-warn'
+          ? Math.abs(this.world.nearestRoadPoint(this.player.x, this.player.y).side) >
+            (this.world.corridorHalfWidthWu ?? 150)
+          : undefined,
+      nextGateX: gateInfo?.x,
+      nextGateY: gateInfo?.y,
+      nextGateS: gateInfo?.s,
+      nextGateBearingRad: gateBearing,
+      nextGateDistanceWu: gateInfo ? Math.hypot(gateDx, gateDy) : undefined,
       weather: { rain: this.currentWeather.rain, wetness: this.currentWeather.wetness },
       rulesMode: this.rulesMode,
       ...(isArcade
@@ -506,6 +630,7 @@ export class RaceSim {
         y: racer.y,
         s: racer.s,
         angle: racer.angle,
+        nextGate: racer.nextGate,
       })),
     };
   }

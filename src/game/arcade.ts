@@ -1,5 +1,6 @@
 import { POWERUP_ORDER } from './data/powerups';
-import { nearestOnTrack, pointAtDistance } from './track/geometry';
+import { asWorldQuery } from './world/splineWorldQuery';
+import type { WorldLike } from './world/worldQuery';
 import type {
   ArcadeFxEvent,
   ArcadeMine,
@@ -8,7 +9,6 @@ import type {
   PlayerInput,
   PowerUpId,
   RacerState,
-  Track,
 } from './types';
 import { clamp } from './utils';
 
@@ -29,9 +29,9 @@ export interface ArcadeSimState {
   nextId: number;
 }
 
-export function createArcadeState(track: Track): ArcadeSimState {
+export function createArcadeState(trackOrWorld: WorldLike): ArcadeSimState {
   return {
-    pickups: generateTrackPickups(track),
+    pickups: generateTrackPickups(trackOrWorld),
     projectiles: [],
     mines: [],
     fxQueue: [],
@@ -53,18 +53,19 @@ export function initArcadeRacers(racers: RacerState[]): void {
   }
 }
 
-export function generateTrackPickups(track: Track): ArcadePickup[] {
+export function generateTrackPickups(trackOrWorld: WorldLike): ArcadePickup[] {
+  const world = asWorldQuery(trackOrWorld);
   const pickups: ArcadePickup[] = [];
-  const totalDist = track.sprint ? (track.finishS ?? track.length) : track.length;
-  const rows = track.sprint ? 7 : 5;
-  const laneOffsets = [-track.width * 0.28, 0, track.width * 0.28];
+  const totalDist = world.sprint ? (world.finishS ?? world.length) : world.length;
+  const rows = world.sprint ? 7 : 5;
+  const laneOffsets = [-world.width * 0.28, 0, world.width * 0.28];
   let id = 1;
 
   for (let row = 0; row < rows; row += 1) {
     const frac = 0.09 + (row / Math.max(1, rows - 1)) * 0.81;
     const s = totalDist * frac;
     for (let lane = 0; lane < laneOffsets.length; lane += 1) {
-      const pt = pointAtDistance(track, s, laneOffsets[lane]);
+      const pt = world.pointAtDistance(s, laneOffsets[lane]);
       const powerUp = POWERUP_ORDER[(row * 3 + lane) % POWERUP_ORDER.length];
       pickups.push({
         id: id++,
@@ -138,6 +139,7 @@ function fireSelectedPowerUp(
   state: ArcadeSimState,
   racer: RacerState,
   racers: RacerState[],
+  world: ReturnType<typeof asWorldQuery>,
 ): void {
   const slots = racer.powerUps;
   if (!slots || slots.length === 0) return;
@@ -166,6 +168,7 @@ function fireSelectedPowerUp(
     }
     case 'barge': {
       state.fxQueue.push({ kind: 'barge', x: racer.x, y: racer.y, racerId: racer.id });
+      world.onExplosion?.(racer.x, racer.y, racer.z ?? 0, 18, 1.5);
       for (const other of racers) {
         if (other.id === racer.id || other.finished || (other.wreckTimer ?? 0) > 0) continue;
         const dx = other.x - racer.x;
@@ -216,10 +219,11 @@ export function stepArcade(
   state: ArcadeSimState,
   racers: RacerState[],
   inputs: Map<string, PlayerInput>,
-  track: Track,
+  trackOrWorld: WorldLike,
   dt: number,
   tick: number,
 ): void {
+  const world = asWorldQuery(trackOrWorld);
   // 1. Update racer timers & handle wreck respawn
   for (const r of racers) {
     if ((r.shieldTimer ?? 0) > 0) r.shieldTimer = Math.max(0, (r.shieldTimer ?? 0) - dt);
@@ -229,7 +233,7 @@ export function stepArcade(
     if ((r.wreckTimer ?? 0) > 0) {
       r.wreckTimer = Math.max(0, (r.wreckTimer ?? 0) - dt);
       if (r.wreckTimer === 0) {
-        const hit = nearestOnTrack(track, r.x, r.y);
+        const hit = world.nearestRoadPoint(r.x, r.y);
         r.x = hit.x;
         r.y = hit.y;
         r.angle = Math.atan2(hit.ty, hit.tx);
@@ -251,7 +255,7 @@ export function stepArcade(
       r.activeSlot = ((r.activeSlot ?? 0) + 1) % slots.length;
     }
     if (input.firePowerUp && slots.length > 0) {
-      fireSelectedPowerUp(state, r, racers);
+      fireSelectedPowerUp(state, r, racers, world);
     }
   }
 
@@ -308,6 +312,7 @@ export function stepArcade(
     }
     if (hitRacer) {
       state.fxQueue.push({ kind: 'explosion', x: proj.x, y: proj.y, racerId: hitRacer.id });
+      world.onExplosion?.(proj.x, proj.y, hitRacer.z ?? 0, 14, 1.5);
       applyArcadeDamage(
         state,
         hitRacer,
@@ -319,9 +324,9 @@ export function stepArcade(
       continue;
     }
 
-    const trackHit = nearestOnTrack(track, proj.x, proj.y);
-    if (trackHit.distance > track.width * 0.58) {
+    if (world.isProjectileBlocked(proj.x, proj.y, 0)) {
       state.fxQueue.push({ kind: 'explosion', x: proj.x, y: proj.y });
+      world.onExplosion?.(proj.x, proj.y, 0, 12, 1.5);
       continue;
     }
     remainingProjectiles.push(proj);
@@ -345,6 +350,7 @@ export function stepArcade(
     }
     if (triggeredBy) {
       state.fxQueue.push({ kind: 'explosion', x: mine.x, y: mine.y, racerId: triggeredBy.id });
+      world.onExplosion?.(mine.x, mine.y, triggeredBy.z ?? 0, 16, 2.0);
       applyArcadeDamage(
         state,
         triggeredBy,

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { CarId, CarPalette, RacerState } from '../types';
-import { ROAD_Y, toSceneX, toSceneZ } from './constants';
+import { ROAD_Y, WORLD_SCALE, toSceneX, toSceneZ } from './constants';
 import { createGlassMaterial, syncGlassSunLocal } from './glassMaterial';
 import { GREENHOUSE } from './greenhouse';
 import { buildAccessories, type AccessoryHandle } from './accessories';
@@ -9,13 +9,15 @@ import { buildCompactCab } from './cars/models/compactCab';
 import { buildCoupeRacer } from './cars/models/coupeRacer';
 import { buildFormulaCar } from './cars/models/formula';
 import { buildKing } from './cars/models/king';
+import { buildVoxelCarFromLoft } from './cars/voxel/autoVoxel';
+import { buildMcqueenFromModel } from './cars/voxel/mcqueenModel';
 import { buildPrototypeRacer } from './cars/models/prototypeRacer';
 import { buildSally } from './cars/models/sally';
 import { OUTLINE_COLOR, createToonMaterial, getToonRamp } from './cars/primitives';
 import { addDropShadow, createTopdownPlayerBorder } from './cars/trimAndDecals';
 import type { CarBuildContext, CarMaterials, WheelRef } from './cars/types';
 
-function createCarMaterials(carId: CarId, palette: CarPalette): CarMaterials {
+export function createCarMaterials(carId: CarId, palette: CarPalette): CarMaterials {
   const body = createToonMaterial(palette.body);
   const shade = createToonMaterial(palette.shade);
   const darkTrim = createToonMaterial('#2e3742');
@@ -41,8 +43,12 @@ function createCarMaterials(carId: CarId, palette: CarPalette): CarMaterials {
   };
 }
 
-const CAR_BUILDERS: Record<CarId, (ctx: CarBuildContext) => void> = {
-  mcqueen: (ctx) => buildCoupeRacer(ctx, 'mcqueen'),
+// Fase C rollout: every car renders as voxels. McQueen uses its sculpted
+// builder; the rest are auto-voxelized from their loft geometry (the loft
+// builders remain as the shape source until Fase E spec extraction).
+const LOFT_BUILDERS: Record<CarId, (ctx: CarBuildContext) => void> = {
+  // McQueen: sculpted-by-hand voxel model converted from the drububu OBJ
+  mcqueen: buildMcqueenFromModel,
   sally: buildSally,
   chick: (ctx) => buildCoupeRacer(ctx, 'chick'),
   doc: (ctx) => buildCoupeRacer(ctx, 'doc'),
@@ -57,6 +63,15 @@ const CAR_BUILDERS: Record<CarId, (ctx: CarBuildContext) => void> = {
   finn: (ctx) => buildCoupeRacer(ctx, 'finn'),
   shu: buildPrototypeRacer,
   king: buildKing,
+};
+
+const CAR_BUILDERS: Record<CarId, (ctx: CarBuildContext) => void> = {
+  ...Object.fromEntries(
+    Object.entries(LOFT_BUILDERS).map(([id, loft]) => [
+      id,
+      id === 'mcqueen' ? loft : (ctx: CarBuildContext) => buildVoxelCarFromLoft(ctx, loft),
+    ]),
+  ) as Record<CarId, (ctx: CarBuildContext) => void>,
 };
 
 export class CarView {
@@ -135,13 +150,16 @@ export class CarView {
     interpY?: number,
     interpAngle?: number,
     offroad = false,
+    interpZ?: number,
+    pitchRad = 0,
   ): void {
     this.group.visible = true;
     const posX = interpX ?? racer.x;
     const posY = interpY ?? racer.y;
+    const posZ = interpZ ?? racer.z ?? 0;
     const angle = interpAngle ?? racer.angle;
 
-    this.group.position.set(toSceneX(posX), ROAD_Y + 0.03, toSceneZ(posY));
+    this.group.position.set(toSceneX(posX), ROAD_Y + 0.03 + posZ * WORLD_SCALE, toSceneZ(posY));
     this.group.rotation.y = -angle;
     this.syncGlassSun();
 
@@ -156,7 +174,13 @@ export class CarView {
     }
 
     const steerAmount = racer.steer * Math.min(1.2, speed / 55);
-    this.body.rotation.z = THREE.MathUtils.lerp(this.body.rotation.z, -steerAmount * 0.12, Math.min(1, dt * 10));
+    // Cosmetic only (V3): slope pitch from the caller plus steer lean.
+    // Positive pitchRad pitches the nose up a climb.
+    this.body.rotation.z = THREE.MathUtils.lerp(
+      this.body.rotation.z,
+      -steerAmount * 0.12 + pitchRad,
+      Math.min(1, dt * 10),
+    );
     this.body.rotation.x = THREE.MathUtils.lerp(this.body.rotation.x, racer.nitroActive ? -0.05 : 0, Math.min(1, dt * 8));
 
     this.elapsed += dt;

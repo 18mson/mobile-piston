@@ -5,12 +5,24 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
+    "dev:debug": "node scripts/dev-debug.mjs",
     "build": "next build",
     "start": "next start --hostname 127.0.0.1",
     "server": "tsx server/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs",
+    "world:extract": "tsx tools/world/extractMasks.ts",
+    "world:curate": "tsx tools/world/curateGraph.ts",
+    "world:curate-v4": "tsx tools/world/curateGraphV4.ts",
+    "world:graph-report": "tsx tools/world/graphReport.ts",
+    "graph:report": "tsx tools/world/graphReport.ts",
+    "world:verify": "tsx tools/world/verifyWorld.ts",
+    "world:report": "tsx tools/world/report.ts",
+    "world:checks": "tsx tools/world/reportChecks.ts",
+    "world:top-verify": "tsx tools/world/verifyTopdown.ts",
+    "world:report-profile": "tsx tools/world/reportProfile.ts",
+    "world:debug-bundle-check": "node scripts/check-debug-bundle.mjs",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
@@ -32,6 +44,7 @@
     "@types/react-dom": "^19.2.0",
     "@types/three": "^0.187.0",
     "playwright-core": "1.65.1",
+    "sharp": "^0.35.5",
     "typescript": "5.9.3",
     "vitest": "3.2.4"
   },

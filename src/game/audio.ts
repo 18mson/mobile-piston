@@ -1,4 +1,44 @@
 import { clamp } from './utils';
+import { MAT_POND, MAT_RIVERBED, MAT_SEA } from './voxel/materials';
+
+/**
+ * Ambient mix (W11): wind rises with speed, altitude and rain; river
+ * level rises as the nearest water surface approaches. Pure math so it
+ * can be unit-tested without an AudioContext.
+ */
+export function ambientMix(
+  speedWu: number,
+  heightWu: number,
+  nearestWaterWu: number,
+  rain: number,
+): { wind: number; river: number } {
+  const wind = clamp(0.1 + speedWu / 900 + Math.max(0, heightWu) / 160 + clamp(rain, 0, 1) * 0.25, 0, 0.8);
+  const river = Number.isFinite(nearestWaterWu) ? clamp(1 - nearestWaterWu / 260, 0, 1) * 0.8 : 0;
+  return { wind, river };
+}
+
+/** Distance (wu) to the nearest pond/sea/riverbed column within maxDistWu, or Infinity. */
+export function nearestWaterDistanceWu(
+  grid: { colsX: number; colsY: number; materials: Uint8Array },
+  x: number,
+  y: number,
+  maxDistWu = 280,
+): number {
+  const maxCols = Math.ceil(maxDistWu / 2);
+  const cx0 = Math.floor(x / 2);
+  const cy0 = Math.floor(y / 2);
+  let best = Infinity;
+  for (let cy = Math.max(0, cy0 - maxCols); cy <= Math.min(grid.colsY - 1, cy0 + maxCols); cy += 1) {
+    const row = cy * grid.colsX;
+    for (let cx = Math.max(0, cx0 - maxCols); cx <= Math.min(grid.colsX - 1, cx0 + maxCols); cx += 1) {
+      const mat = grid.materials[row + cx];
+      if (mat !== MAT_POND && mat !== MAT_SEA && mat !== MAT_RIVERBED) continue;
+      const d = Math.hypot((cx + 0.5) * 2 - x, (cy + 0.5) * 2 - y);
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
 
 export type ImpactKind = 'wall' | 'car';
 
@@ -29,6 +69,8 @@ export class GameAudio {
   private nitroGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
   private wetHissGain: GainNode | null = null;
+  private windGain: GainNode | null = null;
+  private riverGain: GainNode | null = null;
   private softNoise: AudioBuffer | null = null;
   private whiteNoise: AudioBuffer | null = null;
   private muted = false;
@@ -173,6 +215,34 @@ export class GameAudio {
       this.wetHissGain.connect(this.master);
       hissSource.start();
 
+      // Ambient wind (soft noise, lowpass) + river (white noise, bandpass) — W11.
+      const windSource = this.context.createBufferSource();
+      windSource.buffer = this.softNoise;
+      windSource.loop = true;
+      const windFilter = this.context.createBiquadFilter();
+      windFilter.type = 'lowpass';
+      windFilter.frequency.value = 420;
+      this.windGain = this.context.createGain();
+      this.windGain.gain.value = 0;
+      windSource.connect(windFilter);
+      windFilter.connect(this.windGain);
+      this.windGain.connect(this.master);
+      windSource.start();
+
+      const riverSource = this.context.createBufferSource();
+      riverSource.buffer = this.whiteNoise;
+      riverSource.loop = true;
+      const riverFilter = this.context.createBiquadFilter();
+      riverFilter.type = 'bandpass';
+      riverFilter.frequency.value = 900;
+      riverFilter.Q.value = 0.6;
+      this.riverGain = this.context.createGain();
+      this.riverGain.gain.value = 0;
+      riverSource.connect(riverFilter);
+      riverFilter.connect(this.riverGain);
+      this.riverGain.connect(this.master);
+      riverSource.start();
+
       const nitroSource = this.context.createBufferSource();
       nitroSource.buffer = soft;
       nitroSource.loop = true;
@@ -239,6 +309,8 @@ export class GameAudio {
       this.rumbleGain?.gain.setTargetAtTime(0, now, 0.05);
       this.rainGain?.gain.setTargetAtTime(0, now, 0.2);
       this.wetHissGain?.gain.setTargetAtTime(0, now, 0.1);
+      this.windGain?.gain.setTargetAtTime(0, now, 0.2);
+      this.riverGain?.gain.setTargetAtTime(0, now, 0.2);
       this.wasDrifting = false;
       this.wasOffroad = false;
     }
@@ -293,6 +365,14 @@ export class GameAudio {
     const w = racing ? clamp(wetness, 0, 1) : 0;
     this.rainGain.gain.setTargetAtTime(r > 0.03 ? 0.012 + r * 0.05 : 0, now, 0.25);
     this.wetHissGain.gain.setTargetAtTime(w > 0.15 ? w * clamp(speedRatio, 0, 1.1) * 0.05 : 0, now, 0.12);
+  }
+
+  /** World ambience (W11): wind + nearby river. Call throttled from the engine. */
+  updateAmbient(wind: number, river: number, active: boolean): void {
+    if (!this.context || !this.windGain || !this.riverGain) return;
+    const now = this.context.currentTime;
+    this.windGain.gain.setTargetAtTime(active ? clamp(wind, 0, 1) * 0.05 : 0, now, 0.3);
+    this.riverGain.gain.setTargetAtTime(active ? clamp(river, 0, 1) * 0.06 : 0, now, 0.3);
   }
 
   /** Distant rolling thunder, for heavy rain. */

@@ -12,6 +12,7 @@ import {
   type PublicRoomInfo,
 } from '../../game/net/roomDirectory';
 import { getTrack } from '../../game/track/tracks';
+import { worldEventHashMatches } from '../../game/world/eventRegistry';
 import type {
   RaceResults,
   RaceSnapshot,
@@ -148,6 +149,11 @@ export function useMultiplayerController({
       onRaceStarted: (payload) => {
         const engine = engineRef.current;
         if (!engine) return;
+        // W13 handshake: refuse desynced world-event builds outright.
+        if (!worldEventHashMatches(payload.trackId, payload.worldHash)) {
+          setMpError('Versi dunia event tidak cocok dengan host. Perbarui aplikasi lalu coba lagi.');
+          return;
+        }
         if (isTouch) void enterFullscreenLandscape();
         const savedCam = saveRef.current.cameraMode ?? 'top';
         const track = getTrack(payload.trackId);

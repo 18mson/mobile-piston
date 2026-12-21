@@ -1,0 +1,401 @@
+{
+  "profile": "L",
+  "voxelScale": {
+    "pxToWu": 8,
+    "voxelWu": 4,
+    "heightScale": 1,
+    "mountainPeakWu": 800,
+    "roadWidthWu": {
+      "dirt": 64,
+      "asphaltCarriageway": 96,
+      "asphaltLane": 32
+    }
+  },
+  "world": {
+    "widthWu": 20608,
+    "heightWu": 11592,
+    "westEastAt244WuPerSecSec": 84.46
+  },
+  "gridFormula": {
+    "colsX": 5152,
+    "colsY": 2898,
+    "columns": 14930496,
+    "typedArrayBytes": 59721984,
+    "typedArrayMiB": 56.96
+  },
+  "graph": {
+    "nodes": 3114,
+    "edges": 3169,
+    "mergedDegreeTwoEdges": 329
+  },
+  "eventLengths": {
+    "baselineS": {
+      "highway-dash": {
+        "routeLengthWu": 4817,
+        "trackLengthWu": 4967,
+        "trackWidthWu": 78.35
+      },
+      "touge-utara": {
+        "routeLengthWu": 10835,
+        "trackLengthWu": 10719,
+        "trackWidthWu": 89.08
+      },
+      "grand-tour": {
+        "routeLengthWu": 19382,
+        "trackLengthWu": 18977,
+        "trackWidthWu": 44
+      }
+    },
+    "selected": {
+      "highway-dash": {
+        "routeLengthWu": 19268,
+        "trackLengthWu": 18956,
+        "trackWidthWu": 96
+      },
+      "touge-utara": {
+        "routeLengthWu": 43342,
+        "trackLengthWu": 41965,
+        "trackWidthWu": 72.14
+      },
+      "grand-tour": {
+        "routeLengthWu": 77527,
+        "trackLengthWu": 74997,
+        "trackWidthWu": 64
+      }
+    }
+  },
+  "acceptanceFormula": {
+    "travelTime75To120Sec": true,
+    "typedArrayAtMost70MiB": true
+  },
+  "fullVoxelize": {
+    "voxelizeMs": 1778,
+    "colsX": 5152,
+    "colsY": 2898,
+    "columns": 14930496,
+    "worldWidthWu": 20608,
+    "worldHeightWu": 11592,
+    "typedArrayBytes": 59721984,
+    "typedArrayMiB": 56.96,
+    "memoryBytesIncludingProps": 59840064,
+    "maxLevel": 212,
+    "uint8Overflow": false,
+    "heightRangeWu": {
+      "min": -4,
+      "max": 800,
+      "span": 804
+    },
+    "roadFlagCount": 1108014,
+    "props": 1230,
+    "overlayAlignment": {
+      "acceptanceDeltaRefPx": 12,
+      "allWithinTarget": true,
+      "points": [
+        {
+          "id": "northwest",
+          "feature": "water",
+          "refPx": {
+            "x": 40,
+            "y": 308
+          },
+          "metric": "mask-iou-argmax",
+          "iouAtZero": 1,
+          "bestOffsetRefPx": {
+            "x": 0,
+            "y": 0,
+            "magnitude": 0
+          },
+          "bestIou": 1
+        },
+        {
+          "id": "northeast",
+          "feature": "road",
+          "refPx": {
+            "x": 2409,
+            "y": 164
+          },
+          "metric": "graph-centerline-to-raster-road",
+          "iouAtZero": 0.271956,
+          "anchorToGraphCenterlineRefPx": 20.616,
+          "bestOffsetRefPx": {
+            "x": 0,
+            "y": 0,
+            "magnitude": 0
+          },
+          "bestIou": 0.271956
+        },
+        {
+          "id": "southwest",
+          "feature": "road",
+          "refPx": {
+            "x": 40,
+            "y": 1275
+          },
+          "metric": "graph-centerline-to-raster-road",
+          "iouAtZero": 0.226823,
+          "anchorToGraphCenterlineRefPx": 22,
+          "bestOffsetRefPx": {
+            "x": 0,
+            "y": 0,
+            "magnitude": 0
+          },
+          "bestIou": 0.226823
+        },
+        {
+          "id": "southeast",
+          "feature": "road",
+          "refPx": {
+            "x": 2388,
+            "y": 1269
+          },
+          "metric": "graph-centerline-to-raster-road",
+          "iouAtZero": 0.117011,
+          "anchorToGraphCenterlineRefPx": 34.941,
+          "bestOffsetRefPx": {
+            "x": 0,
+            "y": 0,
+            "magnitude": 0
+          },
+          "bestIou": 0.117011
+        },
+        {
+          "id": "center",
+          "feature": "road",
+          "refPx": {
+            "x": 1288,
+            "y": 724
+          },
+          "metric": "graph-centerline-to-raster-road",
+          "iouAtZero": 0.156668,
+          "anchorToGraphCenterlineRefPx": 27.284,
+          "bestOffsetRefPx": {
+            "x": 0,
+            "y": 0,
+            "magnitude": 0
+          },
+          "bestIou": 0.156668
+        },
+        {
+          "id": "center-water",
+          "feature": "water",
+          "refPx": {
+            "x": 1207,
+            "y": 841
+          },
+          "metric": "mask-iou-argmax",
+          "iouAtZero": 0.974866,
+          "bestOffsetRefPx": {
+            "x": 0,
+            "y": 0,
+            "magnitude": 0
+          },
+          "bestIou": 0.974866
+        }
+      ]
+    },
+    "routeDeviationFirst3000Wu": {
+      "graphCenterline": {
+        "n": 750,
+        "meanWu": 3.11,
+        "p95Wu": 17.19,
+        "maxWu": 29.47
+      },
+      "rasterRoad": {
+        "n": 750,
+        "meanWu": 1.38,
+        "p95Wu": 2.15,
+        "maxWu": 2.64
+      }
+    }
+  },
+  "aiHeadless": {
+    "eventId": "touge-utara",
+    "runs": [
+      {
+        "run": 1,
+        "finished": true,
+        "steps": 17310,
+        "elapsedSec": 144.25,
+        "wallMs": 283,
+        "x": 19284,
+        "y": 2104,
+        "xRefPx": 2411,
+        "yRefPx": 263,
+        "routeS": 24570,
+        "maxRouteS": 24570,
+        "nextGate": 4,
+        "stuckTimeSec": 0,
+        "speedWuPerSec": 174.95,
+        "zWu": 0,
+        "finite": true
+      },
+      {
+        "run": 2,
+        "finished": true,
+        "steps": 17310,
+        "elapsedSec": 144.25,
+        "wallMs": 248,
+        "x": 19284,
+        "y": 2104,
+        "xRefPx": 2411,
+        "yRefPx": 263,
+        "routeS": 24570,
+        "maxRouteS": 24570,
+        "nextGate": 4,
+        "stuckTimeSec": 0,
+        "speedWuPerSec": 174.95,
+        "zWu": 0,
+        "finite": true
+      },
+      {
+        "run": 3,
+        "finished": true,
+        "steps": 17310,
+        "elapsedSec": 144.25,
+        "wallMs": 237,
+        "x": 19284,
+        "y": 2104,
+        "xRefPx": 2411,
+        "yRefPx": 263,
+        "routeS": 24570,
+        "maxRouteS": 24570,
+        "nextGate": 4,
+        "stuckTimeSec": 0,
+        "speedWuPerSec": 174.95,
+        "zWu": 0,
+        "finite": true
+      },
+      {
+        "run": 4,
+        "finished": true,
+        "steps": 17310,
+        "elapsedSec": 144.25,
+        "wallMs": 237,
+        "x": 19284,
+        "y": 2104,
+        "xRefPx": 2411,
+        "yRefPx": 263,
+        "routeS": 24570,
+        "maxRouteS": 24570,
+        "nextGate": 4,
+        "stuckTimeSec": 0,
+        "speedWuPerSec": 174.95,
+        "zWu": 0,
+        "finite": true
+      },
+      {
+        "run": 5,
+        "finished": true,
+        "steps": 17310,
+        "elapsedSec": 144.25,
+        "wallMs": 240,
+        "x": 19284,
+        "y": 2104,
+        "xRefPx": 2411,
+        "yRefPx": 263,
+        "routeS": 24570,
+        "maxRouteS": 24570,
+        "nextGate": 4,
+        "stuckTimeSec": 0,
+        "speedWuPerSec": 174.95,
+        "zWu": 0,
+        "finite": true
+      },
+      {
+        "run": 6,
+        "finished": true,
+        "steps": 17310,
+        "elapsedSec": 144.25,
+        "wallMs": 239,
+        "x": 19284,
+        "y": 2104,
+        "xRefPx": 2411,
+        "yRefPx": 263,
+        "routeS": 24570,
+        "maxRouteS": 24570,
+        "nextGate": 4,
+        "stuckTimeSec": 0,
+        "speedWuPerSec": 174.95,
+        "zWu": 0,
+        "finite": true
+      },
+      {
+        "run": 7,
+        "finished": true,
+        "steps": 17310,
+        "elapsedSec": 144.25,
+        "wallMs": 240,
+        "x": 19284,
+        "y": 2104,
+        "xRefPx": 2411,
+        "yRefPx": 263,
+        "routeS": 24570,
+        "maxRouteS": 24570,
+        "nextGate": 4,
+        "stuckTimeSec": 0,
+        "speedWuPerSec": 174.95,
+        "zWu": 0,
+        "finite": true
+      },
+      {
+        "run": 8,
+        "finished": true,
+        "steps": 17310,
+        "elapsedSec": 144.25,
+        "wallMs": 240,
+        "x": 19284,
+        "y": 2104,
+        "xRefPx": 2411,
+        "yRefPx": 263,
+        "routeS": 24570,
+        "maxRouteS": 24570,
+        "nextGate": 4,
+        "stuckTimeSec": 0,
+        "speedWuPerSec": 174.95,
+        "zWu": 0,
+        "finite": true
+      },
+      {
+        "run": 9,
+        "finished": true,
+        "steps": 17310,
+        "elapsedSec": 144.25,
+        "wallMs": 239,
+        "x": 19284,
+        "y": 2104,
+        "xRefPx": 2411,
+        "yRefPx": 263,
+        "routeS": 24570,
+        "maxRouteS": 24570,
+        "nextGate": 4,
+        "stuckTimeSec": 0,
+        "speedWuPerSec": 174.95,
+        "zWu": 0,
+        "finite": true
+      },
+      {
+        "run": 10,
+        "finished": true,
+        "steps": 17310,
+        "elapsedSec": 144.25,
+        "wallMs": 239,
+        "x": 19284,
+        "y": 2104,
+        "xRefPx": 2411,
+        "yRefPx": 263,
+        "routeS": 24570,
+        "maxRouteS": 24570,
+        "nextGate": 4,
+        "stuckTimeSec": 0,
+        "speedWuPerSec": 174.95,
+        "zWu": 0,
+        "finite": true
+      }
+    ],
+    "allFinished": true
+  },
+  "baselineS": {
+    "westEastAt244WuPerSecSec": 21.11,
+    "typedArrayMiB": 14.24
+  }
+}

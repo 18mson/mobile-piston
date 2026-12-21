@@ -65,6 +65,8 @@ export interface BuildTrackOptions {
   }[];
   attract: { fraction: number; offsetX: number; offsetY: number };
   light?: { color: string; alpha: number } | null;
+  /** Optional AI lookahead scale data (default 1 = legacy behavior). */
+  aiLookaheadScale?: number;
 }
 
 function catmullRom(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, t: number): Vec2 {
@@ -200,6 +202,7 @@ function buildSprintTrack(options: BuildTrackOptions): Track {
       })),
     ],
     ...(surfaces.length > 0 ? { surfaces } : {}),
+    ...(options.aiLookaheadScale !== undefined ? { aiLookaheadScale: options.aiLookaheadScale } : {}),
     gridSlots: options.gridSlots,
     attract: options.attract,
     light: options.light ?? null,
@@ -341,6 +344,7 @@ export function buildTrack(options: BuildTrackOptions): Track {
       })),
     ],
     ...(surfaces.length > 0 ? { surfaces } : {}),
+    ...(options.aiLookaheadScale !== undefined ? { aiLookaheadScale: options.aiLookaheadScale } : {}),
     gridSlots: options.gridSlots,
     attract: options.attract,
     light: options.light ?? null,

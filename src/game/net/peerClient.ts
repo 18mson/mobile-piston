@@ -89,7 +89,7 @@ export class PeerNetClient {
     this.setStatus('disconnected');
   }
 
-  createRoom(name: string, carId: CarId, colorIndex: number, trackId: TrackId): void {
+  createRoom(name: string, carId: CarId, colorIndex: number, trackId: TrackId, worldHash?: string): void {
     this.disconnect();
     this.setStatus('connecting');
 
@@ -103,7 +103,7 @@ export class PeerNetClient {
       this.callbacks.onWelcome?.('host');
       this.setStatus('connected');
 
-      const room = new GameRoom(code, trackId, 'host');
+      const room = new GameRoom(code, trackId, 'host', worldHash);
       this.hostRoom = room;
       room.addMember('host', name, carId, colorIndex, (msg) => {
         this.handleServerMessage(msg);
@@ -264,9 +264,9 @@ export class PeerNetClient {
     }
   }
 
-  setTrack(trackId: TrackId): void {
+  setTrack(trackId: TrackId, worldHash?: string): void {
     if (this.hostRoom) {
-      this.hostRoom.setTrack('host', trackId);
+      this.hostRoom.setTrack('host', trackId, worldHash);
     }
   }
 
@@ -292,7 +292,7 @@ export class PeerNetClient {
 
   startRace(): void {
     if (this.hostRoom) {
-      this.hostRoom.startRace('host', true);
+      void this.hostRoom.startRace('host', true);
     }
   }
 

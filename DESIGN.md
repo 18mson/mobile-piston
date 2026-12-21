@@ -76,3 +76,13 @@ Wordmark disusun dua baris: MOBILE kecil, PISTON besar. Nama Mobile Piston menja
 ## Suara
 
 Suara disintesis dengan Web Audio: mesin, ban selip, nitro, tabrakan, beep hitung mundur, dan klik. Tidak ada musik atau sampel pihak ketiga. Audio baru menyala setelah interaksi pengguna, dan status mute disimpan.
+
+## Arsitektur Voxel 2-Tier & Mode Build
+
+- **WorldQuery adapter (`src/game/world/`):** `physics.ts`, `ai.ts`, `race.ts`, dan `arcade.ts` berkomunikasi lewat interface `WorldQuery` (`SplineWorldQuery` untuk lintasan statis/online v1, `VoxelWorldQuery` untuk dunia voxel offline dan lintasan editor).
+- **Grid 2-tier (`src/game/voxel/`):**
+  - **Tier 1 (Terrain & jalan):** grid anisotropik `XY = 2.0 wu`, `Z = 0.5 wu` dalam typed array datar (`heights`, `materials`, `flags`) ditambah *sparse* 3D overlay per chunk `32x32`. Menjaga jejak memori `touge-haruna` (`4800 x 3200`) tetap ringan untuk ponsel RAM 4 GB.
+  - **Tier 2 (Prop & debris):** prop *micro-voxel* (*tire-stack*, peti, pohon, konifer, mercusuar, gantry) yang bisa hancur menjadi kubus debris lewat `VoxelDebrisPool` (`InstancedMesh`, maksimal 300 kubus aktif pada profil `mobile-low` Helio G99 / Mali-G57 MC2).
+- **Greedy Mesher Web Worker & AO 4-Level:** [mesher.ts](src/game/voxel/mesher.ts) dan [mesherWorker.ts](src/game/voxel/mesherWorker.ts) menghasilkan vertex terkompresi 8 byte/vertex dengan *ambient occlusion* 4-level dan LOD 0/1.
+- **Mode Build & Track Editor:** pengguna dapat memahat terrain, membuat ramp, mengecat material (`asphalt`, `dirt`, `puddle`, `ice`, `sand`, `boost`, `wall`), menaruh prop & *checkpoint gate*, memvalidasi konektivitas jalur A*, mencoba langsung (*Test Drive*), serta menyimpan/ekspor `.mpvox.json`.
+- **Multiplayer v1:** balapan online memakai lintasan statis tanpa sinkronisasi edit voxel runtime (ditunda ke iterasi berikutnya).

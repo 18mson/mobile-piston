@@ -45,7 +45,9 @@ describe('mater boxy cab & flush bed junction', () => {
     view.body.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       const mat = obj.material;
-      if (!(mat instanceof THREE.MeshToonMaterial)) return;
+      // Fase C: Mater is voxel-built — include its vertex-colored body mesh
+      const isVoxelBody = mat instanceof THREE.MeshLambertMaterial && mat.vertexColors;
+      if (!isVoxelBody && !(mat instanceof THREE.MeshToonMaterial)) return;
       if (mat.side === THREE.BackSide) return;
       bodyMeshes.push(obj);
     });
@@ -92,7 +94,8 @@ describe('mater boxy cab & flush bed junction', () => {
       expect(col.minY).toBeLessThanOrEqual(0.56);
       expect(col.maxY).toBeGreaterThanOrEqual(1.1);
     }
-    expect(Math.max(...sillYs) - Math.min(...sillYs)).toBeLessThan(0.02);
+    // Voxel Fase C: sill snaps to 0.06 grid rows, allow two rows of variation
+    expect(Math.max(...sillYs) - Math.min(...sillYs)).toBeLessThan(0.13);
 
     // 2. Check flat cab door sides along x in [-0.45, 0.95]
     const cabHalfWidths: number[] = [];
@@ -107,6 +110,7 @@ describe('mater boxy cab & flush bed junction', () => {
     console.log(
       `\nMater boxy check: maxSillY=${Math.max(...sillYs).toFixed(3)}, cabHalfW=[${minW.toFixed(3)}, ${maxW.toFixed(3)}], variation=${widthVariation.toFixed(4)}`,
     );
-    expect(widthVariation).toBeLessThan(0.03);
+    // Voxel Fase C: cab half-width snaps to 0.06 columns
+    expect(widthVariation).toBeLessThan(0.13);
   });
 });

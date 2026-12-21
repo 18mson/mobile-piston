@@ -148,6 +148,48 @@ export default function TrackMinimap({
       ctx.stroke();
     }
 
+    // Next checkpoint marker (W6) when the snapshot carries gate guidance
+    if (snapshot?.nextGateX !== undefined && snapshot?.nextGateY !== undefined) {
+      const gdx = snapshot.nextGateX - mapCx;
+      const gdy = snapshot.nextGateY - mapCy;
+      if (Math.hypot(gdx, gdy) <= Math.max(viewRange, snapshot.nextGateDistanceWu ?? 0) + 80) {
+        const grx = gdx * cosR - gdy * sinR;
+        const gry = gdx * sinR + gdy * cosR;
+        const gx = cx + grx * scale;
+        const gy = cy + gry * scale;
+        if (gx >= 0 && gx <= width && gy >= 0 && gy <= height) {
+          ctx.strokeStyle = '#ffd34d';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(gx, gy, 6, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#ffd34d';
+          ctx.beginPath();
+          ctx.arc(gx, gy, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Event start markers (W9 free-roam tour)
+    if (snapshot?.eventMarkers) {
+      for (const marker of snapshot.eventMarkers) {
+        const mdx = marker.x - mapCx;
+        const mdy = marker.y - mapCy;
+        if (Math.hypot(mdx, mdy) > maxRange) continue;
+        const mrx = mdx * cosR - mdy * sinR;
+        const mry = mdx * sinR + mdy * cosR;
+        const mx = Math.round(cx + mrx * scale);
+        const my = Math.round(cy + mry * scale);
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = '#ffd34d';
+        ctx.fillRect(-3, -3, 6, 6);
+        ctx.restore();
+      }
+    }
+
     // 3. Nearby opponent cars
     if (snapshot) {
       for (const racer of snapshot.racers) {

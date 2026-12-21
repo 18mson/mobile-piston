@@ -1,9 +1,9 @@
 import { getSupabaseClient } from './auth/supabaseClient';
 import { CAR_ORDER } from './data/cars';
-import { TRACK_ORDER } from './track/tracks';
+import { isValidTrackId } from './track/tracks';
 import type { CarId, TrackId } from './types';
 
-export const TRACK_RECORDS_STORAGE_KEY = 'mobile-piston.track-records.v1';
+export const TRACK_RECORDS_STORAGE_KEY = 'mobile-piston.track-records.v2';
 const MAX_RECORDS_PER_TRACK = 15;
 
 export interface TrackRecordEntry {
@@ -19,10 +19,6 @@ export interface TrackRecordEntry {
 }
 
 export type TrackRecordsMap = Partial<Record<TrackId, TrackRecordEntry[]>>;
-
-function isValidTrackId(value: unknown): value is TrackId {
-  return typeof value === 'string' && TRACK_ORDER.includes(value as TrackId);
-}
 
 function isValidCarId(value: unknown): value is CarId {
   return typeof value === 'string' && CAR_ORDER.includes(value as CarId);
@@ -99,10 +95,16 @@ export function loadLocalTrackRecords(): TrackRecordsMap {
   }
 }
 
+function flattenRecords(map: TrackRecordsMap): TrackRecordEntry[] {
+  return Object.values(map)
+    .filter((v): v is TrackRecordEntry[] => v !== undefined)
+    .flat();
+}
+
 function persistLocalTrackRecords(map: TrackRecordsMap): void {
   if (typeof window === 'undefined') return;
   try {
-    const flat = Object.values(map).flat();
+    const flat = flattenRecords(map);
     window.localStorage.setItem(TRACK_RECORDS_STORAGE_KEY, JSON.stringify(flat));
   } catch {
     // Best-effort local leaderboard cache.
@@ -111,7 +113,7 @@ function persistLocalTrackRecords(map: TrackRecordsMap): void {
 
 export function recordTrackRecordLocally(entry: TrackRecordEntry): TrackRecordsMap {
   const current = loadLocalTrackRecords();
-  const flat = Object.values(current).flat();
+  const flat = flattenRecords(current);
   const merged = mergeRecordLists([flat, [entry]]);
   persistLocalTrackRecords(merged);
   return merged;
@@ -134,7 +136,7 @@ export async function fetchTrackRecords(): Promise<TrackRecordsMap> {
     }
 
     const remoteEntries = data.map(normalizeEntry).filter((item): item is TrackRecordEntry => item !== null);
-    const localEntries = Object.values(local).flat();
+    const localEntries = flattenRecords(local);
     return mergeRecordLists([localEntries, remoteEntries]);
   } catch {
     return local;

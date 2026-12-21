@@ -1,0 +1,39 @@
+{
+  "current": {
+    "nodes": 3114,
+    "edges": 3169
+  },
+  "candidate": {
+    "nodes": 237,
+    "edges": 291,
+    "medianLengthPx": 69.2,
+    "meanLengthPx": 94.9,
+    "shortUnder20Px": 3,
+    "namedEdges": 291
+  },
+  "candidateIoUvsMask": {
+    "asphalt": 0.9241,
+    "dirt": 0.914
+  },
+  "candidateSingleWidthIoUvsMask": {
+    "asphalt": 0.8162,
+    "dirt": 0.8016
+  },
+  "meanAxisDistanceToOriginalGraphPx": 0.23,
+  "p95AxisDistanceToOriginalGraphPx": 0.94,
+  "maxAxisDistanceToOriginalGraphPx": 8.06,
+  "validation": {
+    "valid": true,
+    "errors": []
+  },
+  "unroutableEventLegs": [],
+  "acceptance": {
+    "edgesAtMost350": true,
+    "medianAtLeast60Px": true,
+    "allEdgesNamed": true,
+    "allEventsRoutable": true,
+    "packageValid": true,
+    "iouAtLeast90Percent": true,
+    "meanAxisDistanceAtMost3Px": true
+  }
+}

@@ -1,0 +1,685 @@
+[
+ {
+  "id": "highway-dash",
+  "name": "Highway Dash",
+  "kind": "sprint",
+  "route": {
+   "via": [
+    "west-gate",
+    "pit",
+    "n863"
+   ]
+  },
+  "checkpoints": [
+   {
+    "id": "gerbang-barat",
+    "name": "Gerbang Barat",
+    "x": 58,
+    "y": 1190,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "pit-&-paddock",
+    "name": "Pit & Paddock",
+    "x": 1647,
+    "y": 694,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "simpang-timur",
+    "name": "Simpang Timur",
+    "x": 1949,
+    "y": 586,
+    "radiusPx": 42,
+    "kind": "gate",
+    "headingDeg": -7.9
+   }
+  ],
+  "ordered": true,
+  "boundary": "open",
+  "surfaceClass": "asphalt",
+  "parTimesSec": {
+   "gold": 27.9,
+   "silver": 33,
+   "bronze": 39.4
+  },
+  "reward": {
+   "xp": 482
+  },
+  "grid": {
+   "nodeId": "west-gate",
+   "headingDeg": 11.4,
+   "slots": 8
+  },
+  "recommendedTires": [
+   "standard",
+   "grip"
+  ],
+  "corridorHalfWidthWu": 55,
+  "parTimesByProfile": {
+   "S": {
+    "gold": 27.9,
+    "silver": 33,
+    "bronze": 39.4
+   },
+   "M": {
+    "gold": 81.3,
+    "silver": 96,
+    "bronze": 114.5
+   },
+   "L": {
+    "gold": 104.3,
+    "silver": 123.3,
+    "bronze": 147
+   }
+  }
+ },
+ {
+  "id": "pit-grand-prix",
+  "name": "Pit Grand Prix",
+  "kind": "circuit",
+  "route": {
+   "via": [
+    "pit",
+    "n1247",
+    "n1198",
+    "d2-in",
+    "n564",
+    "n335",
+    "n209",
+    "n049",
+    "east-forest",
+    "d3-out",
+    "n738",
+    "n863",
+    "n931",
+    "n980"
+   ]
+  },
+  "checkpoints": [
+   {
+    "id": "pit-&-paddock",
+    "name": "Pit & Paddock",
+    "x": 1647,
+    "y": 694,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "simpang-timur",
+    "name": "Simpang Timur",
+    "x": 2089,
+    "y": 525,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "gerbang-utara",
+    "name": "Gerbang Utara",
+    "x": 2067,
+    "y": 229,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "diagonal-tengah",
+    "name": "Diagonal Tengah",
+    "x": 1773,
+    "y": 635,
+    "radiusPx": 42,
+    "kind": "gate",
+    "headingDeg": 164.5
+   }
+  ],
+  "ordered": true,
+  "boundary": "corridor-wall",
+  "surfaceClass": "asphalt",
+  "parTimesSec": {
+   "gold": 81.8,
+   "silver": 98.7,
+   "bronze": 124.4
+  },
+  "reward": {
+   "xp": 477
+  },
+  "grid": {
+   "nodeId": "pit",
+   "headingDeg": -15.5,
+   "slots": 8
+  },
+  "closed": true,
+  "laps": 3,
+  "corridorHalfWidthWu": 58,
+  "recommendedTires": [
+   "grip",
+   "standard"
+  ],
+  "parTimesByProfile": {
+   "S": {
+    "pending": true
+   },
+   "M": {
+    "pending": true
+   },
+   "L": {
+    "pending": true
+   }
+  }
+ },
+ {
+  "id": "touge-utara",
+  "name": "Touge Utara",
+  "kind": "sprint",
+  "route": {
+   "via": [
+    "west-hairpin",
+    "d6-out",
+    "n421",
+    "n049",
+    "east-forest"
+   ]
+  },
+  "checkpoints": [
+   {
+    "id": "hairpin-barat",
+    "name": "Hairpin Barat",
+    "x": 243,
+    "y": 960,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "jembatan-d6",
+    "name": "Jembatan D6",
+    "x": 851,
+    "y": 506,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "ular-utara",
+    "name": "Ular Utara",
+    "x": 1247,
+    "y": 404,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "jembatan-d1",
+    "name": "Jembatan D1",
+    "x": 2089,
+    "y": 145,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "hutan-timur",
+    "name": "Hutan Timur",
+    "x": 2411,
+    "y": 266,
+    "radiusPx": 42,
+    "kind": "gate",
+    "headingDeg": -83.3
+   }
+  ],
+  "ordered": true,
+  "boundary": "corridor-wall",
+  "surfaceClass": "dirt",
+  "parTimesSec": {
+   "gold": 77.4,
+   "silver": 91.5,
+   "bronze": 109.1
+  },
+  "reward": {
+   "xp": 1084
+  },
+  "grid": {
+   "nodeId": "west-hairpin",
+   "headingDeg": -114.3,
+   "slots": 8
+  },
+  "recommendedTires": [
+   "terrain"
+  ],
+  "corridorHalfWidthWu": 46,
+  "parTimesByProfile": {
+   "S": {
+    "gold": 77.4,
+    "silver": 91.5,
+    "bronze": 109.1
+   },
+   "M": {
+    "pending": true
+   },
+   "L": {
+    "pending": true
+   }
+  }
+ },
+ {
+  "id": "jalur-tengah",
+  "name": "Jalur Tengah",
+  "kind": "sprint",
+  "route": {
+   "via": [
+    "west-hairpin",
+    "d7-in",
+    "n282"
+   ]
+  },
+  "checkpoints": [
+   {
+    "id": "hairpin-barat",
+    "name": "Hairpin Barat",
+    "x": 243,
+    "y": 960,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "jembatan-d7",
+    "name": "Jembatan D7",
+    "x": 951,
+    "y": 742,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "s-curve-tengah",
+    "name": "S-Curve Tengah",
+    "x": 1384,
+    "y": 599,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "gabung-utara",
+    "name": "Gabung Utara",
+    "x": 1886,
+    "y": 303,
+    "radiusPx": 42,
+    "kind": "gate",
+    "headingDeg": 87.8
+   }
+  ],
+  "ordered": true,
+  "boundary": "open",
+  "surfaceClass": "dirt",
+  "parTimesSec": {
+   "gold": 103.3,
+   "silver": 124.7,
+   "bronze": 157.2
+  },
+  "reward": {
+   "xp": 1808
+  },
+  "grid": {
+   "nodeId": "west-hairpin",
+   "headingDeg": -114.3,
+   "slots": 8
+  },
+  "recommendedTires": [
+   "terrain"
+  ],
+  "corridorHalfWidthWu": 44,
+  "parTimesByProfile": {
+   "S": {
+    "pending": true
+   },
+   "M": {
+    "pending": true
+   },
+   "L": {
+    "pending": true
+   }
+  }
+ },
+ {
+  "id": "hutan-timur",
+  "name": "Hutan Timur",
+  "kind": "sprint",
+  "route": {
+   "via": [
+    "n049",
+    "east-forest",
+    "n1396"
+   ]
+  },
+  "checkpoints": [
+   {
+    "id": "jembatan-d1",
+    "name": "Jembatan D1",
+    "x": 2089,
+    "y": 145,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "hutan-timur",
+    "name": "Hutan Timur",
+    "x": 2411,
+    "y": 266,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "jalur-timur",
+    "name": "Jalur Timur",
+    "x": 2324,
+    "y": 804,
+    "radiusPx": 42,
+    "kind": "gate",
+    "headingDeg": 17.6
+   }
+  ],
+  "ordered": true,
+  "boundary": "open",
+  "surfaceClass": "dirt",
+  "parTimesSec": {
+   "gold": 46.1,
+   "silver": 55.6,
+   "bronze": 70.1
+  },
+  "reward": {
+   "xp": 806
+  },
+  "grid": {
+   "nodeId": "n049",
+   "headingDeg": 90,
+   "slots": 8
+  },
+  "recommendedTires": [
+   "terrain"
+  ],
+  "corridorHalfWidthWu": 48,
+  "parTimesByProfile": {
+   "S": {
+    "pending": true
+   },
+   "M": {
+    "pending": true
+   },
+   "L": {
+    "pending": true
+   }
+  }
+ },
+ {
+  "id": "rimba-lumpur",
+  "name": "Rimba Lumpur",
+  "kind": "circuit",
+  "route": {
+   "via": [
+    "south-rim",
+    "n2035",
+    "n1995",
+    "n1972",
+    "n2411",
+    "n2964",
+    "n2435",
+    "n2092",
+    "n1540",
+    "n2247",
+    "n2298"
+   ]
+  },
+  "checkpoints": [
+   {
+    "id": "rimba-selatan",
+    "name": "Rimba Selatan",
+    "x": 2001,
+    "y": 1091,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "tengah-timur",
+    "name": "Tengah Timur",
+    "x": 2200,
+    "y": 1000,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "loop-timur",
+    "name": "Loop Timur",
+    "x": 2394,
+    "y": 1151,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "lintasan-bawah",
+    "name": "Lintasan Bawah",
+    "x": 2001,
+    "y": 1321,
+    "radiusPx": 42,
+    "kind": "gate",
+    "headingDeg": 164.3
+   }
+  ],
+  "ordered": true,
+  "boundary": "corridor-wall",
+  "surfaceClass": "dirt",
+  "parTimesSec": {
+   "gold": 152.7,
+   "silver": 180.5,
+   "bronze": 215.2
+  },
+  "reward": {
+   "xp": 491
+  },
+  "grid": {
+   "nodeId": "south-rim",
+   "headingDeg": -15.7,
+   "slots": 8
+  },
+  "closed": true,
+  "laps": 3,
+  "corridorHalfWidthWu": 40,
+  "recommendedTires": [
+   "terrain",
+   "rain"
+  ],
+  "parTimesByProfile": {
+   "S": {
+    "gold": 152.7,
+    "silver": 180.5,
+    "bronze": 215.2
+   },
+   "M": {
+    "gold": 410.2,
+    "silver": 484.7,
+    "bronze": 578
+   },
+   "L": {
+    "pending": true
+   }
+  }
+ },
+ {
+  "id": "lintas-sungai",
+  "name": "Lintas Sungai",
+  "kind": "sprint",
+  "route": {
+   "via": [
+    "n2331",
+    "n2861",
+    "d9-out",
+    "south-rim"
+   ]
+  },
+  "checkpoints": [
+   {
+    "id": "flyover-barat",
+    "name": "Flyover Barat",
+    "x": 1008,
+    "y": 1114,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "segitiga-selatan",
+    "name": "Segitiga Selatan",
+    "x": 1276,
+    "y": 1290,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "jembatan-d9",
+    "name": "Jembatan D9",
+    "x": 1786,
+    "y": 1310,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "rimba-selatan",
+    "name": "Rimba Selatan",
+    "x": 2001,
+    "y": 1091,
+    "radiusPx": 42,
+    "kind": "gate",
+    "headingDeg": 164.3
+   }
+  ],
+  "ordered": true,
+  "boundary": "open",
+  "surfaceClass": "mixed",
+  "parTimesSec": {
+   "gold": 35.1,
+   "silver": 41.4,
+   "bronze": 49.4
+  },
+  "reward": {
+   "xp": 468
+  },
+  "grid": {
+   "nodeId": "n2331",
+   "headingDeg": 48.6,
+   "slots": 8
+  },
+  "recommendedTires": [
+   "terrain",
+   "standard"
+  ],
+  "corridorHalfWidthWu": 36,
+  "parTimesByProfile": {
+   "S": {
+    "gold": 35.1,
+    "silver": 41.4,
+    "bronze": 49.4
+   },
+   "M": {
+    "pending": true
+   },
+   "L": {
+    "pending": true
+   }
+  }
+ },
+ {
+  "id": "grand-tour",
+  "name": "Grand Tour",
+  "kind": "checkpoint-rush",
+  "route": {
+   "via": [
+    "west-gate",
+    "west-hairpin",
+    "pit",
+    "east-junction",
+    "east-forest",
+    "south-rim"
+   ]
+  },
+  "checkpoints": [
+   {
+    "id": "gerbang-barat",
+    "name": "Gerbang Barat",
+    "x": 58,
+    "y": 1190,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "hairpin-barat",
+    "name": "Hairpin Barat",
+    "x": 243,
+    "y": 960,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "pit-&-paddock",
+    "name": "Pit & Paddock",
+    "x": 1647,
+    "y": 694,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "simpang-timur",
+    "name": "Simpang Timur",
+    "x": 2089,
+    "y": 525,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "hutan-timur",
+    "name": "Hutan Timur",
+    "x": 2411,
+    "y": 266,
+    "radiusPx": 42,
+    "kind": "circle"
+   },
+   {
+    "id": "rimba-selatan",
+    "name": "Rimba Selatan",
+    "x": 2001,
+    "y": 1091,
+    "radiusPx": 42,
+    "kind": "gate",
+    "headingDeg": -5.9
+   }
+  ],
+  "ordered": true,
+  "boundary": "corridor-warn",
+  "surfaceClass": "mixed",
+  "parTimesSec": {
+   "gold": 110.8,
+   "silver": 133.7,
+   "bronze": 168.5
+  },
+  "reward": {
+   "xp": 1938
+  },
+  "grid": {
+   "nodeId": "west-gate",
+   "headingDeg": 11.4,
+   "slots": 8
+  },
+  "corridorHalfWidthWu": 48,
+  "recommendedTires": [
+   "standard",
+   "terrain"
+  ],
+  "weather": "clear",
+  "parTimesByProfile": {
+   "S": {
+    "pending": true
+   },
+   "M": {
+    "pending": true
+   },
+   "L": {
+    "gold": 479.6,
+    "silver": 566.7,
+    "bronze": 675.7
+   }
+  }
+ }
+]

@@ -117,7 +117,7 @@ export interface World3D {
   root: THREE.Group;
   sun: THREE.DirectionalLight;
   getSunLight: () => { dir: THREE.Vector3; strength: number };
-  update: (time: number, dt: number, focus: THREE.Vector3, reducedMotion: boolean) => void;
+  update: (time: number, dt: number, focus: THREE.Vector3, reducedMotion: boolean, camera?: THREE.Camera) => void;
   /** rain intensity and road wetness, both 0..1: darkens the sky/lights/clouds and wets the road */
   setWeather: (rain: number, wetness: number) => void;
   /** updates the dynamic racing line shader uniforms based on player position, speed, and camera */
@@ -131,6 +131,7 @@ export interface World3D {
   ) => void;
   setRacingLineConfig: (spec: CarSpec, tire: TireSpec, wetness: number) => void;
   setRacingLineMode: (mode: DrivingLineMode) => void;
+  dispose?: () => void;
 }
 
 function makeCanvas(width: number, height: number): HTMLCanvasElement {

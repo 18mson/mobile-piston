@@ -1,0 +1,123 @@
+.editorOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.canvasHitArea {
+  flex: 1;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.canvasHitArea[data-pan='true'] {
+  cursor: grab;
+}
+
+.topBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #0c1820;
+  border-bottom: 2px solid #f5ebd2;
+  color: #f5ebd2;
+  pointer-events: auto;
+}
+
+.nameInput {
+  min-width: 150px;
+  max-width: 220px;
+  padding: 6px 10px;
+  background: #132530;
+  color: #f5ebd2;
+  border: 2px solid #f5ebd2;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.statusBadge {
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  border: 2px solid #f5ebd2;
+}
+
+.statusOk {
+  background: #1f5a35;
+  color: #f5ebd2;
+}
+
+.statusBroken {
+  background: #8a2626;
+  color: #f5ebd2;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.bottomDock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #0c1820;
+  border-top: 2px solid #f5ebd2;
+  color: #f5ebd2;
+  pointer-events: auto;
+}
+
+.toolRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.toolBtn {
+  min-height: 36px;
+  padding: 6px 10px;
+  background: #142632;
+  color: #f5ebd2;
+  border: 2px solid rgba(245, 235, 210, 0.45);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.toolBtn[data-active='true'] {
+  background: #ff8f3d;
+  color: #0c1820;
+  border-color: #f5ebd2;
+}
+
+.brushWrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.subRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.notice {
+  font-size: 0.78rem;
+  color: #ffcf70;
+}

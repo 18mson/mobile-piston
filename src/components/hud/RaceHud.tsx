@@ -1,9 +1,12 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import styles from '../progression.module.css';
 import { POWERUPS } from '../../game/data/powerups';
-import type { PowerUpId, RaceSnapshot, Track } from '../../game/types';
+import { ALPINE_CROSSROADS_ID, isWorldEventTrackId, type PowerUpId, type RaceSnapshot, type Track } from '../../game/types';
 import { formatTime } from '../../game/utils';
+import { OPEN_WORLD_BLOCKOUT } from '../../game/world/openWorldMap';
+import { getWorldEventCheckpointNames } from '../../game/world/eventRegistry';
 import TrackMinimap from '../TrackMinimap';
 import CountdownSprite from './CountdownSprite';
 
@@ -56,6 +59,8 @@ export default function RaceHud({
   onPause,
   onCycleCamera,
   onResetCar,
+  onStartEvent,
+  onOpenTourMap,
   onToggleFullscreen,
   cameraMode,
   showHint,
@@ -67,6 +72,8 @@ export default function RaceHud({
   onPause: () => void;
   onCycleCamera: () => void;
   onResetCar?: () => void;
+  onStartEvent?: () => void;
+  onOpenTourMap?: () => void;
   onToggleFullscreen?: () => void;
   cameraMode?: string;
   showHint: boolean;
@@ -110,8 +117,35 @@ export default function RaceHud({
           : 'KAM';
 
   const isExplore = snapshot.mode === 'explore';
+  const isOpenWorld = track.id === ALPINE_CROSSROADS_ID;
+  const isWorldEvent = isWorldEventTrackId(track.id);
   // sprint tracks have no laps: show how far along the run the player is instead
   const playerRow = snapshot.racers.find((racer) => racer.isPlayer);
+  const checkpointIds = [
+    OPEN_WORLD_BLOCKOUT.startCheckpoint,
+    ...OPEN_WORLD_BLOCKOUT.requiredCheckpointOrder,
+    OPEN_WORLD_BLOCKOUT.finishCheckpoint,
+  ];
+  const nextGateIdx = snapshot.nextGateIndex ?? playerRow?.nextGate ?? 1;
+  const eventCheckpointNames = isWorldEvent ? getWorldEventCheckpointNames(track.id) : [];
+  const nextCheckpoint = OPEN_WORLD_BLOCKOUT.checkpoints.find(
+    (checkpoint) =>
+      checkpointIds[snapshot.playerFinished ? checkpointIds.length - 1 : nextGateIdx] === checkpoint.id,
+  );
+  const nextCheckpointLabel = isWorldEvent
+    ? (eventCheckpointNames[Math.min(nextGateIdx, Math.max(0, eventCheckpointNames.length - 1))] ?? 'Checkpoint')
+    : (nextCheckpoint?.name ?? 'Checkpoint');
+  const checkpointDenominator = isWorldEvent
+    ? Math.max(1, (snapshot.gateCount ?? eventCheckpointNames.length) - 1)
+    : checkpointIds.length - 1;
+  // Checkpoint-pass flash (W6): brief highlight when the target gate advances.
+  const [gateFlash, setGateFlash] = useState(false);
+  useEffect(() => {
+    if (nextGateIdx <= 0) return;
+    setGateFlash(true);
+    const timer = setTimeout(() => setGateFlash(false), 600);
+    return () => clearTimeout(timer);
+  }, [nextGateIdx]);
   const runStart = track.startS ?? 0;
   const runEnd = track.finishS ?? track.length;
   const runPercent = snapshot.playerFinished
@@ -120,16 +154,55 @@ export default function RaceHud({
 
   return (
     <div className="race-hud">
-      {!isExplore && (
+      {(!isExplore || isOpenWorld) && (
         <div className="hud-left">
-          <div className="hud-plate hud-pos">
-            <span className="hud-label">Posisi</span>
-            <strong>
-              P{snapshot.position}
-              <span className="hud-total">/{snapshot.totalRacers}</span>
-            </strong>
-          </div>
-          {track.sprint ? (
+          {!isExplore && (
+            <div className="hud-plate hud-pos">
+              <span className="hud-label">Posisi</span>
+              <strong>
+                P{snapshot.position}
+                <span className="hud-total">/{snapshot.totalRacers}</span>
+              </strong>
+            </div>
+          )}
+          {isOpenWorld || (isWorldEvent && track.sprint) ? (
+            <div
+              className="hud-plate hud-lap"
+              aria-live="polite"
+              style={{
+                transition: 'background-color 0.6s ease-out',
+                backgroundColor: gateFlash ? 'rgba(255, 200, 60, 0.45)' : undefined,
+              }}
+            >
+              <span className="hud-label">Checkpoint</span>
+              <strong>
+                {!snapshot.playerFinished && snapshot.nextGateBearingRad !== undefined && (
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 12 12"
+                    aria-hidden="true"
+                    style={{
+                      verticalAlign: 'middle',
+                      marginRight: 4,
+                      transform: `rotate(${(snapshot.nextGateBearingRad * 180) / Math.PI}deg)`,
+                    }}
+                  >
+                    <path d="M6 1 L11 10 L6 7.5 L1 10 Z" fill="#ffd34d" />
+                  </svg>
+                )}
+                {snapshot.playerFinished ? 'FINIS' : nextCheckpointLabel}
+                {!snapshot.playerFinished && snapshot.nextGateDistanceWu !== undefined && (
+                  <span className="hud-total"> {Math.round(snapshot.nextGateDistanceWu)}m</span>
+                )}
+                <span className="hud-total">
+                  {snapshot.playerFinished
+                    ? ' Selesai'
+                    : ` ${Math.min(nextGateIdx, checkpointDenominator)}/${checkpointDenominator}`}
+                </span>
+              </strong>
+            </div>
+          ) : track.sprint ? (
             <div className="hud-plate hud-lap">
               <span className="hud-label">Jarak</span>
               <strong>
@@ -186,6 +259,20 @@ export default function RaceHud({
             <circle cx="12" cy="13.5" r="3" stroke="currentColor" strokeWidth="2" fill="none" />
           </svg>
         </button>
+        {snapshot.eventMarkers && onOpenTourMap && (
+          <button
+            className="btn btn-icon hud-action-btn"
+            type="button"
+            onClick={onOpenTourMap}
+            aria-label="Peta tour"
+            title="Peta tour"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" aria-hidden="true">
+              <path d="M3 5l4.5-1.5L12 5l4.5-1.5L21 5v13l-4.5 1.5L12 18l-4.5 1.5L3 18z" />
+              <path d="M7.5 3.5v15M12 5v13M16.5 3.5v15" />
+            </svg>
+          </button>
+        )}
         {onToggleFullscreen && (
           <button
             className="btn btn-icon fullscreen-button hud-action-btn"
@@ -382,6 +469,26 @@ export default function RaceHud({
         <div className="wrong-way-banner" role="alert" aria-live="assertive">
           <span className="wrong-way-title">SALAH JALAN!</span>
           <span className="wrong-way-sub">PUTAR BALIK ATAU TEKAN [RESET]</span>
+        </div>
+      )}
+
+      {snapshot.offCorridor && (
+        <div className="wrong-way-banner" role="alert" aria-live="assertive">
+          <span className="wrong-way-title">KEMBALI KE RUTE!</span>
+          <span className="wrong-way-sub">DI LUAR KORIDOR — SEGERA KEMBALI</span>
+        </div>
+      )}
+
+      {snapshot.nearEvent && (
+        <div
+          className="wrong-way-banner"
+          role="button"
+          aria-live="polite"
+          onClick={onStartEvent}
+          style={{ cursor: onStartEvent ? 'pointer' : undefined }}
+        >
+          <span className="wrong-way-title">EVENT: {snapshot.nearEvent.name.toUpperCase()}</span>
+          <span className="wrong-way-sub">TEKAN [E] UNTUK MULAI</span>
         </div>
       )}
 

@@ -102,10 +102,11 @@ Laporan verifikasi dan Delivery Gate ada di [AUDIT.md](AUDIT.md).
 
 - `app/`: shell Next.js, metadata, font lokal, dan stylesheet.
 - `src/components/`: layar React, HUD, dialog, kontrol sentuh, dan thumbnail mobil.
-- `src/game/`: simulasi balapan, fisika, AI, input, audio, dan save.
-- `src/game/render3d/`: renderer Three.js, dunia pesisir, model mobil, kamera, dan preview garasi.
+- `src/game/`: simulasi balapan, fisika, AI, input, audio, save, dan `world/` (`WorldQuery` adapter).
+- `src/game/voxel/`: grid voxel 2-tier, tabel material, greedy mesher Worker (8 byte/vertex + 4-level AO), generator lintasan, navigasi checkpoint gate & A*, mesin edit/destruksi, serta controller Build Editor.
+- `src/game/render3d/`: renderer Three.js, streaming chunk voxel, pool debris, profil adaptif Helio G99, model mobil, kamera, dan preview garasi.
 - `src/game/render/`: sprite 2D yang dipakai sebagai fallback thumbnail saat preview 3D belum siap.
-- `tests/`: pengujian geometri, input, save, lap, fisika tabrakan, dan soak simulation.
+- `tests/`: pengujian geometri, input, save, lap, fisika tabrakan, voxel core/mesher/fisika/navigasi/destruksi/editor/fuzz QA, dan soak simulation.
 
 ## Aset dan lisensi font
 

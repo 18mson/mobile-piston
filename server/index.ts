@@ -70,7 +70,7 @@ wss.on('connection', (socket) => {
         send({ type: 'pong', sentAt: msg.sentAt, serverTime: Date.now() });
         break;
       case 'create_room':
-        rooms.createRoom(activePlayerId, msg.name, msg.carId, msg.colorIndex, msg.trackId, send);
+        rooms.createRoom(activePlayerId, msg.name, msg.carId, msg.colorIndex, msg.trackId, send, msg.worldHash);
         break;
       case 'join_room': {
         const res = rooms.joinRoom(msg.roomCode, activePlayerId, msg.name, msg.carId, msg.colorIndex, send);
@@ -93,7 +93,7 @@ wss.on('connection', (socket) => {
         rooms.getRoomForPlayer(activePlayerId)?.updateLoadout(activePlayerId, msg.carId, msg.colorIndex, msg.name);
         break;
       case 'set_track':
-        rooms.getRoomForPlayer(activePlayerId)?.setTrack(activePlayerId, msg.trackId);
+        rooms.getRoomForPlayer(activePlayerId)?.setTrack(activePlayerId, msg.trackId, msg.worldHash);
         break;
       case 'set_laps':
         rooms.getRoomForPlayer(activePlayerId)?.setLaps(activePlayerId, msg.totalLaps);
@@ -107,10 +107,11 @@ wss.on('connection', (socket) => {
       case 'start_race': {
         const room = rooms.getRoomForPlayer(activePlayerId);
         if (room) {
-          const started = room.startRace(activePlayerId, true);
-          if (!started) {
-            send({ type: 'error', message: 'Hanya host yang dapat memulai balapan dari lobby.' });
-          }
+          void room.startRace(activePlayerId, true).then((started) => {
+            if (!started) {
+              send({ type: 'error', message: 'Hanya host yang dapat memulai balapan dari lobby.' });
+            }
+          });
         }
         break;
       }

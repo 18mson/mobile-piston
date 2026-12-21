@@ -11,6 +11,8 @@ export default function TitleScreen({
   onStart,
   onMultiplayer,
   onGarage,
+  onExploreWorld,
+  onOpenTourMap,
   garageUnlocked = false,
   xp = 0,
 }: {
@@ -20,6 +22,8 @@ export default function TitleScreen({
   onStart: () => void;
   onMultiplayer: () => void;
   onGarage?: () => void;
+  onExploreWorld?: () => void;
+  onOpenTourMap?: () => void;
   garageUnlocked?: boolean;
   onControls?: () => void;
 }) {
@@ -66,6 +70,16 @@ export default function TitleScreen({
               <button className="btn btn-cyan" type="button" onClick={onMultiplayer} data-nav>
                 Multiplayer (WiFi / Online)
               </button>
+              {onExploreWorld && (
+                <button className="btn btn-cyan" type="button" onClick={onExploreWorld} data-nav>
+                  Jelajah Dunia
+                </button>
+              )}
+              {onOpenTourMap && (
+                <button className="btn btn-cyan" type="button" onClick={onOpenTourMap} data-nav>
+                  Peta Tour
+                </button>
+              )}
               <button
                 className="btn btn-cyan"
                 type="button"

@@ -1,0 +1,43 @@
+{
+  "screenshot": {
+    "path": "docs/world/verify/top.png",
+    "render": "orthographic, full-world grid raster, one reference pixel per grid column",
+    "dimensions": {
+      "width": 2576,
+      "height": 1449
+    }
+  },
+  "diff": {
+    "path": "docs/world/verify/top-diff.png",
+    "colors": {
+      "roadMatch": "#25c470",
+      "roadGridOnly": "#e6453a",
+      "roadReferenceOnly": "#3685de",
+      "waterMatch": "#23b5d3",
+      "waterGridOnly": "#f6972c",
+      "waterReferenceOnly": "#cb48b4",
+      "neither": "#1f282c"
+    }
+  },
+  "comparison": "final mask-derived grid material classes against reference road and water masks",
+  "metrics": {
+    "road": {
+      "referencePixels": 895808,
+      "renderedPixels": 895808,
+      "intersection": 895808,
+      "union": 895808,
+      "iou": 1
+    },
+    "water": {
+      "referencePixels": 101221,
+      "renderedPixels": 101195,
+      "intersection": 101195,
+      "union": 101221,
+      "iou": 0.9997431363057073
+    }
+  },
+  "acceptance": {
+    "roadIoUAtLeast90Percent": true,
+    "waterIoUAtLeast90Percent": true
+  }
+}

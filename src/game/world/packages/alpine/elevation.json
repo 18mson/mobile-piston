@@ -1,0 +1,59 @@
+{
+ "anchors": [
+  { "x": 1250, "y": 1025, "zWu": 0, "radiusPx": 320 },
+  { "x": 250, "y": 180, "zWu": 720, "radiusPx": 380 },
+  { "x": 650, "y": 120, "zWu": 680, "radiusPx": 320 },
+  { "x": 150, "y": 520, "zWu": 620, "radiusPx": 300 },
+  { "x": 950, "y": 260, "zWu": 520, "radiusPx": 300 },
+  { "x": 500, "y": 420, "zWu": 560, "radiusPx": 260 },
+  { "x": 150, "y": 1180, "zWu": 5, "radiusPx": 260 },
+  { "x": 550, "y": 1160, "zWu": 18, "radiusPx": 260 },
+  { "x": 900, "y": 1020, "zWu": 32, "radiusPx": 240 },
+  { "x": 1050, "y": 820, "zWu": 40, "radiusPx": 240 },
+  { "x": 1647, "y": 694, "zWu": 60, "radiusPx": 320 },
+  { "x": 2089, "y": 525, "zWu": 60, "radiusPx": 260 },
+  { "x": 2150, "y": 700, "zWu": 90, "radiusPx": 240 },
+  { "x": 243, "y": 960, "zWu": 40, "radiusPx": 220 },
+  { "x": 1200, "y": 420, "zWu": 50, "radiusPx": 240 },
+  { "x": 1215, "y": 355, "zWu": 135, "radiusPx": 170 },
+  { "x": 1450, "y": 260, "zWu": 205, "radiusPx": 240 },
+  { "x": 1700, "y": 160, "zWu": 280, "radiusPx": 240 },
+  { "x": 1850, "y": 110, "zWu": 320, "radiusPx": 260 },
+  { "x": 1200, "y": 720, "zWu": 60, "radiusPx": 220 },
+  { "x": 1500, "y": 560, "zWu": 120, "radiusPx": 220 },
+  { "x": 1800, "y": 460, "zWu": 180, "radiusPx": 220 },
+  { "x": 2400, "y": 180, "zWu": 270, "radiusPx": 240 },
+  { "x": 2450, "y": 420, "zWu": 120, "radiusPx": 240 },
+  { "x": 2400, "y": 545, "zWu": 135, "radiusPx": 200 },
+  { "x": 2411, "y": 266, "zWu": 180, "radiusPx": 200 },
+  { "x": 2100, "y": 950, "zWu": 120, "radiusPx": 260 },
+  { "x": 2300, "y": 1220, "zWu": 60, "radiusPx": 240 },
+  { "x": 2050, "y": 1350, "zWu": 20, "radiusPx": 240 }
+ ],
+ "nodeElevations": {
+  "west-gate": 0,
+  "west-hairpin": 40,
+  "pit": 60,
+  "east-junction": 60,
+  "east-forest": 180,
+  "south-rim": 55
+ },
+ "riverProfile": {
+  "points": [
+   { "x": 690, "y": 420, "zWu": 48 },
+   { "x": 900, "y": 600, "zWu": 43 },
+   { "x": 1100, "y": 850, "zWu": 36 },
+   { "x": 1330, "y": 1090, "zWu": 42 },
+   { "x": 1550, "y": 1180, "zWu": 52 },
+   { "x": 1690, "y": 1250, "zWu": 49 },
+   { "x": 1700, "y": 1420, "zWu": 45 }
+  ],
+  "drops": [
+   { "x": 690, "y": 420, "heightWu": 18 },
+   { "x": 1330, "y": 1090, "heightWu": 24 },
+   { "x": 1690, "y": 1250, "heightWu": 15 }
+  ]
+ },
+ "ridgeNoise": { "amplitudeWu": 55, "scalePx": 140, "octaves": 4, "seed": 20261216 },
+ "cutFill": { "maxCutWu": 140, "maxFillWu": 90, "blendPx": 160 }
+}

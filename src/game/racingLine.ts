@@ -1,8 +1,9 @@
-import type { CarSpec, Track, TrackId } from './types';
+import type { CarSpec, TrackId } from './types';
 import { clamp, mod } from './utils';
-import { sampleAtDistance, surfaceAt } from './track/geometry';
 import { CAR_RADIUS, lateralGripAt } from './physics';
 import { tireGripMultiplier, type TireSpec } from './data/tires';
+import { asWorldQuery } from './world/splineWorldQuery';
+import type { WorldLike } from './world/worldQuery';
 
 export type DrivingLineMode = 'off' | 'brake' | 'full';
 export type RacingLineColor = 'green' | 'yellow' | 'red';
@@ -101,12 +102,14 @@ function signedMengerCurvature(
  * Computes (without caching) the minimum-curvature, surface-aware optimal racing line for a track.
  * Pure TS — independent of Three.js and car stats.
  */
-export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
+export function computeOptimalRacingLine(trackOrWorld: WorldLike): OptimalRacingLine {
+  const world = asWorldQuery(trackOrWorld);
+  const track = world.track;
   const targetSpacing = 1.8;
-  const open = Boolean(track.sprint);
-  const n = Math.max(240, Math.round(track.length / targetSpacing));
-  const ds = track.length / n;
-  const halfW = track.width * 0.5;
+  const open = world.sprint;
+  const n = Math.max(240, Math.round(world.length / targetSpacing));
+  const ds = world.length / n;
+  const halfW = world.width * 0.5;
   const margin = Math.min(RACING_LINE_MARGIN, halfW * 0.45);
   const maxD = Math.max(1, halfW - margin);
 
@@ -122,12 +125,12 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
   for (let i = 0; i < n; i += 1) {
     const s = i * ds;
     centerS[i] = s;
-    const pt = sampleAtDistance(track, s);
+    const pt = world.sampleAtDistance(s);
     cx[i] = pt.x;
     cy[i] = pt.y;
     cnx[i] = pt.nx;
     cny[i] = pt.ny;
-    const surf = track.surfaces ? surfaceAt(track, s, 0, 0.5) : null;
+    const surf = world.hasSurfaces ? world.surfaceAtDistance(s, 0, 0.5) : null;
     if (surf && surf.dirt > 0.35) {
       isDirt[i] = 1;
     }
@@ -290,7 +293,7 @@ export function computeOptimalRacingLine(track: Track): OptimalRacingLine {
     const km = wrap(i - kStep);
     const kp = wrap(i + kStep);
     const kappaLine = signedMengerCurvature(px[km], py[km], px[i], py[i], px[kp], py[kp]);
-    const surf = track.surfaces ? surfaceAt(track, centerS[i], d[i], 0.5) : null;
+    const surf = world.hasSurfaces ? world.surfaceAtDistance(centerS[i], d[i], 0.5) : null;
 
     samples[i] = {
       centerS: centerS[i],
@@ -393,11 +396,12 @@ function detectCorners(samples: OptimalLineSample[], trackLength: number, ds: nu
 }
 
 /** Returns the cached optimal racing line for a track (computed once per track). */
-export function getOptimalRacingLine(track: Track): OptimalRacingLine {
-  const cached = LINE_CACHE.get(track.id);
+export function getOptimalRacingLine(trackOrWorld: WorldLike): OptimalRacingLine {
+  const world = asWorldQuery(trackOrWorld);
+  const cached = LINE_CACHE.get(world.track.id);
   if (cached) return cached;
-  const computed = computeOptimalRacingLine(track);
-  LINE_CACHE.set(track.id, computed);
+  const computed = computeOptimalRacingLine(world);
+  LINE_CACHE.set(world.track.id, computed);
   return computed;
 }
 

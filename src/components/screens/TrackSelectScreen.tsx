@@ -3,14 +3,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LapCount, RaceRulesMode, Track, TrackId, WeatherMode } from '../../game/types';
 import type { TrackRecordsMap } from '../../game/records';
+import type { CustomTrackEntry } from '../../game/voxel/customTrack';
 import { WEATHER_LABELS, WEATHER_MODES } from '../../game/weather';
 import { isTrackUnlocked, trackUnlockDef } from '../../game/progression';
 import styles from '../progression.module.css';
 import { TRACK_ORDER, getTrack } from '../../game/track/tracks';
+import { alpineEventTrackIds, primeWorldGrid } from '../../game/world/eventRegistry';
+import { detectQualityProfile } from '../../game/render3d/qualityProfile';
+import { ALPINE_CROSSROADS_ID, isWorldEventTrackId } from '../../game/types';
 import { formatTime } from '../../game/utils';
 import { BackIcon } from '../ActionIcons';
 import TrackPreview from '../TrackPreview';
 import TrackLeaderboard from '../TrackLeaderboard';
+
+const ALL_TRACK_IDS: TrackId[] = [...TRACK_ORDER, ...alpineEventTrackIds()];
 
 const LAP_OPTIONS: LapCount[] = [3, 4, 5];
 const ROUTE_KIND: Record<string, string> = {
@@ -18,6 +24,7 @@ const ROUTE_KIND: Record<string, string> = {
   pelabuhan: 'pelabuhan',
   'rimba-lumpur': 'hutan',
   'touge-haruna': 'sprint gunung',
+  'alpine-crossroads': 'rute terbuka',
 };
 
 function WeatherIcon({ mode }: { mode: WeatherMode }) {
@@ -63,6 +70,11 @@ export default function TrackSelectScreen({
   xp = 0,
   unlocks,
   trackRecords,
+  customTracks = [],
+  onOpenEditor,
+  onPlayCustomTrack,
+  onEditCustomTrack,
+  onDeleteCustomTrack,
 }: {
   selectedTrackId: TrackId;
   selectedLaps?: LapCount;
@@ -79,6 +91,11 @@ export default function TrackSelectScreen({
   xp?: number;
   unlocks?: string[];
   trackRecords?: TrackRecordsMap;
+  customTracks?: CustomTrackEntry[];
+  onOpenEditor?: () => void;
+  onPlayCustomTrack?: (entry: CustomTrackEntry) => void;
+  onEditCustomTrack?: (entry: CustomTrackEntry) => void;
+  onDeleteCustomTrack?: (id: string) => void;
 }) {
   const [previewId, setPreviewId] = useState<TrackId | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -90,6 +107,16 @@ export default function TrackSelectScreen({
     if (!el) return;
     setCanScrollLeft(el.scrollLeft > 2);
     setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+  }, []);
+
+  // Preload the shared world grid in the background so picking a world
+  // event later is instant (engine primes it on demand as a fallback).
+  // Preload at this device's offline dressing density (W14); multiplayer
+  // primes pin density 1 separately in the engine.
+  useEffect(() => {
+    if (alpineEventTrackIds().length > 0) {
+      void primeWorldGrid(detectQualityProfile().propDensity).catch(() => undefined);
+    }
   }, []);
 
   useEffect(() => {
@@ -138,6 +165,16 @@ export default function TrackSelectScreen({
             <p className="eyebrow">Langkah 2 / 2</p>
             <h2 id="track-select-heading">Pilih lintasan</h2>
           </div>
+          {onOpenEditor && (
+            <button
+              className="btn btn-quiet"
+              type="button"
+              onClick={onOpenEditor}
+              data-nav
+            >
+              Build Editor
+            </button>
+          )}
           <button
             className="btn btn-primary screen-heading-cta"
             type="button"
@@ -175,7 +212,11 @@ export default function TrackSelectScreen({
               <div className="car-detail-heading">
                 <div>
                   <span className="label">
-                    {shownLockLevel == null ? `Rute ${ROUTE_KIND[shownId] ?? 'khusus'}` : 'Pratinjau (terkunci)'}
+                    {shownLockLevel != null
+                      ? 'Pratinjau (terkunci)'
+                      : shownId === ALPINE_CROSSROADS_ID
+                        ? 'Checkpoint wajib · rute bebas'
+                        : `Rute ${ROUTE_KIND[shownId] ?? 'khusus'}`}
                   </span>
                   <h3>{shown.name}</h3>
                 </div>
@@ -270,6 +311,73 @@ export default function TrackSelectScreen({
               )}
 
               <TrackLeaderboard trackName={shown.name} entries={trackRecords?.[shownId] ?? []} compact />
+
+              {customTracks.length > 0 && (
+                <div style={{ marginTop: 10, borderTop: '1px solid rgba(245,235,210,0.25)', paddingTop: 8 }}>
+                  <span className="label">Lintasan Kustom ({customTracks.length})</span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+                    {customTracks.map((entry) => (
+                      <div
+                        key={entry.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 6,
+                          padding: '6px 8px',
+                          background: '#132530',
+                          border: '1px solid rgba(245,235,210,0.35)',
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: '0.82rem', color: '#f5ebd2' }}>
+                            {entry.name}
+                          </div>
+                          <div style={{ fontSize: '0.72rem', color: '#d7cdb6' }}>
+                            Rekor: {entry.bestMs == null ? 'Belum ada' : formatTime(entry.bestMs)}
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          {onPlayCustomTrack && (
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              style={{ padding: '6px 10px', minHeight: 44, fontSize: '0.74rem' }}
+                              onClick={() => onPlayCustomTrack(entry)}
+                              data-nav
+                            >
+                              Main
+                            </button>
+                          )}
+                          {onEditCustomTrack && (
+                            <button
+                              type="button"
+                              className="btn btn-quiet"
+                              style={{ padding: '6px 10px', minHeight: 44, fontSize: '0.74rem' }}
+                              onClick={() => onEditCustomTrack(entry)}
+                              data-nav
+                            >
+                              Edit
+                            </button>
+                          )}
+                          {onDeleteCustomTrack && (
+                            <button
+                              type="button"
+                              className="btn btn-quiet"
+                              style={{ padding: '6px 10px', minHeight: 44, fontSize: '0.74rem' }}
+                              aria-label={`Hapus ${entry.name}`}
+                              onClick={() => onDeleteCustomTrack(entry.id)}
+                              data-nav
+                            >
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </aside>
 
@@ -292,7 +400,7 @@ export default function TrackSelectScreen({
               aria-label="Daftar lintasan"
               onScroll={syncScrollState}
             >
-              {TRACK_ORDER.map((id) => {
+              {ALL_TRACK_IDS.map((id) => {
                 const track = getTrack(id);
                 const unlocked = isTrackUnlocked(id, { xp, unlocks });
                 const lockLevel = unlocked ? null : (trackUnlockDef(id)?.level ?? null);
@@ -329,7 +437,7 @@ export default function TrackSelectScreen({
                       <span className="track-card-head">
                         <strong>{track.name}</strong>
                         <span className="track-card-badge">
-                          {lockLevel != null ? `Lv ${lockLevel}` : isSelected ? 'Terpilih' : ROUTE_KIND[id] ?? 'khusus'}
+                          {lockLevel != null ? `Lv ${lockLevel}` : isSelected ? 'Terpilih' : ROUTE_KIND[id] ?? (isWorldEventTrackId(id) ? 'event alpine' : 'khusus')}
                         </span>
                       </span>
                       <span className="track-select-subtitle">{track.subtitle}</span>

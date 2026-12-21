@@ -1,8 +1,9 @@
-import type { CarCollision, CarId, CarSpec, PlayerInput, RacerState, Track } from './types';
+import type { CarCollision, CarId, CarSpec, PlayerInput, RacerState } from './types';
 import { getTire, tireGripMultiplier, type TireSpec } from './data/tires';
 import { getCar } from './data/cars';
 import { clamp } from './utils';
-import { nearestOnTrack, sampleAtDistance, surfaceAt } from './track/geometry';
+import { asWorldQuery } from './world/splineWorldQuery';
+import type { WorldLike, WorldQuery } from './world/worldQuery';
 
 export const CAR_RADIUS = 7.6;
 
@@ -10,65 +11,55 @@ export function getCarCollision(carId: CarId): CarCollision {
   return getCar(carId).collision ?? { radius: CAR_RADIUS, axleOffset: 5.2, circleRadius: 6.6 };
 }
 
-function applyTrackPenalty(racer: RacerState, track: Track, spec: CarSpec, dt: number): void {
+function applyTrackPenalty(racer: RacerState, world: WorldQuery, spec: CarSpec, dt: number): void {
   const carRadius = spec.collision?.radius ?? CAR_RADIUS;
-  if (track.sprint) {
-    // barriers across both ends of an open road
-    const first = track.samples[0];
-    const last = track.samples[track.samples.length - 1];
-    const past = (racer.x - last.x) * last.tx + (racer.y - last.y) * last.ty + carRadius;
-    if (past > 0) {
-      racer.x -= last.tx * past;
-      racer.y -= last.ty * past;
-      const along = racer.vx * last.tx + racer.vy * last.ty;
-      if (along > 0) {
-        racer.vx -= last.tx * along * 1.3;
-        racer.vy -= last.ty * along * 1.3;
-        racer.impact = Math.max(racer.impact, Math.min(1, along / 90));
-        racer.impactKind = 'wall';
-      }
-    }
-    const behind = (first.x - racer.x) * first.tx + (first.y - racer.y) * first.ty + carRadius;
-    if (behind > 0) {
-      racer.x += first.tx * behind;
-      racer.y += first.ty * behind;
-      const along = racer.vx * first.tx + racer.vy * first.ty;
-      if (along < 0) {
-        racer.vx -= first.tx * along * 1.3;
-        racer.vy -= first.ty * along * 1.3;
-        racer.impact = Math.max(racer.impact, Math.min(1, -along / 90));
-        racer.impactKind = 'wall';
-      }
-    }
-  }
-  const hit = nearestOnTrack(track, racer.x, racer.y);
-  const hardLimit = track.width / 2 + track.shoulder - carRadius;
-  const softLimit = track.width / 2 - carRadius;
+  const z = racer.z ?? 0;
+  const boundary = world.queryBoundary(racer.x, racer.y, z, carRadius);
 
-  if (hit.distance > hardLimit) {
-    const side = hit.side >= 0 ? 1 : -1;
-    racer.x = hit.x + hit.nx * hardLimit * side;
-    racer.y = hit.y + hit.ny * hardLimit * side;
-    const outwardX = hit.nx * side;
-    const outwardY = hit.ny * side;
-    const outwardSpeed = racer.vx * outwardX + racer.vy * outwardY;
+  for (const contact of boundary.contacts) {
+    racer.x = contact.clampedX;
+    racer.y = contact.clampedY;
+    const outwardSpeed = racer.vx * contact.normalX + racer.vy * contact.normalY;
     if (outwardSpeed > 0) {
-      racer.vx -= outwardX * outwardSpeed * 1.2;
-      racer.vy -= outwardY * outwardSpeed * 1.2;
-      racer.vx *= 0.68;
-      racer.vy *= 0.68;
+      racer.vx -= contact.normalX * outwardSpeed * contact.restitution;
+      racer.vy -= contact.normalY * outwardSpeed * contact.restitution;
+      if (contact.tangentDamping !== 1) {
+        racer.vx *= contact.tangentDamping;
+        racer.vy *= contact.tangentDamping;
+      }
       racer.impact = Math.max(racer.impact, Math.min(1, outwardSpeed / 90));
       racer.impactKind = 'wall';
-    }
-  } else if (hit.distance > softLimit) {
-    const slowdown = clamp((hit.distance - softLimit) / Math.max(1, track.shoulder), 0, 1);
-    if (slowdown > 0) {
-      racer.vx *= 1 - 0.9 * dt * slowdown;
-      racer.vy *= 1 - 0.9 * dt * slowdown;
+      if (outwardSpeed >= 65) {
+        world.onWallImpact?.(
+          contact.clampedX + contact.normalX * carRadius,
+          contact.clampedY + contact.normalY * carRadius,
+          z,
+          outwardSpeed,
+        );
+      }
     }
   }
 
-  racer.s = hit.s;
+  if (boundary.contacts.length === 0 && boundary.shoulderSlowdown > 0) {
+    racer.vx *= 1 - 0.9 * dt * boundary.shoulderSlowdown;
+    racer.vy *= 1 - 0.9 * dt * boundary.shoulderSlowdown;
+  }
+
+  if (world.resolveProps) {
+    const propHit = world.resolveProps(racer.x, racer.y, z, racer.vx, racer.vy, carRadius);
+    if (propHit) {
+      racer.x = propHit.x;
+      racer.y = propHit.y;
+      racer.vx = propHit.vx;
+      racer.vy = propHit.vy;
+      if (propHit.impact > 0) {
+        racer.impact = Math.max(racer.impact, propHit.impact);
+        if (propHit.impactKind) racer.impactKind = propHit.impactKind;
+      }
+    }
+  }
+
+  racer.s = boundary.hit.s;
 }
 
 // ---------------------------------------------------------------------------
@@ -97,6 +88,7 @@ const PHYSICS_SUBSTEPS = 2;
 const DEFAULT_RECOVER_PENALTY = 0.15; // fraction of acceleration lost at recovery = 1
 const DEFAULT_RECOVER_TIME = 0.6; // seconds for recovery to fade from 1 to 0
 const RECOVER_TOPSPEED_SHARE = 0.25; // top speed loses this fraction of the acceleration loss
+const GRAVITY_WU = 140; // vertical gravity in world units / sec^2
 
 /** Max front-wheel steering angle (rad). Shrinks with speed like real steering. */
 export function maxSteerAngle(spec: CarSpec, speed: number): number {
@@ -126,11 +118,12 @@ export interface PhysicsEnv {
 export function stepRacer(
   racer: RacerState,
   spec: CarSpec,
-  track: Track,
+  trackOrWorld: WorldLike,
   input: PlayerInput,
   dt: number,
   env?: PhysicsEnv,
 ): RacerState {
+  const world = asWorldQuery(trackOrWorld);
   const tire = env?.tire ?? getTire(racer.tire);
   const wetness = clamp(env?.wetness ?? 0, 0, 1);
   const wetFactor = 1 - tire.wetLoss * wetness;
@@ -138,16 +131,18 @@ export function stepRacer(
   const speed = Math.hypot(racer.vx, racer.vy);
   const speedRatio = clamp(speed / spec.stats.topSpeed, 0, 1.2);
 
-  const hitBefore = nearestOnTrack(track, racer.x, racer.y);
-  const offroadRatio = clamp((hitBefore.distance - (track.width / 2 - 2)) / (CAR_RADIUS * 2.2), 0, 1);
+  const hitBefore = world.nearestRoadPoint(racer.x, racer.y);
+  const offroadRatio = clamp((hitBefore.distance - (world.width / 2 - 2)) / (CAR_RADIUS * 2.2), 0, 1);
   racer.offroad = offroadRatio > 0.15;
 
-  // Special road surfaces (dirt sections, puddles): worse grip, more drag. The right tyre softens the penalty:
-  // the Terrain tyre copes with dirt (offroadPenalty), the Rain tyre with standing water (wetLoss).
-  const onRoad = hitBefore.distance <= track.width / 2 + 4;
-  const surf = track.surfaces && onRoad ? surfaceAt(track, hitBefore.s, hitBefore.side, wetness) : null;
-  const dirtK = surf?.dirt ?? 0;
-  const puddleK = surf?.puddle ?? 0;
+  const prevZ = racer.z ?? 0;
+  const prevVz = racer.vz ?? 0;
+  const wasAirborne = Boolean(racer.airborne);
+
+  // Special road surfaces (dirt sections, puddles) + voxel material overrides (ice, sand, boost)
+  const surf = world.surfaceAt(racer.x, racer.y, wetness, hitBefore);
+  const dirtK = surf.dirt;
+  const puddleK = surf.puddle;
   racer.surface = puddleK > 0.3 ? 'puddle' : dirtK > 0.3 ? 'dirt' : null;
   const dirtPenalty = clamp(tire.offroadPenalty, 0.45, 1.25);
   const dirtMud = 1 + wetness * 0.65;
@@ -155,7 +150,9 @@ export function stepRacer(
   const wetRelative = tire.wetLoss / 0.3; // standard tyre = 1
   const aquaplane = 0.8 + 0.4 * clamp(speedRatio, 0, 1); // faster = floats more
   const puddleGrip = 1 - puddleK * 0.34 * (0.35 + 0.65 * wetRelative) * aquaplane;
-  const gripMulEff = gripMul * dirtGrip * puddleGrip;
+  const matGrip = surf.materialGrip ?? 1;
+  const matDrag = surf.materialDrag ?? 0;
+  const gripMulEff = gripMul * dirtGrip * puddleGrip * matGrip;
   racer.gripMul = gripMulEff;
 
   // Lingering mistake penalty: held while tyres are on dirt / grass (scaled by speed and the tyre's off-road grip),
@@ -212,7 +209,9 @@ export function stepRacer(
   const powerCurve = Math.max(0.18, 1.0 - Math.pow(speedFraction, 1.3));
   const effectiveAcceleration = acceleration * powerCurve * engineFactor;
 
-  if (isBraking) {
+  if (wasAirborne) {
+    // Preserve horizontal momentum while airborne; tires have negligible bite
+  } else if (isBraking) {
     if (forward > 0) {
       // Progressive braking: gentler deceleration when gas is still held (trail-braking)
       const brakeDecel = (brakeWhileThrottle ? 135 : 210) * (0.55 + 0.45 * gripMul);
@@ -233,9 +232,7 @@ export function stepRacer(
   }
   const drag =
     0.05 +
-    offroadRatio * 0.95 * tire.offroadPenalty +
-    dirtK * 0.28 * dirtPenalty +
-    puddleK * 0.65 * (0.4 + 0.6 * wetRelative);
+    (wasAirborne ? 0 : offroadRatio * 0.95 * tire.offroadPenalty + dirtK * 0.28 * dirtPenalty + puddleK * 0.65 * (0.4 + 0.6 * wetRelative) + matDrag);
   forward *= 1 - drag * dt;
 
   // 3. Weight transfer (smoothed longitudinal acceleration). Braking / lift-off -> front is loaded.
@@ -246,7 +243,11 @@ export function stepRacer(
   const loadShift = clamp(-smoothedAccel / 2800, -0.06, 0.1) + liftOff; // + = more on the front
 
   // 4. Per-axle lateral grip budget
-  const gripBudget = lateralGripAt(spec, speed) * (1 - offroadRatio * 0.32 * tire.offroadPenalty) * gripMulEff;
+  const gripBudget =
+    (wasAirborne ? 0.05 : 1) *
+    lateralGripAt(spec, speed) *
+    (1 - offroadRatio * 0.32 * tire.offroadPenalty) *
+    gripMulEff;
   const throttleLoss = onThrottle ? (0.07 + 0.11 * clamp(speedRatio, 0, 1)) * (wantNitro ? 1.25 : 1) : 0;
   const brakeLoss = isBraking ? 0.04 : 0;
   const frontCap = gripBudget * (0.5 + loadShift);
@@ -310,7 +311,7 @@ export function stepRacer(
   }
 
   // drift flag (skid marks / smoke / tyre audio / nitro reward only while it is still a controlled slide)
-  const sliding = Math.max(Math.abs(frontSlip), Math.abs(rearSlip)) > SLIP_PEAK * 1.12;
+  const sliding = !wasAirborne && Math.max(Math.abs(frontSlip), Math.abs(rearSlip)) > SLIP_PEAK * 1.12;
   racer.drifting = Boolean(sliding && speed > 40 && !racer.finished);
   if (racer.drifting && !spinning && speed > 48) {
     racer.nitro = Math.min(100, racer.nitro + 9.5 * (spec.stats.driftBoost ?? 1) * dt);
@@ -333,16 +334,46 @@ export function stepRacer(
   racer.y += racer.vy * dt;
 
   const impactBeforeWall = racer.impact;
-  applyTrackPenalty(racer, track, spec, dt);
+  applyTrackPenalty(racer, world, spec, dt);
   if (racer.impactKind === 'wall' && racer.impact > impactBeforeWall + 1e-6) {
     recovery = Math.max(recovery, clamp(0.4 + racer.impact * 0.6, 0, 1));
   }
   racer.recovery = recovery;
 
-  const pad = track.boostPads.find(
+  // Vertical elevation, ramp launches, and landing impacts
+  const groundAfter = world.groundHeightFor(racer.x, racer.y, prevZ);
+  if (!wasAirborne) {
+    if (groundAfter >= prevZ - 0.6) {
+      racer.z = groundAfter;
+      racer.vz = clamp((groundAfter - prevZ) / Math.max(1e-4, dt), -20, 120);
+      racer.airborne = false;
+    } else {
+      const launchVz = prevVz - GRAVITY_WU * dt;
+      racer.vz = launchVz;
+      racer.z = prevZ + launchVz * dt;
+      racer.airborne = true;
+    }
+  } else {
+    const nextVz = prevVz - GRAVITY_WU * dt;
+    const nextZ = prevZ + nextVz * dt;
+    if (nextZ <= groundAfter) {
+      if (nextVz < -22) {
+        racer.impact = Math.max(racer.impact, clamp((-nextVz - 22) / 110, 0, 0.7));
+      }
+      racer.z = groundAfter;
+      racer.vz = 0;
+      racer.airborne = false;
+    } else {
+      racer.z = nextZ;
+      racer.vz = nextVz;
+      racer.airborne = true;
+    }
+  }
+
+  const pad = world.boostPads.find(
     (candidate) => Math.abs(candidate.distance - racer.s) < candidate.length && Math.abs(hitBefore.side - candidate.lateral) < 28,
   );
-  if (pad && racer.padCooldown <= 0) {
+  if ((pad || surf.isBoost) && racer.padCooldown <= 0) {
     racer.nitro = Math.min(100, racer.nitro + 38);
     racer.padCooldown = 0.7;
   }
@@ -350,7 +381,7 @@ export function stepRacer(
   racer.impact = Math.max(0, racer.impact - dt * 2.4);
 
   // Wrong way detection (based on where the nose points, but ignore spin-outs)
-  const trackHeadingSample = sampleAtDistance(track, racer.s);
+  const trackHeadingSample = world.sampleAtDistance(racer.s);
   const forwardX = trackHeadingSample.tx;
   const forwardY = trackHeadingSample.ty;
   const headingX = Math.cos(racer.angle);

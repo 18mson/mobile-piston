@@ -115,36 +115,13 @@ export class SpriteSheetFxPool {
 
   constructor() {
     if (typeof document === 'undefined') return;
-    const loader = new THREE.TextureLoader();
+    // External PixelFX PNGs under public/fx/<kind>.png are not shipped, so the
+    // procedural sheets below are the effective textures. Attempting to load
+    // the absent files only produced console 404s (the Next dev "Issue"
+    // badge) without changing any visuals.
     for (const kind of Object.keys(SPRITE_FX_DEFS) as ArcadeFxKind[]) {
       const def = SPRITE_FX_DEFS[kind];
-      const fallback = createProceduralSpriteSheet(kind, def);
-      this.textures.set(kind, fallback);
-
-      // Load exported PixelFX.io PNG asynchronously if placed in public/fx/<kind>.png
-      loader.load(
-        def.file,
-        (loaded) => {
-          loaded.colorSpace = THREE.SRGBColorSpace;
-          loaded.magFilter = THREE.NearestFilter;
-          loaded.minFilter = THREE.NearestFilter;
-          loaded.generateMipmaps = false;
-          loaded.needsUpdate = true;
-          const prev = this.textures.get(kind);
-          this.textures.set(kind, loaded);
-          for (const item of this.active) {
-            if (item.kind === kind) {
-              item.material.map = loaded;
-              item.material.needsUpdate = true;
-            }
-          }
-          prev?.dispose();
-        },
-        undefined,
-        () => {
-          // Keep procedural pixel-art fallback when no external PNG is present
-        },
-      );
+      this.textures.set(kind, createProceduralSpriteSheet(kind, def));
     }
   }
 

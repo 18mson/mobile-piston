@@ -13,9 +13,11 @@ export default function ResultsScreen({
   onMenu,
   onReturnToLobby,
   xpReport = null,
+  tourStars = null,
 }: {
   results: RaceResults;
   xpReport?: XpReport | null;
+  tourStars?: number | null;
   trackName: string;
   onRestart: () => void;
   onGarage: () => void;
@@ -45,6 +47,12 @@ export default function ResultsScreen({
             <span className="label">Waktu total</span>
             <strong>{formatTime(results.totalTimeMs)}</strong>
           </div>
+          {tourStars != null && (
+            <div>
+              <span className="label">Bintang tour</span>
+              <strong>{'★'.repeat(tourStars)}{'☆'.repeat(Math.max(0, 3 - tourStars))}</strong>
+            </div>
+          )}
           {!sprint && (
             <div>
               <span className="label">Putaran terbaik</span>

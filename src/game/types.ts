@@ -14,7 +14,25 @@ export type CarId =
   | 'finn'
   | 'shu'
   | 'king';
-export type TrackId = 'lereng-kopi' | 'pelabuhan' | 'rimba-lumpur' | 'touge-haruna';
+export type BuiltinTrackId = 'lereng-kopi' | 'pelabuhan' | 'rimba-lumpur' | 'touge-haruna' | 'alpine-crossroads';
+/** The open-world blockout builtin track (single source for id comparisons). */
+export const ALPINE_CROSSROADS_ID = 'alpine-crossroads' as const satisfies BuiltinTrackId;
+/** Dynamic world-event track id: `event:<worldId>:<eventId>` (plan §7.4). */
+export type WorldEventTrackId = `event:${string}:${string}`;
+export type TrackId = BuiltinTrackId | WorldEventTrackId;
+
+export function formatWorldEventTrackId(worldId: string, eventId: string): WorldEventTrackId {
+  return `event:${worldId}:${eventId}`;
+}
+
+export function parseWorldEventTrackId(id: string): { worldId: string; eventId: string } | null {
+  const match = /^event:([^:]+):(.+)$/.exec(id);
+  return match ? { worldId: match[1], eventId: match[2] } : null;
+}
+
+export function isWorldEventTrackId(id: string): id is WorldEventTrackId {
+  return parseWorldEventTrackId(id) !== null;
+}
 export type TrackTheme = 'coast' | 'highland' | 'wetland' | 'mountain';
 /** Road surfaces other than asphalt. Puddles can sit on top of dirt (mud puddles). */
 export type SurfaceKind = 'dirt' | 'puddle';
@@ -188,6 +206,11 @@ export interface Track {
   subtitle: string;
   width: number;
   shoulder: number;
+  /**
+   * Optional AI steering lookahead scale (V3.1 data parameter for world
+   * events on M/L profiles; absent = 1, legacy behavior).
+   */
+  aiLookaheadScale?: number;
   worldWidth: number;
   worldHeight: number;
   samples: TrackSample[];
@@ -232,6 +255,12 @@ export interface RacerState {
   skill: number;
   x: number;
   y: number;
+  /** Vertical elevation in world units (0 = standard road level). Optional for 2D callers. */
+  z?: number;
+  /** Vertical velocity in world units/sec. */
+  vz?: number;
+  /** True while the car is airborne off a ramp or drop. */
+  airborne?: boolean;
   angle: number;
   vx: number;
   vy: number;
@@ -241,6 +270,8 @@ export interface RacerState {
   drifting: boolean;
   lap: number;
   s: number;
+  /** Index of next sequential checkpoint gate to clear (used by voxel gate progression). */
+  nextGate?: number;
   progress: number;
   startedLap: boolean;
   passedHalf: boolean;
@@ -265,6 +296,7 @@ export interface RacerState {
   padCooldown: number;
   prevX: number;
   prevY: number;
+  prevZ?: number;
   prevAngle: number;
   wrongWay: boolean;
   wrongWayTime: number;
@@ -272,6 +304,8 @@ export interface RacerState {
   longAccel: number;
   /** Lingering slowdown after dirt / wall / bump, 1 = just made a mistake, fades to 0 (see physics.ts). Optional, synced in online races. */
   recovery?: number;
+  /** Seconds spent outside a corridor-warn boundary (W5). Local-only, not synced. */
+  corridorTime?: number;
   /** Arcade mode fields (absent in classic mode). */
   hp?: number;
   maxHp?: number;
@@ -297,6 +331,23 @@ export interface RaceSnapshot {
   lastLapMs: number | null;
   playerFinished: boolean;
   wrongWay: boolean;
+  /** World-event checkpoint progress (W5); absent on spline/builtin tracks. */
+  gateCount?: number;
+  nextGateIndex?: number;
+  /** Player is outside a corridor-warn boundary (HUD warning). */
+  offCorridor?: boolean;
+  /** Next checkpoint guidance for HUD arrow/minimap (W6). */
+  nextGateX?: number;
+  nextGateY?: number;
+  nextGateS?: number;
+  nextGateBearingRad?: number;
+  nextGateDistanceWu?: number;
+  /** Free-roam tour (W9): event start marker near the player, if any. */
+  nearEvent?: { trackId: string; name: string };
+  /** Free-roam tour (W9): all event start markers (world coords) for the minimap. */
+  eventMarkers?: { x: number; y: number; name: string; trackId: string }[];
+  /** Free-roam tour (W10): tour hub within discovery/fast-travel range. */
+  nearHub?: { hubId: string; name: string };
   /** Current weather: rain intensity and road wetness, both 0..1 */
   weather?: { rain: number; wetness: number };
   rulesMode?: RaceRulesMode;
@@ -322,6 +373,7 @@ export interface RaceSnapshot {
     y: number;
     s: number;
     angle?: number;
+    nextGate?: number;
   }[];
 }
 
@@ -367,6 +419,20 @@ export interface CarColorOption {
   palette: CarPalette;
 }
 
+export interface TourEventRecord {
+  bestMs: number | null;
+  stars: number;
+}
+
+/** Free-roam tour progression (W10, plan §8.3). Keys are bare event ids. */
+export interface TourProgress {
+  version: 1;
+  completed: Record<string, TourEventRecord>;
+  discoveredHubs: string[];
+  collectibles: string[];
+  xpTour: number;
+}
+
 export interface SaveData {
   version: 2;
   selectedCarId: CarId;
@@ -382,6 +448,7 @@ export interface SaveData {
   selectedWeather?: WeatherMode;
   selectedRulesMode?: RaceRulesMode;
   xp?: number;
+  tour?: TourProgress;
   cosmetics?: Partial<Record<CarId, CarCosmetics>>;
   accessories?: Partial<Record<CarId, Partial<Record<AccessorySlot, string>>>>;
   carUsage?: Partial<Record<CarId, CarUsage>>;
@@ -414,6 +481,8 @@ export interface NetRacerState {
   stuckTime?: number;
   lap: number;
   s: number;
+  /** Index of next sequential checkpoint gate to clear (used by voxel gate progression). */
+  nextGate?: number;
   progress: number;
   startedLap: boolean;
   passedHalf: boolean;
@@ -453,6 +522,8 @@ export interface RoomStatePacket {
   type: 'room_state';
   roomCode: string;
   trackId: TrackId;
+  /** Alpine package content hash for world-event tracks (W13 handshake); absent for builtin tracks. */
+  worldHash?: string;
   totalLaps?: LapCount;
   weather?: WeatherMode;
   hostId: string;
@@ -461,11 +532,11 @@ export interface RoomStatePacket {
 }
 
 export type ClientMessage =
-  | { type: 'create_room'; name: string; carId: CarId; colorIndex: number; trackId: TrackId }
+  | { type: 'create_room'; name: string; carId: CarId; colorIndex: number; trackId: TrackId; worldHash?: string }
   | { type: 'join_room'; roomCode: string; name: string; carId: CarId; colorIndex: number }
   | { type: 'rejoin_room'; roomCode: string; playerId: string }
   | { type: 'update_loadout'; carId: CarId; colorIndex: number; name?: string }
-  | { type: 'set_track'; trackId: TrackId }
+  | { type: 'set_track'; trackId: TrackId; worldHash?: string }
   | { type: 'set_laps'; totalLaps: LapCount }
   | { type: 'set_weather'; weather: WeatherMode }
   | { type: 'set_ready'; ready: boolean }
@@ -476,7 +547,7 @@ export type ClientMessage =
 export type ServerMessage =
   | { type: 'welcome'; playerId: string }
   | RoomStatePacket
-  | { type: 'race_started'; trackId: TrackId; totalLaps?: LapCount; weather?: WeatherMode; weatherSeed?: number; isSpectator?: boolean; participants: { id: string; name: string; carId: CarId; colorIndex: number; isHuman: boolean; number: number }[] }
+  | { type: 'race_started'; trackId: TrackId; worldHash?: string; totalLaps?: LapCount; weather?: WeatherMode; weatherSeed?: number; isSpectator?: boolean; participants: { id: string; name: string; carId: CarId; colorIndex: number; isHuman: boolean; number: number }[] }
   | { type: 'snapshot'; snapshot: WorldSnapshot }
   | { type: 'race_finished'; results: RaceResults }
   | { type: 'pong'; sentAt: number; serverTime: number }

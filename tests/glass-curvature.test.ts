@@ -178,7 +178,14 @@ function splitConnectedComponents(geo: THREE.BufferGeometry, matrix: THREE.Matri
 describe('curved glass panes', () => {
   it('ensures windshield, rear, and side glass panes are subdivided and curved (non-planar)', () => {
     ensureMockCanvas();
-    const carIds = (Object.keys(CARS) as CarId[]).filter((id) => id !== 'francesco' && id !== 'shu' && id !== 'mater');
+    // Fase C complete: every car is voxel-built now, with stepped voxel glass
+    // merged into the body instead of curved subdivided panes, so the loft
+    // curvature property applies to none of them. (Voxel glass roles are
+    // asserted in tests/voxel-car.test.ts.)
+    const voxelCars = new Set<CarId>(Object.keys(CARS) as CarId[]);
+    const carIds = (Object.keys(CARS) as CarId[]).filter(
+      (id) => id !== 'francesco' && id !== 'shu' && id !== 'mater' && !voxelCars.has(id),
+    );
     const rows: string[] = ['car | pane | vertices | planarity deviation'];
     const failures: string[] = [];
 

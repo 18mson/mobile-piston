@@ -14,10 +14,12 @@ import { CAR_ORDER } from './data/cars';
 import { getAccessory, isAccessoryAvailable } from './data/accessories';
 import { getGlass, getRim } from './data/cosmetics';
 import { isAccessoryUnlocked, isGlassUnlocked, isRimUnlocked, MAX_CAR_USAGE_STAT } from './garage';
-import { TRACK_ORDER } from './track/tracks';
+import { isValidTrackId } from './track/tracks';
 import { isCarUnlocked, isTireUnlocked, isTrackUnlocked, MAX_XP } from './progression';
 import { TIRE_ORDER } from './data/tires';
 import { WEATHER_MODES } from './weather';
+import { emptyTourProgress } from './world/tourProgress';
+import type { TourProgress } from './types';
 
 export const SAVE_KEY = 'mobile-piston.save.v2';
 export const LEGACY_SAVE_KEY = 'mobile-piston.save.v1';
@@ -149,8 +151,8 @@ export function normalizeSave(raw: unknown): SaveData {
   if (!raw || typeof raw !== 'object') return fallback;
   const data = raw as Partial<SaveData>;
   let selectedCarId = resolveCarId(data.selectedCarId) ?? fallback.selectedCarId;
-  let selectedTrackId = TRACK_ORDER.includes(data.selectedTrackId as TrackId)
-    ? (data.selectedTrackId as TrackId)
+  let selectedTrackId = isValidTrackId(data.selectedTrackId)
+    ? data.selectedTrackId
     : fallback.selectedTrackId;
   const bestLapMs: Partial<Record<string, number>> = {};
   if (data.bestLapMs && typeof data.bestLapMs === 'object') {
@@ -242,7 +244,49 @@ export function normalizeSave(raw: unknown): SaveData {
   if (Object.keys(accessories).length > 0) {
     normalized.accessories = accessories;
   }
+  normalized.tour = normalizeTour(data.tour);
   return normalized;
+}
+
+/**
+ * Tour progression migration (W10): old saves have no tour field and get
+ * the empty default (spawn hub discovered); malformed entries are dropped
+ * or clamped rather than discarding the whole save.
+ */
+function normalizeTour(raw: unknown): TourProgress {
+  const base = emptyTourProgress();
+  if (!raw || typeof raw !== 'object') return base;
+  const obj = raw as Record<string, unknown>;
+  const completed: TourProgress['completed'] = {};
+  if (obj.completed && typeof obj.completed === 'object') {
+    for (const [key, value] of Object.entries(obj.completed as Record<string, unknown>)) {
+      const eventId = key.startsWith('event:') ? key.slice(key.lastIndexOf(':') + 1) : key;
+      if (!isValidTrackId(`event:alpine:${eventId}`) || !value || typeof value !== 'object') continue;
+      const record = value as Record<string, unknown>;
+      const bestMs =
+        typeof record.bestMs === 'number' && Number.isFinite(record.bestMs) && record.bestMs > 0
+          ? record.bestMs
+          : null;
+      const stars =
+        typeof record.stars === 'number' && Number.isFinite(record.stars)
+          ? Math.min(3, Math.max(0, Math.round(record.stars)))
+          : 0;
+      completed[eventId] = { bestMs, stars };
+    }
+  }
+  const stringList = (value: unknown): string[] =>
+    Array.isArray(value)
+      ? Array.from(new Set(value.filter((item): item is string => typeof item === 'string' && item.length > 0)))
+      : [];
+  const discoveredHubs = Array.from(new Set([...base.discoveredHubs, ...stringList(obj.discoveredHubs)]));
+  return {
+    version: 1,
+    completed,
+    discoveredHubs,
+    collectibles: stringList(obj.collectibles),
+    xpTour:
+      typeof obj.xpTour === 'number' && Number.isFinite(obj.xpTour) ? Math.max(0, Math.floor(obj.xpTour)) : 0,
+  };
 }
 
 export function loadSave(): SaveData {

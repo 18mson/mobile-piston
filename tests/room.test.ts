@@ -30,13 +30,13 @@ describe('multiplayer room manager', () => {
     expect(manager.roomCount).toBe(0);
   });
 
-  it('runs countdown, steps physics with clamped inputs, and broadcasts snapshots', () => {
+  it('runs countdown, steps physics with clamped inputs, and broadcasts snapshots', async () => {
     const room = new GameRoom('ABC12', 'lereng-kopi', 'host1');
     const msgs: ServerMessage[] = [];
     room.addMember('host1', 'Host', 'mcqueen', 0, (m) => msgs.push(m));
     room.addMember('guest1', 'Guest', 'chick', 2, () => {});
 
-    const started = room.startRace('host1', false);
+    const started = await room.startRace('host1', false);
     expect(started).toBe(true);
     expect(room.status).toBe('countdown');
 
@@ -66,11 +66,11 @@ describe('multiplayer room manager', () => {
     expect(hostCar.nitroActive).toBe(true);
   });
 
-  it('allows disconnected racers to rejoin within grace window and evicts after timeout', () => {
+  it('allows disconnected racers to rejoin within grace window and evicts after timeout', async () => {
     const manager = new RoomManager();
     const room = manager.createRoom('p1', 'Host', 'mcqueen', 0, 'lereng-kopi', () => {});
     manager.joinRoom(room.roomCode, 'p2', 'Guest', 'doc', 1, () => {});
-    room.startRace('p1', false);
+    await room.startRace('p1', false);
 
     // Guest disconnects mid-race: kept in room during grace window
     manager.handleDisconnect('p2');

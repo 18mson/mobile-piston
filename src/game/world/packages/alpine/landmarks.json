@@ -1,0 +1,15 @@
+[
+  { "id": "grandstand-1", "name": "Grandstand 1", "kind": "grandstand", "x": 1595, "y": 568, "yawDeg": -22 },
+  { "id": "grandstand-2", "name": "Grandstand 2", "kind": "grandstand", "x": 1788, "y": 810, "yawDeg": -22 },
+  { "id": "pit-garage", "name": "Pit & Paddock", "kind": "pit-garage", "x": 1700, "y": 705, "yawDeg": -22 },
+  { "id": "pit-gantry", "name": "Gerbang Start Pit", "kind": "gantry", "x": 1643, "y": 665, "yawDeg": -22 },
+  { "id": "bridge-d6", "name": "Jembatan D6", "kind": "truss-bridge", "x": 805, "y": 545, "yawDeg": -52, "deckId": "D6" },
+  { "id": "bridge-d7", "name": "Jembatan Truss D7", "kind": "truss-bridge", "x": 945, "y": 745, "yawDeg": -7, "deckId": "D7" },
+  { "id": "bridge-d8", "name": "Jembatan Beton D8", "kind": "bridge", "x": 1400, "y": 1150, "yawDeg": -34, "deckId": "D8" },
+  { "id": "bridge-d9", "name": "Jembatan Truss D9", "kind": "truss-bridge", "x": 1760, "y": 1312, "yawDeg": 0, "deckId": "D9" },
+  { "id": "jump-1", "name": "Jump 1", "kind": "jump", "x": 1418, "y": 210, "yawDeg": 15 },
+  { "id": "jump-2", "name": "Jump 2", "kind": "jump", "x": 1470, "y": 300, "yawDeg": 45 },
+  { "id": "jump-3", "name": "Jump 3", "kind": "jump", "x": 1690, "y": 430, "yawDeg": 80 },
+  { "id": "jump-4", "name": "Jump 4", "kind": "jump", "x": 1760, "y": 910, "yawDeg": 65 },
+  { "id": "jump-5", "name": "Jump 5", "kind": "jump", "x": 2040, "y": 1180, "yawDeg": 10 }
+]

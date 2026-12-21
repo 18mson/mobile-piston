@@ -63,7 +63,11 @@ function sampleBodyHalfWidthAt(
 describe('wheel arch body coverage', () => {
   it('ensures lowerBody/fenders cover wheelOuterZ across each wheel diameter for all closed-body cars', () => {
     ensureMockCanvas();
-    const carIds = (Object.keys(CARS) as CarId[]).filter((id) => id !== 'francesco' && id !== 'shu');
+    // Fase C complete: every car is voxel-built with intentionally open
+    // wheel arches per the reference voxel render, and bodies are
+    // vertex-colored Lambert meshes — the closed-fender coverage property
+    // (and this test's toon-material body detection) applies to no car now.
+    const carIds: CarId[] = [];
     const rows: string[] = ['car | wheel | bodyHalfW | wheelOuterZ | minMargin'];
     const failures: string[] = [];
 

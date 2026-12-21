@@ -14,7 +14,18 @@ import {
   type XpReport,
 } from '../game/progression';
 import { fetchTrackRecords, submitTrackRecord, type TrackRecordsMap } from '../game/records';
+import {
+  buildTrackDescriptorForCustom,
+  decodeCustomTrackGrid,
+  deleteCustomTrack,
+  loadCustomTracks,
+  recordCustomTrackTime,
+  upsertCustomTrack,
+  type CustomTrackEntry,
+} from '../game/voxel/customTrack';
+import { VoxelEditorController } from '../game/voxel/editorController';
 import { warmCarPreviews } from '../game/render3d/preview';
+import { detectQualityProfile } from '../game/render3d/qualityProfile';
 import { loadSave } from '../game/save';
 import { getTrack } from '../game/track/tracks';
 import type {
@@ -24,7 +35,13 @@ import type {
   SaveData,
   SavedCameraMode,
   TireId,
+  Track,
+  TrackId,
 } from '../game/types';
+import { parseWorldEventTrackId } from '../game/types';
+import { findEvent, getAlpinePackage, getTourHubs, primeWorldEventRuntime } from '../game/world/eventRegistry';
+import { discoverHub, emptyTourProgress, recordTourCompletion } from '../game/world/tourProgress';
+import { resolveActiveWorldScaleProfile } from '../game/world/worldScale';
 import { formatTime } from '../game/utils';
 import { randomWeatherSeed } from '../game/weather';
 import AppTopBar from './AppTopBar';
@@ -51,6 +68,11 @@ declare global {
 export default function GameApp() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<GameEngine | null>(null);
+  const startEventFromTourRef = useRef<((trackId: string) => void) | null>(null);
+  const pendingTourTeleportRef = useRef<string | null>(null);
+  const [lastTourStars, setLastTourStars] = useState<number | null>(null);
+  const [tourReturnScreen, setTourReturnScreen] = useState<'title' | 'explore'>('title');
+  const [tourInExplore, setTourInExplore] = useState(false);
   const [screen, setScreen] = useState<AppScreen>('loading');
   const [snapshot, setSnapshot] = useState<RaceSnapshot | null>(null);
   const [results, setResults] = useState<RaceResults | null>(null);
@@ -70,6 +92,14 @@ export default function GameApp() {
   const hasCustomNameRef = useRef(false);
   const hintTimer = useRef<number | null>(null);
   const lapRef = useRef(0);
+  const [customTracks, setCustomTracks] = useState<CustomTrackEntry[]>([]);
+  const [editorController, setEditorController] = useState<VoxelEditorController | null>(null);
+  const activeCustomIdRef = useRef<string | null>(null);
+  const activeCustomTrackRef = useRef<Track | null>(null);
+
+  useEffect(() => {
+    setCustomTracks(loadCustomTracks());
+  }, []);
 
   useEffect(() => {
     playerNameRef.current = playerName;
@@ -178,7 +208,7 @@ export default function GameApp() {
 
   const selectedColorIndex = save.selectedColors?.[save.selectedCarId] ?? 0;
   const garageUnlocked = isGarageUnlocked(save);
-  const selectedTrack = getTrack(save.selectedTrackId);
+  const selectedTrack = activeCustomTrackRef.current ?? getTrack(save.selectedTrackId);
 
   useEffect(() => {
     if (screen === 'title' || screen === 'tracks') {
@@ -212,6 +242,7 @@ export default function GameApp() {
     let disposed = false;
     let engine: GameEngine | null = null;
     let finishTimer = 0;
+    let debugCleanup: (() => void) | null = null;
 
     const unlockOnce = () => {
       void engine?.audioController.unlock();
@@ -279,6 +310,36 @@ export default function GameApp() {
                 ? { save: finalSave, unlocked: null }
                 : applyCarUsage(finalSave, nextResults);
               finalSave = usageResult.save;
+              // Tour completion (W10): stars + XP mirror for world events.
+              const parsedTourEvent = parseWorldEventTrackId(trackId);
+              const finishedTourPlayer = nextResults.results.find((r) => r.isPlayer);
+              if (
+                parsedTourEvent &&
+                parsedTourEvent.worldId === 'alpine' &&
+                finishedTourPlayer &&
+                finishedTourPlayer.timeMs != null &&
+                !mp.isSpectatingRef.current &&
+                !activeCustomIdRef.current
+              ) {
+                const tourEvent = findEvent(getAlpinePackage(), parsedTourEvent.eventId);
+                if (tourEvent) {
+                  const tourResult = recordTourCompletion(
+                    finalSave.tour ?? emptyTourProgress(),
+                    tourEvent,
+                    finishedTourPlayer.timeMs,
+                    resolveActiveWorldScaleProfile().id,
+                  );
+                  finalSave = {
+                    ...finalSave,
+                    tour: tourResult.progress,
+                    xp: (finalSave.xp ?? 0) + tourResult.xpAwarded,
+                  };
+                  setLastTourStars(tourResult.stars);
+                  if (tourResult.xpAwarded > 0) {
+                    levelUpNote += ` Tour +${tourResult.xpAwarded} XP (${tourResult.stars} bintang).`;
+                  }
+                }
+              }
               if (usageResult.unlocked) {
                 const cName = CARS[usageResult.unlocked.carId].name;
                 const cItems = usageResult.unlocked.items.map((item) => item.label).join(', ');
@@ -286,8 +347,14 @@ export default function GameApp() {
               }
               setXpReport(xpApplied ? { ...xpApplied.report, cosmeticUnlocks: usageResult.unlocked } : null);
               commitSave(finalSave);
+              const isCustomRace = Boolean(activeCustomIdRef.current || activeCustomTrackRef.current);
+              if (activeCustomIdRef.current && nextResults.playerBestLapMs != null) {
+                const updated = recordCustomTrackTime(activeCustomIdRef.current, nextResults.playerBestLapMs);
+                setCustomTracks(updated.entries);
+              }
               const finishedPlayer = nextResults.results.find((r) => r.isPlayer);
               if (
+                !isCustomRace &&
                 !mp.isSpectatingRef.current &&
                 finishedPlayer &&
                 finishedPlayer.timeMs != null &&
@@ -328,10 +395,17 @@ export default function GameApp() {
               setCameraMode(mode);
               commitSave({ ...saveRef.current, cameraMode: mode });
             },
+            onStartEventFromTour: (trackId) => startEventFromTourRef.current?.(trackId),
+            onHubDiscovered: (hubId) => {
+              const current = saveRef.current;
+              const { progress, newlyDiscovered } = discoverHub(current.tour ?? emptyTourProgress(), hubId);
+              if (newlyDiscovered) commitSave({ ...current, tour: progress });
+            },
           },
           getTrack(loaded.selectedTrackId),
         );
-      } catch {
+      } catch (error) {
+        console.error('[GameApp] engine init failed:', error);
         setErrorMessage('WebGL tidak tersedia di browser ini. Aktifkan akselerasi grafis lalu muat ulang.');
         setScreen('error');
         return;
@@ -347,6 +421,13 @@ export default function GameApp() {
       engine.setMuted(loaded.audioMuted);
       engine.setDrivingLineMode(loaded.drivingLineMode ?? 'full');
       engine.setTouchDevice(touchCapable);
+
+      if (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_WORLD_DEBUG === '1') {
+        void import('../debug/mountWorldDebug').then(({ mountWorldDebug }) => {
+          if (disposed || !engine) return;
+          debugCleanup = mountWorldDebug(engine);
+        });
+      }
 
       window.addEventListener('pointerdown', unlockOnce, { once: true });
       window.addEventListener('keydown', unlockOnce, { once: true });
@@ -366,6 +447,7 @@ export default function GameApp() {
       if (finishTimer) window.clearTimeout(finishTimer);
       window.removeEventListener('pointerdown', unlockOnce);
       window.removeEventListener('keydown', unlockOnce);
+      debugCleanup?.();
       if (process.env.NODE_ENV !== 'production') delete window.__MOBILE_PISTON__;
       engine?.destroy();
       engineRef.current = null;
@@ -420,10 +502,13 @@ export default function GameApp() {
     };
   }, [mp.netClientRef]);
 
-  const startRace = useCallback(
+  const launchRace = useCallback(
     (carId?: CarId) => {
       const engine = engineRef.current;
       if (!engine) return;
+      setLastTourStars(null);
+      activeCustomIdRef.current = null;
+      activeCustomTrackRef.current = null;
       engine.setTrack(getTrack(saveRef.current.selectedTrackId));
       if (isTouch) void enterFullscreenLandscape();
       const requested = carId ?? saveRef.current.selectedCarId;
@@ -458,9 +543,93 @@ export default function GameApp() {
     [enterFullscreenLandscape, isTouch, mp, saveRef],
   );
 
+  const startRace = useCallback(
+    (carId?: CarId) => {
+      launchRace(carId);
+    },
+    [launchRace],
+  );
+
+  // Free-roam world tour (W9): prime the shared world runtime, then explore
+  // on the grand-tour backbone (hub-to-hub route, event markers active).
+  const startWorldTour = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    activeCustomIdRef.current = null;
+    activeCustomTrackRef.current = null;
+    void primeWorldEventRuntime('event:alpine:grand-tour', detectQualityProfile().propDensity)
+      .then((runtime) => {
+        engine.setTrack(runtime.track, runtime.grid, runtime.gates);
+        if (isTouch) void enterFullscreenLandscape();
+        const savedCam = saveRef.current.cameraMode ?? 'top';
+        setSnapshot(null);
+        setResults(null);
+        mp.clearOnlineRaceFlags();
+        setControlsOpen(false);
+        setAnnouncement('Mode Jelajah Dunia aktif. Kunjungi marker event emas untuk mulai.');
+        setShowHint(true);
+        setCameraMode(savedCam);
+        if (hintTimer.current != null) window.clearTimeout(hintTimer.current);
+        hintTimer.current = window.setTimeout(() => setShowHint(false), 6000);
+        setScreen('explore');
+        engine.startExplore(savedCam);
+        const pendingHubId = pendingTourTeleportRef.current;
+        pendingTourTeleportRef.current = null;
+        if (pendingHubId) {
+          const hub = getTourHubs().find((h) => h.id === pendingHubId);
+          if (hub) engine.teleportExploreTo(hub.x, hub.y);
+        }
+        window.requestAnimationFrame(() => canvasRef.current?.focus({ preventScroll: true }));
+      })
+      .catch(() => undefined);
+  }, [enterFullscreenLandscape, isTouch, mp, saveRef]);
+
+  // Tour map (W10): open from title or from free-roam explore.
+  const openTourMap = useCallback((fromExplore: boolean) => {
+    setTourReturnScreen(fromExplore ? 'explore' : 'title');
+    setTourInExplore(fromExplore);
+    setScreen('tour');
+  }, []);
+
+  const closeTourMap = useCallback(() => {
+    setScreen(tourReturnScreen);
+  }, [tourReturnScreen]);
+
+  // Fast travel (W10): teleport in explore, or enter the tour at that hub.
+  const handleFastTravel = useCallback(
+    (hubId: string) => {
+      const hub = getTourHubs().find((h) => h.id === hubId);
+      const engine = engineRef.current;
+      if (!hub || !engine) return;
+      if (engine.currentMode === 'explore') {
+        engine.teleportExploreTo(hub.x, hub.y);
+        setScreen('explore');
+        return;
+      }
+      pendingTourTeleportRef.current = hubId;
+      startWorldTour();
+    },
+    [startWorldTour],
+  );
+
+  // Tour prompt (W9): switch the save selection to the event, prime its
+  // runtime (grid already cached from the tour), then launch the race.
+  const startEventFromTour = useCallback(
+    (trackId: string) => {
+      commitSave({ ...saveRef.current, selectedTrackId: trackId as TrackId });
+      void primeWorldEventRuntime(trackId, detectQualityProfile().propDensity)
+        .then(() => launchRace())
+        .catch(() => undefined);
+    },
+    [commitSave, launchRace],
+  );
+  startEventFromTourRef.current = startEventFromTour;
+
   const startExplore = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
+    activeCustomIdRef.current = null;
+    activeCustomTrackRef.current = null;
     engine.setTrack(getTrack(saveRef.current.selectedTrackId));
     if (isTouch) void enterFullscreenLandscape();
     const savedCam = saveRef.current.cameraMode ?? 'top';
@@ -484,6 +653,104 @@ export default function GameApp() {
     engineRef.current?.setMuted(nextSave.audioMuted);
     engineRef.current?.audioController.click();
   };
+
+  const openNewEditor = useCallback(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const ctrl = VoxelEditorController.createBlank('oval');
+    setEditorController(ctrl);
+    engine.enterEditor(ctrl.track, ctrl.grid, ctrl.gates);
+    setScreen('editor');
+  }, []);
+
+  const editCustomTrack = useCallback((entry: CustomTrackEntry) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    const track = buildTrackDescriptorForCustom(entry);
+    const grid = decodeCustomTrackGrid(entry);
+    const ctrl = new VoxelEditorController(track, grid, entry.gates, {
+      id: entry.id,
+      name: entry.name,
+      baseTrackId: entry.baseTrackId,
+      createdAt: entry.createdAt,
+      bestMs: entry.bestMs,
+    });
+    setEditorController(ctrl);
+    engine.enterEditor(ctrl.track, ctrl.grid, ctrl.gates);
+    setScreen('editor');
+  }, []);
+
+  const launchCustomWorldRace = useCallback(
+    (track: Track, grid: VoxelEditorController['grid'], gates: VoxelEditorController['gates'], customId: string | null) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      activeCustomIdRef.current = customId;
+      activeCustomTrackRef.current = track;
+      engine.setTrack(track, grid, gates);
+      if (isTouch) void enterFullscreenLandscape();
+      const requested = saveRef.current.selectedCarId;
+      const id: CarId = isCarUnlocked(requested, saveRef.current) ? requested : 'mcqueen';
+      const savedCam = saveRef.current.cameraMode ?? 'top';
+      const colorIdx = saveRef.current.selectedColors?.[id] ?? 0;
+      const totalLaps = saveRef.current.selectedLaps ?? 3;
+      const palette = applyCosmetics(
+        getCarPalette(id, colorIdx),
+        saveRef.current.cosmetics?.[id],
+        saveRef.current.accessories?.[id],
+      );
+      setSnapshot(null);
+      setResults(null);
+      mp.clearOnlineRaceFlags();
+      setControlsOpen(false);
+      setShowHint(true);
+      setCameraMode(savedCam);
+      lapRef.current = 0;
+      if (hintTimer.current != null) window.clearTimeout(hintTimer.current);
+      hintTimer.current = window.setTimeout(() => setShowHint(false), 6000);
+      setScreen('racing');
+      const wantedTire = saveRef.current.selectedTire ?? 'standard';
+      const tire: TireId = isTireUnlocked(wantedTire, saveRef.current) ? wantedTire : 'standard';
+      const weather = { mode: saveRef.current.selectedWeather ?? 'clear', seed: randomWeatherSeed() };
+      const rulesMode = saveRef.current.selectedRulesMode ?? 'classic';
+      engine.startRace(id, null, savedCam, palette, totalLaps, tire, weather, rulesMode);
+      window.requestAnimationFrame(() => canvasRef.current?.focus({ preventScroll: true }));
+    },
+    [enterFullscreenLandscape, isTouch, mp, saveRef],
+  );
+
+  const playCustomTrack = useCallback(
+    (entry: CustomTrackEntry) => {
+      const track = buildTrackDescriptorForCustom(entry);
+      const grid = decodeCustomTrackGrid(entry);
+      launchCustomWorldRace(track, grid, entry.gates, entry.id);
+    },
+    [launchCustomWorldRace],
+  );
+
+  const handleTestDriveEditor = useCallback(
+    (ctrl: VoxelEditorController) => {
+      launchCustomWorldRace(ctrl.track, ctrl.grid, ctrl.gates, null);
+    },
+    [launchCustomWorldRace],
+  );
+
+  const handleSaveCustomTrack = useCallback((entry: CustomTrackEntry) => {
+    setCustomTracks(upsertCustomTrack(entry));
+  }, []);
+
+  const handleDeleteCustomTrack = useCallback((id: string) => {
+    setCustomTracks(deleteCustomTrack(id));
+  }, []);
+
+  const handleImportCustomTrack = useCallback((entry: CustomTrackEntry) => {
+    setCustomTracks(upsertCustomTrack(entry));
+    editCustomTrack(entry);
+  }, [editCustomTrack]);
+
+  const handleExitEditor = useCallback(() => {
+    engineRef.current?.exitEditor();
+    setScreen('tracks');
+  }, []);
 
   const cycleDrivingLine = () => {
     const cur = saveRef.current.drivingLineMode ?? 'full';
@@ -548,6 +815,9 @@ export default function GameApp() {
       } else if (screen === 'paused') {
         event.preventDefault();
         resumeRace();
+      } else if (screen === 'tour') {
+        event.preventDefault();
+        closeTourMap();
       } else if (screen === 'title') {
         event.preventDefault();
         startExplore();
@@ -560,7 +830,7 @@ export default function GameApp() {
   const menuNavActive =
     controlsOpen ||
     authOpen ||
-    (screen !== 'racing' && screen !== 'explore' && screen !== 'online-racing' && screen !== 'loading');
+    (screen !== 'racing' && screen !== 'explore' && screen !== 'online-racing' && screen !== 'loading' && screen !== 'editor');
   useGamepadMenu(menuNavActive);
   useMenuNavigation(menuNavActive, `${screen}:${controlsOpen ? 'c' : ''}:${authOpen ? 'a' : ''}`);
 
@@ -662,6 +932,13 @@ export default function GameApp() {
           onSelectWeather={garage.selectWeather}
           onSelectRulesMode={garage.selectRulesMode}
           onStartRace={() => startRace()}
+          onOpenTourMap={openTourMap}
+          onStartEventFromTour={startEventFromTour}
+          onFastTravel={handleFastTravel}
+          onCloseTourMap={closeTourMap}
+          tourInExplore={tourInExplore}
+          tourStars={lastTourStars}
+          onExploreWorld={startWorldTour}
           onOpenMultiplayer={mp.openMultiplayer}
           onRefreshRooms={mp.refreshPublicRooms}
           onOpenControls={() => setControlsOpen(true)}
@@ -678,6 +955,16 @@ export default function GameApp() {
           onToggleMute={toggleMute}
           onToggleFullscreen={toggleFullscreen}
           onCycleDrivingLine={cycleDrivingLine}
+          customTracks={customTracks}
+          editorController={editorController}
+          onOpenEditor={openNewEditor}
+          onEditCustomTrack={editCustomTrack}
+          onPlayCustomTrack={playCustomTrack}
+          onDeleteCustomTrack={handleDeleteCustomTrack}
+          onSaveCustomTrack={handleSaveCustomTrack}
+          onTestDriveEditor={handleTestDriveEditor}
+          onImportCustomTrack={handleImportCustomTrack}
+          onExitEditor={handleExitEditor}
         />
       </main>
 

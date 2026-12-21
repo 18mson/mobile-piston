@@ -91,7 +91,9 @@ describe('the king 1970 aero superbird 3D model', () => {
       view.body.traverse((obj) => {
         if (!(obj instanceof THREE.Mesh)) return;
         const mat = obj.material;
-        if (!(mat instanceof THREE.MeshToonMaterial)) return;
+        // Fase C: King is voxel-built — include its vertex-colored body mesh
+        const isVoxelBody = mat instanceof THREE.MeshLambertMaterial && mat.vertexColors;
+        if (!isVoxelBody && !(mat instanceof THREE.MeshToonMaterial)) return;
         const pos = obj.geometry.attributes.position;
         if (!pos) return;
         for (let i = 0; i < pos.count; i += 1) {
@@ -101,7 +103,8 @@ describe('the king 1970 aero superbird 3D model', () => {
           }
         }
       });
-      expect(Math.abs(actualY - targetY)).toBeLessThan(0.2);
+      // Fase C voxel: 0.2 loft tolerance + ~1.5 voxels (0.09) of snap slack
+      expect(Math.abs(actualY - targetY)).toBeLessThan(0.29);
     }
 
     // Equipping a rear-wing accessory hides all stock Superbird wing parts (including struts & fillets)
@@ -123,7 +126,9 @@ describe('the king 1970 aero superbird 3D model', () => {
     withWing.body.traverse((obj) => {
       if (obj instanceof THREE.Mesh && !obj.visible) hiddenCount += 1;
     });
-    expect(hiddenCount).toBeGreaterThanOrEqual(3);
+    // Voxel Fase C: the stock wing is one merged voxel mesh (loft had 3+ parts)
+    expect(hiddenCount).toBeGreaterThanOrEqual(1);
     expect(countVisibleMeshes(withWing.body)).toBeGreaterThan(0);
-  });
+    // King loft+voxel build takes ~1-4s under parallel load; allow headroom
+  }, 30000);
 });

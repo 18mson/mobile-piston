@@ -131,8 +131,8 @@ export class NetClient {
     this.setStatus('disconnected');
   }
 
-  createRoom(name: string, carId: CarId, colorIndex: number, trackId: TrackId): void {
-    this.send({ type: 'create_room', name, carId, colorIndex, trackId });
+  createRoom(name: string, carId: CarId, colorIndex: number, trackId: TrackId, worldHash?: string): void {
+    this.send({ type: 'create_room', name, carId, colorIndex, trackId, worldHash });
   }
 
   joinRoom(roomCode: string, name: string, carId: CarId, colorIndex: number): void {
@@ -143,8 +143,8 @@ export class NetClient {
     this.send({ type: 'update_loadout', carId, colorIndex, name });
   }
 
-  setTrack(trackId: TrackId): void {
-    this.send({ type: 'set_track', trackId });
+  setTrack(trackId: TrackId, worldHash?: string): void {
+    this.send({ type: 'set_track', trackId, worldHash });
   }
 
   setLaps(totalLaps: LapCount): void {

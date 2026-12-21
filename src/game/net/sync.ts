@@ -1,7 +1,6 @@
 import { getCar } from '../data/cars';
 import { clampVisualCarOverlap, stepRacer } from '../physics';
 import { RaceSim, type RaceParticipant } from '../race';
-import { nearestOnTrack } from '../track/geometry';
 import type {
   NetRacerState,
   PlayerInput,
@@ -12,6 +11,8 @@ import type {
   WorldSnapshot,
 } from '../types';
 import { clamp, shortestAngle } from '../utils';
+import type { WorldQuery } from '../world/worldQuery';
+import type { WeatherConfig } from '../weather';
 
 const INITIAL_INTERP_DELAY_MS = 110;
 const MIN_INTERP_DELAY_MS = 95;
@@ -94,15 +95,18 @@ export class NetRaceSync {
     localPlayerId: string,
     totalLaps?: number,
     isSpectator = false,
+    worldOverride?: WorldQuery,
+    weather?: WeatherConfig,
   ) {
     this.localPlayerId = localPlayerId;
     this.isSpectator = isSpectator;
     this.spectateTargetId = isSpectator ? (participants[0]?.id ?? localPlayerId) : localPlayerId;
-    this.sim = new RaceSim(track, participants[0]?.carId ?? 'mcqueen', {
+    this.sim = new RaceSim(worldOverride ?? track, participants[0]?.carId ?? 'mcqueen', {
       participants,
       localPlayerId,
       fillWithAi: false, // Server already provides the full 6-car participant list
       totalLaps,
+      ...(weather ? { weather } : {}),
     });
     this.renderPlayerCache = { ...this.sim.player };
     this.renderRacersCache = [...this.sim.racers];
@@ -187,8 +191,8 @@ export class NetRaceSync {
     player.prevAngle = player.angle;
     if (!player.finished) {
       const spec = getCar(player.carId);
-      stepRacer(player, spec, this.sim.track, inputCopy, dt);
-      player.s = nearestOnTrack(this.sim.track, player.x, player.y).s;
+      stepRacer(player, spec, this.sim.world, inputCopy, dt);
+      player.s = this.sim.world.nearestRoadPoint(player.x, player.y).s;
     }
     return seq;
   }
@@ -273,8 +277,8 @@ export class NetRaceSync {
     if (snapshot.mode === 'racing' && !player.finished) {
       const spec = getCar(player.carId);
       for (const pending of this.pendingInputs) {
-        stepRacer(player, spec, this.sim.track, pending.input, pending.dt);
-        player.s = nearestOnTrack(this.sim.track, player.x, player.y).s;
+        stepRacer(player, spec, this.sim.world, pending.input, pending.dt);
+        player.s = this.sim.world.nearestRoadPoint(player.x, player.y).s;
       }
     }
 

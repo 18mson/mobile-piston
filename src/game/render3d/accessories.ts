@@ -48,12 +48,12 @@ export interface AccessoryKit {
 
 export const ACCESSORY_ANCHORS: Record<CarId, CarAnchors> = {
   mcqueen: {
-    roof: [-0.35, 1.9, 0],
-    hood: [1.82, 1.16, 0],
-    nose: [2.86, 0.44, 0],
-    rearDeck: [-2.55, 1.24, 0],
-    halfWidth: 1.68,
-    sideY: 0.48,
+    roof: [-0.35, 2.3, 0],
+    hood: [1.82, 1.56, 0],
+    nose: [2.86, 0.52, 0],
+    rearDeck: [-2.55, 1.56, 0],
+    halfWidth: 1.5,
+    sideY: 0.55,
     frontWheelX: 1.75,
     rearWheelX: -1.75,
   },
