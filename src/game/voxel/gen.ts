@@ -2,7 +2,7 @@ import type { Track } from '../types';
 import { clamp, hash2d, mod, mulberry32 } from '../utils';
 import { sampleAtDistance, surfaceAt } from '../track/geometry';
 import { POND, ROAD_Y, WORLD_SCALE, coastYAt, smoothstep } from '../render3d/constants';
-import { ROAD_HEIGHT_WU, VOXEL_XY_SIZE, heightWuToLevel } from './constants';
+import { ROAD_HEIGHT_WU, VOXEL_XY_SIZE, heightWuToLevelForScale } from './constants';
 import {
   FLAG_BOOST,
   FLAG_DECK_PILLAR,
@@ -224,27 +224,27 @@ function coastalIslandTerrainAt(
       0.5) *
     2.6;
 
-  // Base plateau + dramatic hills (scaled for WORLD_SCALE = 0.25: 100 wu = 25 scene units)
+  // Base plateau + dramatic hills (scaled for coastal-island zSizeWu=1.0, max ~185 wu)
   let heightWu =
     0.5 +
-    smoothstep(0, 0.35, inland) * 14.0 +
-    northPeak1 * 82.0 +
-    northPeak2 * 68.0 +
-    westRidge * 34.0 +
-    southPromontory * 8.0 +
-    detailNoise * 2.2 * smoothstep(0.15, 0.6, inland);
+    smoothstep(0, 0.35, inland) * 18.0 +
+    northPeak1 * 145.0 +
+    northPeak2 * 120.0 +
+    westRidge * 58.0 +
+    southPromontory * 10.0 +
+    detailNoise * 3.0 * smoothstep(0.15, 0.6, inland);
 
   // Quantize tall hills into crisp voxel terraces (matches reference look)
-  if (heightWu > 18 && distanceToRoad > track.width * 0.7) {
-    heightWu = Math.round(heightWu / 4.0) * 4.0;
+  if (heightWu > 22 && distanceToRoad > track.width * 0.7) {
+    heightWu = Math.round(heightWu / 6.0) * 6.0;
   }
 
-  heightWu = clamp(heightWu, 0.5, 106.0);
+  heightWu = clamp(heightWu, 0.5, 185.0);
 
   let material: MaterialId = MAT_GRASS;
-  if (inland < 0.24 && heightWu < 6.0) {
+  if (inland < 0.24 && heightWu < 7.0) {
     material = MAT_SAND;
-  } else if (heightWu > 72.0 || (shoreFromBay < 0.34 && heightWu > 14.0) || (shoreFromOuter < 0.24 && heightWu > 18.0)) {
+  } else if (heightWu > 118.0 || (shoreFromBay < 0.34 && heightWu > 18.0) || (shoreFromOuter < 0.24 && heightWu > 22.0)) {
     material = MAT_ROCK;
   }
 
@@ -295,7 +295,7 @@ function rasterizeBridgeDeck(
         const d = Math.hypot(wx - px, wy - py);
         if (d > halfWidthWu) continue;
         const z = a.z + (b.z - a.z) * t;
-        const lvl = heightWuToLevel(z);
+        const lvl = heightWuToLevelForScale(z, grid.scale);
         const idx = rowOffset + cx;
         if (lvl > grid.deckLevels[idx]) {
           grid.deckLevels[idx] = lvl;
@@ -303,7 +303,8 @@ function rasterizeBridgeDeck(
       }
     }
 
-    // Place support pillars at regular intervals along both sides of the bridge
+    // Place support pillars at regular intervals along both sides of the bridge,
+    // NEVER on top of an underpass road/shoulder so underpasses stay 100% open.
     while (nextPillarDist <= accumDist + segLen) {
       const t = clamp((nextPillarDist - accumDist) / segLen, 0, 1);
       const px = a.x + segX * t;
@@ -313,6 +314,18 @@ function rasterizeBridgeDeck(
         const pillarY = py + ny * (halfWidthWu - 8) * side;
         const pcx = grid.worldToColX(pillarX);
         const pcy = grid.worldToColY(pillarY);
+        let hitsLowerRoad = false;
+        for (let oy = -6; oy <= 6 && !hitsLowerRoad; oy += 1) {
+          for (let ox = -6; ox <= 6; ox += 1) {
+            const cx = pcx + ox;
+            const cy = pcy + oy;
+            if (grid.inBoundsCol(cx, cy) && (grid.flags[cy * colsX + cx] & (FLAG_ROAD | FLAG_SHOULDER)) !== 0) {
+              hitsLowerRoad = true;
+              break;
+            }
+          }
+        }
+        if (hitsLowerRoad) continue;
         for (let oy = -1; oy <= 1; oy += 1) {
           for (let ox = -1; ox <= 1; ox += 1) {
             const cx = pcx + ox;
@@ -350,7 +363,14 @@ function rasterizeBridgeDeck(
  */
 export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): VoxelGrid {
   const wetness = clamp(options.wetness ?? 0.5, 0, 1);
-  const grid = new VoxelGrid(track.worldWidth, track.worldHeight, ROAD_HEIGHT_WU, MAT_GRASS);
+  // Coastal-island 3D tracks use 1.0 wu/level vertical scale (range -16..+239 wu)
+  // and maxClimbStepWu=4.0 so steep 30-45 deg ramps and high overpasses fit cleanly.
+  const gridOptions =
+    track.region?.biome === 'coastal-island'
+      ? { scale: { zSizeWu: 1.0, maxClimbStepWu: 4.0 } }
+      : undefined;
+  const grid = new VoxelGrid(track.worldWidth, track.worldHeight, ROAD_HEIGHT_WU, MAT_GRASS, gridOptions);
+  const toLvl = (zWu: number) => heightWuToLevelForScale(zWu, grid.scale);
   const colsX = grid.colsX;
   const colsY = grid.colsY;
   const totalCols = colsX * colsY;
@@ -467,9 +487,9 @@ export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): Voxe
     }
   }
 
-  const roadLevel = heightWuToLevel(ROAD_HEIGHT_WU);
-  const shoulderLevel = heightWuToLevel(ROAD_HEIGHT_WU - 0.1);
-  const wallLevel = heightWuToLevel(ROAD_HEIGHT_WU + 4.0);
+  const roadLevel = toLvl(ROAD_HEIGHT_WU);
+  const shoulderLevel = toLvl(ROAD_HEIGHT_WU - 0.1);
+  const wallLevel = toLvl(ROAD_HEIGHT_WU + 4.0);
   const wallMaterial: MaterialId = track.theme === 'mountain' ? MAT_STEEL : MAT_CONCRETE;
   const hasSurfaces = Boolean(track.surfaces && track.surfaces.length > 0);
   const heightsArr = grid.heights;
@@ -501,9 +521,9 @@ export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): Voxe
       }
 
       const localRoadZ = roadZField ? roadZField[idx] : ROAD_HEIGHT_WU;
-      const localRoadLvl = roadZField ? heightWuToLevel(localRoadZ) : roadLevel;
-      const localShoulderLvl = roadZField ? heightWuToLevel(localRoadZ - 0.1) : shoulderLevel;
-      const localWallLvl = roadZField ? heightWuToLevel(localRoadZ + 4.0) : wallLevel;
+      const localRoadLvl = roadZField ? toLvl(localRoadZ) : roadLevel;
+      const localShoulderLvl = roadZField ? toLvl(localRoadZ - 0.1) : shoulderLevel;
+      const localWallLvl = roadZField ? toLvl(localRoadZ + 4.0) : wallLevel;
       const isOpenEdge = openEdgeField !== null && openEdgeField[idx] === 1;
 
       if (dist <= halfRoad) {
@@ -532,7 +552,7 @@ export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): Voxe
             ? coastalIslandTerrainAt(track, wx, wy, dist)
             : offroadTerrainAt(track, wx, wy, dist);
         const flag = terr.material === MAT_ROCK && terr.heightWu > ROAD_HEIGHT_WU + 1.5 ? FLAG_WALL : 0;
-        heightsArr[idx] = heightWuToLevel(terr.heightWu);
+        heightsArr[idx] = toLvl(terr.heightWu);
         matsArr[idx] = terr.material;
         flagsArr[idx] = flag;
       }
@@ -574,7 +594,7 @@ export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): Voxe
       const samp = sampleAtDistance(track, s);
       const sampIdx = samp.index;
       const trackSamp = track.samples[sampIdx];
-      const padRoadLvl = heightWuToLevel(trackSamp?.z ?? ROAD_HEIGHT_WU);
+      const padRoadLvl = toLvl(trackSamp?.z ?? ROAD_HEIGHT_WU);
       for (let lat = pad.lateral - 14; lat <= pad.lateral + 14; lat += 1) {
         const px = samp.x + samp.nx * lat;
         const py = samp.y + samp.ny * lat;

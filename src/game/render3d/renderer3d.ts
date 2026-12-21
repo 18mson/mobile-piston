@@ -1535,7 +1535,7 @@ export class Renderer3D {
       const behindY = interpY - Math.sin(interpAngle) * 12;
       const zAhead = grid.groundHeightForWorld(aheadX, aheadY, interpZ);
       const zBehind = grid.groundHeightForWorld(behindX, behindY, interpZ);
-      const pitchRad = THREE.MathUtils.clamp(Math.atan2(zAhead - zBehind, 24), -0.4, 0.4);
+      const pitchRad = THREE.MathUtils.clamp(Math.atan2(zAhead - zBehind, 24), -0.82, 0.82);
       this.cars
         .get(racer.id)
         ?.update(src, effectiveDt, interpX, interpY, interpAngle, offroad, interpZ, pitchRad);
