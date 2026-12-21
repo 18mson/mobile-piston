@@ -666,10 +666,14 @@ export function meshChunk(input: ChunkMeshInput): ChunkMeshOutput {
         const myTop = topLevelAt(pIdx);
         const lx1 = Math.min(maxLocalX, lx + step);
         const ly1 = Math.min(maxLocalY, ly + step);
-        const tv0 = pushVertex(lx, ly, myTop, 0, 3, MAT_DECK, false);
-        const tv1 = pushVertex(lx1, ly, myTop, 0, 3, MAT_DECK, false);
-        const tv2 = pushVertex(lx1, ly1, myTop, 0, 3, MAT_DECK, false);
-        const tv3 = pushVertex(lx, ly1, myTop, 0, 3, MAT_DECK, false);
+        const isDeckEdge =
+          deckLevels[pIdx - 1] === 0 || deckLevels[pIdx + 1] === 0 ||
+          deckLevels[pIdx - PAD_SIZE] === 0 || deckLevels[pIdx + PAD_SIZE] === 0;
+        const deckTopMat = isDeckEdge ? MAT_DECK : MAT_ASPHALT;
+        const tv0 = pushVertex(lx, ly, myTop, 0, 3, deckTopMat, false);
+        const tv1 = pushVertex(lx1, ly, myTop, 0, 3, deckTopMat, false);
+        const tv2 = pushVertex(lx1, ly1, myTop, 0, 3, deckTopMat, false);
+        const tv3 = pushVertex(lx, ly1, myTop, 0, 3, deckTopMat, false);
         pushQuad(tv0, tv1, tv2, tv3, false);
         // Underside (-Y) of the elevated bridge slab so it is solid when viewed from below.
         const slabBot = Math.max(groundH, deck - 6);
