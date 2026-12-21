@@ -57,7 +57,9 @@ export function createFarTerrain(grid: VoxelGrid, stepCols: number, terraceLevel
       const sampleIdx = cy0 * grid.colsX + cx0;
       const mat = grid.materials[sampleIdx];
       mats[idx] = mat;
-      if (mat !== MAT_AIR) tops[idx] = quantize(grid.columnTopLevel(cx0, cy0));
+      // Sample ground height only (not elevated bridge deckLevels) so farTerrain
+      // never fills the open space underneath bridges and overpasses.
+      if (mat !== MAT_AIR) tops[idx] = quantize(grid.heights[sampleIdx]);
     }
   }
 

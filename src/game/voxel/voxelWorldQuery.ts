@@ -157,7 +157,36 @@ export class VoxelWorldQuery implements WorldQuery {
   }
 
   groundHeightFor(x: number, y: number, zHint: number): number {
-    return this.grid.groundHeightForWorld(x, y, zHint);
+    const center = this.grid.groundHeightForWorld(x, y, zHint);
+    const step = this.grid.voxelXYSizeWu;
+    const fx = x / step - 0.5;
+    const fy = y / step - 0.5;
+    const x0 = Math.floor(fx);
+    const y0 = Math.floor(fy);
+    const tx = clamp(fx - x0, 0, 1);
+    const ty = clamp(fy - y0, 0, 1);
+    const wx0 = (x0 + 0.5) * step;
+    const wx1 = (x0 + 1.5) * step;
+    const wy0 = (y0 + 0.5) * step;
+    const wy1 = (y0 + 1.5) * step;
+    const h00 = this.grid.groundHeightForWorld(wx0, wy0, zHint);
+    const h10 = this.grid.groundHeightForWorld(wx1, wy0, zHint);
+    const h01 = this.grid.groundHeightForWorld(wx0, wy1, zHint);
+    const h11 = this.grid.groundHeightForWorld(wx1, wy1, zHint);
+    const maxDiff = this.grid.maxClimbStepWu;
+    // Bilinearly smooth continuous slopes so cars don't jitter on voxel steps,
+    // while preserving crisp cliff/bridge drop-offs.
+    if (
+      Math.abs(h00 - center) <= maxDiff &&
+      Math.abs(h10 - center) <= maxDiff &&
+      Math.abs(h01 - center) <= maxDiff &&
+      Math.abs(h11 - center) <= maxDiff
+    ) {
+      const hx0 = h00 + (h10 - h00) * tx;
+      const hx1 = h01 + (h11 - h01) * tx;
+      return hx0 + (hx1 - hx0) * ty;
+    }
+    return center;
   }
 
   surfaceMaterialIdAt(x: number, y: number): number | null {

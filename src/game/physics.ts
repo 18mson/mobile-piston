@@ -343,7 +343,7 @@ export function stepRacer(
   // Vertical elevation, ramp launches, and landing impacts
   const groundAfter = world.groundHeightFor(racer.x, racer.y, prevZ);
   if (!wasAirborne) {
-    if (groundAfter >= prevZ - 0.6) {
+    if (groundAfter >= prevZ - 1.8) {
       racer.z = groundAfter;
       racer.vz = clamp((groundAfter - prevZ) / Math.max(1e-4, dt), -20, 120);
       racer.airborne = false;
