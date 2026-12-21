@@ -140,7 +140,7 @@ export function stepRacer(
   const wasAirborne = Boolean(racer.airborne);
 
   // Special road surfaces (dirt sections, puddles) + voxel material overrides (ice, sand, boost)
-  const surf = world.surfaceAt(racer.x, racer.y, wetness, hitBefore);
+  const surf = world.surfaceAt(racer.x, racer.y, wetness, hitBefore, prevZ);
   const dirtK = surf.dirt;
   const puddleK = surf.puddle;
   racer.surface = puddleK > 0.3 ? 'puddle' : dirtK > 0.3 ? 'dirt' : null;

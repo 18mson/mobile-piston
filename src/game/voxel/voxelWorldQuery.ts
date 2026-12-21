@@ -209,11 +209,21 @@ export class VoxelWorldQuery implements WorldQuery {
     return this.backbone.curvatureAt(distance, lookAhead);
   }
 
-  surfaceAt(x: number, y: number, _wetness = 0): SurfaceSample {
+  surfaceAt(x: number, y: number, _wetness = 0, _hint?: WorldHit, zHint?: number): SurfaceSample {
     const colX = this.grid.worldToColX(x);
     const colY = this.grid.worldToColY(y);
-    const matId = this.grid.getMaterial(colX, colY);
     const flags = this.grid.getFlags(colX, colY);
+    if (zHint !== undefined && this.grid.surfaceSourceAtWorld(x, y, zHint) === 'deck') {
+      return {
+        dirt: 0,
+        puddle: 0,
+        materialGrip: 1,
+        materialDrag: 0,
+        isBoost: (flags & FLAG_BOOST) !== 0,
+        isHazard: false,
+      };
+    }
+    const matId = this.grid.getMaterial(colX, colY);
     const mat = getMaterialDef(matId);
     // Avoid double-penalizing surfaces already handled by physics dirt/puddle/offroad curves
     const handledByLegacyCurve =
@@ -236,7 +246,9 @@ export class VoxelWorldQuery implements WorldQuery {
 
   surfaceAtDistance(s: number, side: number, wetness = 0): SurfaceSample {
     const pt = this.backbone.pointAtDistance(s, side);
-    return this.surfaceAt(pt.x, pt.y, wetness);
+    const samp = this.backbone.sampleAtDistance(s);
+    const trackSamp = this.backbone.track.samples[samp.index];
+    return this.surfaceAt(pt.x, pt.y, wetness, undefined, trackSamp?.z);
   }
 
   isInWaterHazard(x: number, y: number, z: number): boolean {

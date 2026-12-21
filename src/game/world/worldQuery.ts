@@ -142,7 +142,7 @@ export interface WorldQuery {
   sampleAtDistance(distance: number): WorldPoint;
   pointAtDistance(distance: number, lateral?: number): Vec2;
   curvatureAt(distance: number, lookAhead?: number): number;
-  surfaceAt(x: number, y: number, wetness?: number, hitHint?: WorldHit): SurfaceSample;
+  surfaceAt(x: number, y: number, wetness?: number, hitHint?: WorldHit, zHint?: number): SurfaceSample;
   surfaceAtDistance(s: number, side: number, wetness?: number): SurfaceSample;
   queryBoundary(x: number, y: number, z: number, carRadius: number): WorldBoundaryQuery;
   resolveProps?(

@@ -62,6 +62,12 @@ describe('Pulau Pantai multi-level coastal island track', () => {
     const highHit = world.nearestRoadPoint(2520, 2805, 56);
     expect(Math.abs(highHit.s - lowHit.s)).toBeGreaterThan(400);
 
+    // Driving on Jembatan Timur Laut deck over the bay must NOT inherit sea drag/hazard
+    const bridgeSurf = world.surfaceAt(3495, 1875, 0, undefined, 58);
+    expect(bridgeSurf.materialDrag).toBe(0);
+    expect(bridgeSurf.puddle).toBe(0);
+    expect(bridgeSurf.isHazard).toBe(false);
+
     // Splashdown in outer ocean triggers immediate auto-reset back onto the track
     const race = new RaceSim(world, 'mcqueen', { totalLaps: 1 });
     race.player.x = 120;
