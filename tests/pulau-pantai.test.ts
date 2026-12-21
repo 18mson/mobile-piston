@@ -27,7 +27,7 @@ describe('Pulau Pantai multi-level coastal island track', () => {
 
     // Outer ocean at corners
     expect(grid.getMaterialAtWorld(80, 80)).toBe(MAT_SEA);
-    expect(grid.getMaterialAtWorld(3120, 3120)).toBe(MAT_SEA);
+    expect(grid.getMaterialAtWorld(4680, 4680)).toBe(MAT_SEA);
 
     // Bridge decks + pillars
     let deckCols = 0;
@@ -39,10 +39,10 @@ describe('Pulau Pantai multi-level coastal island track', () => {
     expect(deckCols).toBeGreaterThan(2000);
     expect(pillarCols).toBeGreaterThan(20);
 
-    // Jembatan Teluk crossing (~1680, 1870) has >= 48 wu vertical headroom (> 3.5x car height)
-    const cx = grid.worldToColX(1680);
-    const cy = grid.worldToColY(1870);
-    const lowerGround = grid.getHeightAtWorld(1680, 1870);
+    // Jembatan Teluk crossing (~2520, 2805) has >= 48 wu vertical headroom (> 3.5x car height)
+    const cx = grid.worldToColX(2520);
+    const cy = grid.worldToColY(2805);
+    const lowerGround = grid.getHeightAtWorld(2520, 2805);
     const upperDeck = grid.getDeckHeightWu(cx, cy);
     expect(upperDeck).not.toBeNull();
     expect((upperDeck ?? 0) - lowerGround).toBeGreaterThanOrEqual(48);
@@ -57,9 +57,9 @@ describe('Pulau Pantai multi-level coastal island track', () => {
     const grid = voxelizeTrack(PULAU_PANTAI);
     const world = new VoxelWorldQuery(PULAU_PANTAI, grid);
 
-    // Around Jembatan Teluk crossing (~1680, 1870): lower bay road ~4 wu, upper deck ~56 wu
-    const lowHit = world.nearestRoadPoint(1680, 1870, 4);
-    const highHit = world.nearestRoadPoint(1680, 1870, 56);
+    // Around Jembatan Teluk crossing (~2520, 2805): lower bay road ~4 wu, upper deck ~56 wu
+    const lowHit = world.nearestRoadPoint(2520, 2805, 4);
+    const highHit = world.nearestRoadPoint(2520, 2805, 56);
     expect(Math.abs(highHit.s - lowHit.s)).toBeGreaterThan(400);
 
     // Splashdown in outer ocean triggers immediate auto-reset back onto the track

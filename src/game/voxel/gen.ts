@@ -702,27 +702,27 @@ function placeTrackProps(grid: VoxelGrid, track: Track, seed: number): void {
   }
 
   if (track.id === 'pulau-pantai') {
-    // Mercusuar on the southern rocky point (grid C5-D5)
-    const lhX = 1660;
-    const lhY = 2780;
+    // Mercusuar on the southern rocky point (grid C5-D5, proportional to map size)
+    const lhX = Math.round(track.worldWidth * 0.51875);
+    const lhY = Math.round(track.worldHeight * 0.86875);
     grid.addProp({
       kind: 'lighthouse',
       x: lhX,
       y: lhY,
       z: grid.getHeightAtWorld(lhX, lhY),
       yaw: 0,
-      scale: 1.15,
+      scale: 1.25,
       radius: 12,
-      height: 50,
+      height: 54,
       destructible: false,
       hp: 999,
       material: MAT_CONCRETE,
     });
 
     // Scatter coastal trees, conifers on northern hills, and shoreline rocks
-    for (let i = 0; i < 140; i += 1) {
-      const px = 420 + rng() * (track.worldWidth - 840);
-      const py = 260 + rng() * (track.worldHeight - 520);
+    for (let i = 0; i < 240; i += 1) {
+      const px = track.worldWidth * 0.12 + rng() * (track.worldWidth * 0.76);
+      const py = track.worldHeight * 0.08 + rng() * (track.worldHeight * 0.84);
       const cx = grid.worldToColX(px);
       const cy = grid.worldToColY(py);
       if (!grid.inBoundsCol(cx, cy)) continue;
@@ -746,7 +746,7 @@ function placeTrackProps(grid: VoxelGrid, track: Track, seed: number): void {
           material: MAT_ROCK,
         });
       } else if (mat === MAT_GRASS || mat === MAT_SAND) {
-        const isHighland = py < 1450 || h > 18;
+        const isHighland = py < track.worldHeight * 0.45 || h > 24;
         grid.addProp({
           kind: isHighland ? 'conifer' : 'tree',
           x: px,
