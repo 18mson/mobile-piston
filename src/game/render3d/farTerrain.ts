@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VoxelGrid } from '../voxel/grid';
+import { FLAG_ROAD, FLAG_SHOULDER, VoxelGrid } from '../voxel/grid';
 import { MAT_AIR, getMaterialDef } from '../voxel/materials';
 import { ROAD_Y, WORLD_SCALE, toSceneX, toSceneZ } from './constants';
 
@@ -54,12 +54,32 @@ export function createFarTerrain(grid: VoxelGrid, stepCols: number, terraceLevel
       const idx = cellY * cellsX + cellX;
       const cx0 = cellX * step;
       const cy0 = cellY * step;
-      const sampleIdx = cy0 * grid.colsX + cx0;
-      const mat = grid.materials[sampleIdx];
-      mats[idx] = mat;
-      // Sample ground height only (not elevated bridge deckLevels) so farTerrain
-      // never fills the open space underneath bridges and overpasses.
-      if (mat !== MAT_AIR) tops[idx] = quantize(grid.heights[sampleIdx]);
+      const cx1 = Math.min(grid.colsX, cx0 + step);
+      const cy1 = Math.min(grid.colsY, cy0 + step);
+      // Use the minimum ground height across the coarse cell so hillside cells
+      // never jut above an adjacent cut-in road as floating boxes.
+      let minH = 255;
+      let touchesRoad = false;
+      let chosenMat = grid.materials[cy0 * grid.colsX + cx0];
+      for (let cy = cy0; cy < cy1; cy += 1) {
+        const row = cy * grid.colsX;
+        for (let cx = cx0; cx < cx1; cx += 1) {
+          const sIdx = row + cx;
+          const h = grid.heights[sIdx];
+          if (h < minH) {
+            minH = h;
+            chosenMat = grid.materials[sIdx];
+          }
+          if ((grid.flags[sIdx] & (FLAG_ROAD | FLAG_SHOULDER)) !== 0) {
+            touchesRoad = true;
+          }
+        }
+      }
+      mats[idx] = chosenMat;
+      // Omit farTerrain on road-touching cells (streamed chunks render roads cleanly).
+      if (chosenMat !== MAT_AIR && !touchesRoad) {
+        tops[idx] = quantize(minH);
+      }
     }
   }
 

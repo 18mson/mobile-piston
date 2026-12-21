@@ -726,8 +726,21 @@ function placeTrackProps(grid: VoxelGrid, track: Track, seed: number): void {
       const cx = grid.worldToColX(px);
       const cy = grid.worldToColY(py);
       if (!grid.inBoundsCol(cx, cy)) continue;
-      const flags = grid.getFlags(cx, cy);
-      if ((flags & (FLAG_ROAD | FLAG_SHOULDER | FLAG_WALL)) !== 0 || grid.getDeckLevel(cx, cy) > 0) continue;
+      // Keep a strict 24-wu clearance from every road, shoulder, wall, and bridge deck
+      let nearRoad = false;
+      for (let oy = -12; oy <= 12 && !nearRoad; oy += 3) {
+        for (let ox = -12; ox <= 12; ox += 3) {
+          const ncx = cx + ox;
+          const ncy = cy + oy;
+          if (!grid.inBoundsCol(ncx, ncy)) continue;
+          const nIdx = ncy * grid.colsX + ncx;
+          if ((grid.flags[nIdx] & (FLAG_ROAD | FLAG_SHOULDER | FLAG_WALL)) !== 0 || grid.deckLevels[nIdx] > 0) {
+            nearRoad = true;
+            break;
+          }
+        }
+      }
+      if (nearRoad) continue;
       const mat = grid.getMaterial(cx, cy);
       if (mat !== MAT_GRASS && mat !== MAT_SAND && mat !== MAT_ROCK) continue;
       const h = grid.getHeightAtWorld(px, py);

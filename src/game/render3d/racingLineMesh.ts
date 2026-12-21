@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { CarSpec, Track } from '../types';
+import type { VoxelGrid } from '../voxel/grid';
 import type { TireSpec } from '../data/tires';
 import {
   computeTargetSpeedProfile,
@@ -135,7 +136,7 @@ export interface ForzaRacingLineController {
   ) => void;
 }
 
-export function createForzaRacingLine(track: Track): ForzaRacingLineController {
+export function createForzaRacingLine(track: Track, grid?: VoxelGrid): ForzaRacingLineController {
   const line = getOptimalRacingLine(track);
   const n = line.samples.length;
   const vertCount = n * 2;
@@ -155,8 +156,9 @@ export function createForzaRacingLine(track: Track): ForzaRacingLineController {
     const ta = track.samples[tIdx];
     const tb = track.samples[tNext];
     const frac = Math.min(1, Math.max(0, (s.s - ta.dist) / trackStep));
-    const zWu = (ta.z ?? 0) + ((tb.z ?? 0) - (ta.z ?? 0)) * frac;
-    const y = ROAD_Y + zWu * WORLD_SCALE + 0.04;
+    const zHint = (ta.z ?? 0) + ((tb.z ?? 0) - (ta.z ?? 0)) * frac;
+    const zWu = grid ? grid.groundHeightForWorld(s.x, s.y, zHint) : zHint;
+    const y = ROAD_Y + zWu * WORLD_SCALE + 0.08;
     const cx = toSceneX(s.x);
     const cz = toSceneZ(s.y);
     const v0 = i * 2;

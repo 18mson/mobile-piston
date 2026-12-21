@@ -507,7 +507,7 @@ export function createVoxelWorld(
   const tunnelGroup = createTunnelGroup(track);
   if (tunnelGroup) root.add(tunnelGroup);
 
-  const racingLine = createForzaRacingLine(track);
+  const racingLine = createForzaRacingLine(track, grid);
   root.add(racingLine.mesh);
 
   const cloudTexture = createCloudTexture(41);
