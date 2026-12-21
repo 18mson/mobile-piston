@@ -175,6 +175,10 @@ export class CameraRig {
     this.camHeading += shortestAngle(this.camHeading, target) * rate;
   }
 
+  private carScenePos(player: RacerState): THREE.Vector3 {
+    return new THREE.Vector3(toSceneX(player.x), ROAD_Y, toSceneZ(player.y));
+  }
+
   private computeTargetWorld(player: RacerState, mode: CameraMode): { pos: THREE.Vector3; look: THREE.Vector3 } {
     const params = this.getBaseParams(mode);
     const carPos = new THREE.Vector3(toSceneX(player.x), ROAD_Y, toSceneZ(player.y));
