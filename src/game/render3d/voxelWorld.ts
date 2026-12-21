@@ -21,8 +21,6 @@ import type { QualityProfile } from './qualityProfile';
 import type { World3D } from './world';
 import type { CheckpointGate } from '../voxel/nav';
 import { PX_TO_WU, REF_H, REF_W } from '../world/worldScale';
-import { WorldTraffic } from '../world/traffic';
-import type { RoadGraph } from '../world/worldPackage';
 
 /** Waterfall foam points in reference-image px (plan §10). */
 export const WATERFALL_POINTS_REF = [
@@ -30,96 +28,6 @@ export const WATERFALL_POINTS_REF = [
   { x: 1330, y: 1090 },
   { x: 1690, y: 1250 },
 ] as const;
-
-const TRAFFIC_COLORS = ['#d94f3d', '#3d7bd9', '#e8c33a', '#58a846', '#c0c8d0', '#7a4fd0'] as const;
-let trafficGeos: { body: THREE.BoxGeometry; cabin: THREE.BoxGeometry; wheel: THREE.BoxGeometry } | null = null;
-
-function trafficGeometries(): NonNullable<typeof trafficGeos> {
-  if (!trafficGeos) {
-    const S = WORLD_SCALE;
-    trafficGeos = {
-      body: new THREE.BoxGeometry(26 * S, 4.5 * S, 11 * S),
-      cabin: new THREE.BoxGeometry(12 * S, 4 * S, 10 * S),
-      wheel: new THREE.BoxGeometry(3.2 * S, 3.2 * S, 1.2 * S),
-    };
-  }
-  return trafficGeos;
-}
-
-/**
- * Traffic parent group (W12), or null when traffic is disabled for this
- * world (builtin tracks / non-world grids). Exported for the boot
- * regression test: naming the group must never run on the null branch.
- */
-export function createTrafficGroup(traffic: WorldTraffic | null): THREE.Group | null {
-  if (!traffic) return null;
-  const group = new THREE.Group();
-  group.name = 'world-traffic';
-  return group;
-}
-
-/** Simple decorative traffic car (W12): body + cabin + wheels, +X forward. */
-export function createTrafficCarMesh(colorIndex: number): THREE.Group {
-  const group = new THREE.Group();
-  const geos = trafficGeometries();
-  const S = WORLD_SCALE;
-  const bodyMat = new THREE.MeshLambertMaterial({
-    color: TRAFFIC_COLORS[Math.abs(colorIndex) % TRAFFIC_COLORS.length],
-    flatShading: true,
-  });
-  const body = new THREE.Mesh(geos.body, bodyMat);
-  body.position.set(0, 3.85 * S, 0);
-  const cabin = new THREE.Mesh(
-    geos.cabin,
-    new THREE.MeshLambertMaterial({ color: '#223447', flatShading: true }),
-  );
-  cabin.position.set(-1 * S, 8.1 * S, 0);
-  group.add(body, cabin);
-  const wheelMat = new THREE.MeshLambertMaterial({ color: '#1c2126', flatShading: true });
-  for (const wx of [-8.5, 8.5]) {
-    for (const wz of [-5.5, 5.5]) {
-      const wheel = new THREE.Mesh(geos.wheel, wheelMat);
-      wheel.position.set(wx * S, 1.6 * S, wz * S);
-      group.add(wheel);
-    }
-  }
-  return group;
-}
-
-/** Free-roam event start markers (W9): gold light pillars + ground rings. */
-export function createEventMarkerGroup(
-  markers: readonly { x: number; y: number }[],
-  grid: VoxelGrid,
-): THREE.Group {
-  const group = new THREE.Group();
-  group.name = 'event-markers';
-  const pillarGeo = new THREE.CylinderGeometry(7.5, 7.5, 35, 12, 1, true);
-  const pillarMat = new THREE.MeshBasicMaterial({
-    color: '#ffd34d',
-    transparent: true,
-    opacity: 0.28,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  const ringGeo = new THREE.RingGeometry(10, 13, 28);
-  const ringMat = new THREE.MeshBasicMaterial({
-    color: '#ffd34d',
-    transparent: true,
-    opacity: 0.85,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  for (const marker of markers) {
-    const baseY = ROAD_Y + grid.getTopHeightAtWorld(marker.x, marker.y) * WORLD_SCALE;
-    const pillar = new THREE.Mesh(pillarGeo, pillarMat);
-    pillar.position.set(toSceneX(marker.x), baseY + 17.5, toSceneZ(marker.y));
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(toSceneX(marker.x), baseY + 0.3, toSceneZ(marker.y));
-    group.add(pillar, ring);
-  }
-  return group;
-}
 
 function makeStreakTexture(seedOffset: number): THREE.DataTexture {
   const w = 64;
@@ -557,8 +465,6 @@ export function createVoxelWorld(
   profile: QualityProfile,
   existingGrid?: VoxelGrid,
   gates?: CheckpointGate[],
-  eventMarkers?: readonly { x: number; y: number }[],
-  trafficGraph?: RoadGraph,
 ): VoxelWorld3D {
   const root = new THREE.Group();
   root.name = 'voxel-world';
@@ -578,22 +484,6 @@ export function createVoxelWorld(
   // Waterfall foam on world-sized grids (W7); builtin tracks skip it.
   const foamGroup = grid.colsX >= 2000 ? createWaterfallFoam(grid) : null;
   if (foamGroup) root.add(foamGroup);
-
-  // Free-roam event markers (W9) on the tour backbone track.
-  const markerGroup = eventMarkers && eventMarkers.length > 0 ? createEventMarkerGroup(eventMarkers, grid) : null;
-  if (markerGroup) root.add(markerGroup);
-
-  // Decorative traffic (W12) on world grids: graph-following cars, no
-  // collisions by design, density follows the camera focus.
-  const traffic =
-    trafficGraph && grid.colsX >= 2000
-      ? new WorldTraffic(trafficGraph, track.worldWidth / REF_W, { x: track.startPoint.x, y: track.startPoint.y }, {
-          count: profile.tier === 'mobile-low' ? 10 : 18,
-        })
-      : null;
-  const trafficGroup = createTrafficGroup(traffic);
-  if (trafficGroup) root.add(trafficGroup);
-  const trafficMeshes = new Map<number, THREE.Group>();
 
   // Static coarse backdrop under the streamed chunks so distant hills are
   // always present (fog blends the seam at the streaming radius).
@@ -720,35 +610,6 @@ export function createVoxelWorld(
       }
     }
 
-    if (traffic && trafficGroup) {
-      const focusWu = {
-        x: focus.x / WORLD_SCALE + WORLD_CENTER_X,
-        y: focus.z / WORLD_SCALE + WORLD_CENTER_Y,
-      };
-      traffic.update(Math.min(dt, 0.05), focusWu);
-      const alive = new Set<number>();
-      for (const car of traffic.cars) {
-        alive.add(car.id);
-        let mesh = trafficMeshes.get(car.id);
-        if (!mesh) {
-          mesh = createTrafficCarMesh(car.colorIndex);
-          mesh.userData.z = 0;
-          trafficMeshes.set(car.id, mesh);
-          trafficGroup.add(mesh);
-        }
-        const z = grid.groundHeightForWorld(car.x, car.y, (mesh.userData.z as number) ?? 0);
-        mesh.userData.z = z;
-        mesh.position.set(toSceneX(car.x), ROAD_Y + z * WORLD_SCALE, toSceneZ(car.y));
-        mesh.rotation.y = -car.headingRad;
-      }
-      for (const [id, mesh] of [...trafficMeshes]) {
-        if (!alive.has(id)) {
-          trafficGroup.remove(mesh);
-          trafficMeshes.delete(id);
-        }
-      }
-    }
-
     chunks.uniforms.uTime.value = time;
     chunks.update(focus, camera);
 
@@ -832,33 +693,6 @@ export function createVoxelWorld(
         else if (mat) mat.dispose();
       });
       (foamGroup.userData.streakTextures as THREE.Texture[] | undefined)?.forEach((tex) => tex.dispose());
-    }
-    if (trafficGroup) {
-      trafficGroup.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        const mat = mesh.material;
-        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
-        else if (mat) mat.dispose();
-      });
-      trafficGeos = null;
-    }
-    if (markerGroup) {
-      const sharedGeos = new Set<THREE.BufferGeometry>();
-      const sharedMats = new Set<THREE.Material>();
-      markerGroup.traverse((obj) => {
-        const mesh = obj as THREE.Mesh;
-        if (mesh.geometry && !sharedGeos.has(mesh.geometry)) {
-          sharedGeos.add(mesh.geometry);
-          mesh.geometry.dispose();
-        }
-        const mat = mesh.material;
-        if (Array.isArray(mat)) {
-          for (const m of mat) if (!sharedMats.has(m)) { sharedMats.add(m); m.dispose(); }
-        } else if (mat && !sharedMats.has(mat)) {
-          sharedMats.add(mat);
-          mat.dispose();
-        }
-      });
     }
   };
 

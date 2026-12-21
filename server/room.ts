@@ -14,9 +14,6 @@ import type {
   WeatherMode,
   WorldSnapshot,
 } from '../src/game/types';
-import { isWorldEventTrackId } from '../src/game/types';
-import { createWorldForEvent, primeWorldEventRuntime } from '../src/game/world/eventRegistry';
-import { PROFILES } from '../src/game/world/worldScale';
 
 export const MAX_ROOM_PLAYERS = 8;
 export const RECONNECT_GRACE_MS = 15_000;
@@ -292,22 +289,7 @@ export class GameRoom {
       totalLaps: this.totalLaps,
       weather: { mode: this.weather, seed: weatherSeed },
     } as const;
-    if (isWorldEventTrackId(this.trackId)) {
-      // World events run on the voxel world (grid+gates), built from the
-      // same bundled package on server and clients (hash-checked, W13).
-      // No propDensity here: the default bucket (1) is the contract every
-      // client primes for online races (engine.startOnlineRace, W14).
-      try {
-        const runtime = await primeWorldEventRuntime(this.trackId, undefined, PROFILES.S);
-        const { query } = createWorldForEvent(runtime.pkg, runtime.event, runtime.grid);
-        this.sim = new RaceSim(query, participants[0].carId, simOptions);
-      } catch (error) {
-        console.warn('[room] failed to build world-event sim:', error);
-        return false;
-      }
-    } else {
-      this.sim = new RaceSim(track, participants[0].carId, simOptions);
-    }
+    this.sim = new RaceSim(track, participants[0].carId, simOptions);
 
     this.status = 'countdown';
     this.countdownRemaining = 3;

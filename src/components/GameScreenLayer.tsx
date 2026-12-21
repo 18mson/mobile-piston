@@ -8,7 +8,6 @@ import { carUnlockDef, isCarUnlocked, type XpReport } from '../game/progression'
 import type { TrackRecordsMap } from '../game/records';
 import type { GarageFocus } from '../game/render3d/garageRoom';
 import { getTrack } from '../game/track/tracks';
-import { worldHashForTrack } from '../game/world/eventRegistry';
 import type {
   AccessorySlot,
   CarId,
@@ -36,8 +35,6 @@ import MultiplayerLobbyScreen from './screens/MultiplayerLobbyScreen';
 import PauseDialog from './screens/PauseDialog';
 import ResultsScreen from './screens/ResultsScreen';
 import TitleScreen from './screens/TitleScreen';
-import TourMapScreen from './screens/TourMapScreen';
-import { emptyTourProgress } from '../game/world/tourProgress';
 import TrackSelectScreen from './screens/TrackSelectScreen';
 import TrackEditorScreen from './screens/TrackEditorScreen';
 import type { CustomTrackEntry } from '../game/voxel/customTrack';
@@ -57,7 +54,6 @@ export type AppScreen =
   | 'online-racing'
   | 'paused'
   | 'results'
-  | 'tour'
   | 'error';
 
 export default function GameScreenLayer({
@@ -116,13 +112,6 @@ export default function GameScreenLayer({
   onSelectWeather,
   onSelectRulesMode,
   onStartRace,
-  onExploreWorld,
-  onStartEventFromTour,
-  onOpenTourMap,
-  onFastTravel,
-  onCloseTourMap,
-  tourInExplore = false,
-  tourStars = null,
   onOpenMultiplayer,
   onRefreshRooms,
   onOpenControls,
@@ -202,13 +191,6 @@ export default function GameScreenLayer({
   onSelectWeather: (mode: WeatherMode) => void;
   onSelectRulesMode: (mode: RaceRulesMode) => void;
   onStartRace: () => void;
-  onExploreWorld?: () => void;
-  onStartEventFromTour?: (trackId: string) => void;
-  onOpenTourMap?: (fromExplore: boolean) => void;
-  onFastTravel?: (hubId: string) => void;
-  onCloseTourMap?: () => void;
-  tourInExplore?: boolean;
-  tourStars?: number | null;
   onOpenMultiplayer: () => void;
   onRefreshRooms: () => void;
   onOpenControls: () => void;
@@ -250,8 +232,6 @@ export default function GameScreenLayer({
           trackRecords={trackRecords}
           onStart={() => onEnterGarageScreen('garage')}
           onMultiplayer={onOpenMultiplayer}
-          onExploreWorld={onExploreWorld}
-          onOpenTourMap={() => onOpenTourMap?.(false)}
           onGarage={() => onOpenCustomize('title')}
           garageUnlocked={garageUnlocked}
           onControls={onOpenControls}
@@ -300,7 +280,7 @@ export default function GameScreenLayer({
           }}
           onSelectTrack={(trackId) => {
             onSelectTrack(trackId);
-            netClientRef.current?.setTrack(trackId, worldHashForTrack(trackId));
+            netClientRef.current?.setTrack(trackId);
           }}
           onSelectLaps={(laps) => {
             onSelectLaps(laps);
@@ -316,7 +296,6 @@ export default function GameScreenLayer({
               save.selectedCarId,
               selectedColorIndex,
               save.selectedTrackId,
-              worldHashForTrack(save.selectedTrackId),
             );
           }}
           onJoinRoom={(code) => {
@@ -437,12 +416,6 @@ export default function GameScreenLayer({
             onPause={exploreScreen || onlineScreen ? onGoToTitle : onPause}
             onCycleCamera={onCycleCamera}
             onResetCar={exploreScreen || onlineScreen ? undefined : () => engineRef.current?.resetCar()}
-            onStartEvent={
-              onStartEventFromTour && snapshot?.nearEvent
-                ? () => onStartEventFromTour(snapshot.nearEvent!.trackId)
-                : undefined
-            }
-            onOpenTourMap={() => onOpenTourMap?.(true)}
             onToggleFullscreen={onToggleFullscreen}
             cameraMode={cameraMode}
             showHint={showHint}
@@ -493,15 +466,6 @@ export default function GameScreenLayer({
           />
         </>
       )}
-      {screen === 'tour' && (
-        <TourMapScreen
-          progress={save.tour ?? emptyTourProgress()}
-          inTour={tourInExplore}
-          onClose={() => onCloseTourMap?.()}
-          onStartEvent={(trackId) => onStartEventFromTour?.(trackId)}
-          onFastTravel={(hubId) => onFastTravel?.(hubId)}
-        />
-      )}
       {screen === 'results' && results && (
         <ResultsScreen
           results={results}
@@ -511,7 +475,6 @@ export default function GameScreenLayer({
           onMenu={onGoToTitle}
           onReturnToLobby={isOnlineResult ? onReturnToLobby : undefined}
           xpReport={xpReport}
-          tourStars={tourStars}
         />
       )}
     </div>

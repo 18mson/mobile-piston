@@ -3,10 +3,8 @@
 import { useEffect, useState } from 'react';
 import styles from '../progression.module.css';
 import { POWERUPS } from '../../game/data/powerups';
-import { isWorldEventTrackId, type PowerUpId, type RaceSnapshot, type Track } from '../../game/types';
+import { type PowerUpId, type RaceSnapshot, type Track } from '../../game/types';
 import { formatTime } from '../../game/utils';
-import { OPEN_WORLD_BLOCKOUT } from '../../game/world/openWorldMap';
-import { getWorldEventCheckpointNames } from '../../game/world/eventRegistry';
 import TrackMinimap from '../TrackMinimap';
 import CountdownSprite from './CountdownSprite';
 
@@ -59,8 +57,6 @@ export default function RaceHud({
   onPause,
   onCycleCamera,
   onResetCar,
-  onStartEvent,
-  onOpenTourMap,
   onToggleFullscreen,
   cameraMode,
   showHint,
@@ -72,8 +68,6 @@ export default function RaceHud({
   onPause: () => void;
   onCycleCamera: () => void;
   onResetCar?: () => void;
-  onStartEvent?: () => void;
-  onOpenTourMap?: () => void;
   onToggleFullscreen?: () => void;
   cameraMode?: string;
   showHint: boolean;
@@ -118,26 +112,11 @@ export default function RaceHud({
 
   const isExplore = snapshot.mode === 'explore';
   const isOpenWorld = false;
-  const isWorldEvent = isWorldEventTrackId(track.id);
   // sprint tracks have no laps: show how far along the run the player is instead
   const playerRow = snapshot.racers.find((racer) => racer.isPlayer);
-  const checkpointIds = [
-    OPEN_WORLD_BLOCKOUT.startCheckpoint,
-    ...OPEN_WORLD_BLOCKOUT.requiredCheckpointOrder,
-    OPEN_WORLD_BLOCKOUT.finishCheckpoint,
-  ];
   const nextGateIdx = snapshot.nextGateIndex ?? playerRow?.nextGate ?? 1;
-  const eventCheckpointNames = isWorldEvent ? getWorldEventCheckpointNames(track.id) : [];
-  const nextCheckpoint = OPEN_WORLD_BLOCKOUT.checkpoints.find(
-    (checkpoint) =>
-      checkpointIds[snapshot.playerFinished ? checkpointIds.length - 1 : nextGateIdx] === checkpoint.id,
-  );
-  const nextCheckpointLabel = isWorldEvent
-    ? (eventCheckpointNames[Math.min(nextGateIdx, Math.max(0, eventCheckpointNames.length - 1))] ?? 'Checkpoint')
-    : (nextCheckpoint?.name ?? 'Checkpoint');
-  const checkpointDenominator = isWorldEvent
-    ? Math.max(1, (snapshot.gateCount ?? eventCheckpointNames.length) - 1)
-    : checkpointIds.length - 1;
+  const nextCheckpointLabel = 'Checkpoint';
+  const checkpointDenominator = Math.max(1, (snapshot.gateCount ?? 2) - 1);
   // Checkpoint-pass flash (W6): brief highlight when the target gate advances.
   const [gateFlash, setGateFlash] = useState(false);
   useEffect(() => {
@@ -165,7 +144,7 @@ export default function RaceHud({
               </strong>
             </div>
           )}
-          {isOpenWorld || (isWorldEvent && track.sprint) ? (
+          {isOpenWorld ? (
             <div
               className="hud-plate hud-lap"
               aria-live="polite"
@@ -259,20 +238,6 @@ export default function RaceHud({
             <circle cx="12" cy="13.5" r="3" stroke="currentColor" strokeWidth="2" fill="none" />
           </svg>
         </button>
-        {snapshot.eventMarkers && onOpenTourMap && (
-          <button
-            className="btn btn-icon hud-action-btn"
-            type="button"
-            onClick={onOpenTourMap}
-            aria-label="Peta tour"
-            title="Peta tour"
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square" aria-hidden="true">
-              <path d="M3 5l4.5-1.5L12 5l4.5-1.5L21 5v13l-4.5 1.5L12 18l-4.5 1.5L3 18z" />
-              <path d="M7.5 3.5v15M12 5v13M16.5 3.5v15" />
-            </svg>
-          </button>
-        )}
         {onToggleFullscreen && (
           <button
             className="btn btn-icon fullscreen-button hud-action-btn"
@@ -476,19 +441,6 @@ export default function RaceHud({
         <div className="wrong-way-banner" role="alert" aria-live="assertive">
           <span className="wrong-way-title">KEMBALI KE RUTE!</span>
           <span className="wrong-way-sub">DI LUAR KORIDOR — SEGERA KEMBALI</span>
-        </div>
-      )}
-
-      {snapshot.nearEvent && (
-        <div
-          className="wrong-way-banner"
-          role="button"
-          aria-live="polite"
-          onClick={onStartEvent}
-          style={{ cursor: onStartEvent ? 'pointer' : undefined }}
-        >
-          <span className="wrong-way-title">EVENT: {snapshot.nearEvent.name.toUpperCase()}</span>
-          <span className="wrong-way-sub">TEKAN [E] UNTUK MULAI</span>
         </div>
       )}
 

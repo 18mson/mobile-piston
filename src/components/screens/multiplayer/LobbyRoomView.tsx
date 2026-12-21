@@ -3,7 +3,6 @@
 import type { RefObject } from 'react';
 import { CARS, getCarPalette } from '../../../game/data/cars';
 import { TRACK_ORDER, getTrack } from '../../../game/track/tracks';
-import { alpineEventTrackIds } from '../../../game/world/eventRegistry';
 import { WEATHER_LABELS, WEATHER_MODES } from '../../../game/weather';
 import { type CarColorOption, type CarId, type CarSpec, type LapCount, type RoomStatePacket, type TrackId, type WeatherMode } from '../../../game/types';
 import CarThumb from '../../CarThumb';
@@ -205,7 +204,7 @@ export default function LobbyRoomView({
         <div className="mp-car-mini">
           <TrackPreview track={getTrack(room.trackId)} />
           <div className="mp-car-pills">
-            {[...TRACK_ORDER, ...alpineEventTrackIds()].map((tid) => (
+            {[...TRACK_ORDER].map((tid) => (
               <button
                 key={tid}
                 type="button"

@@ -8,15 +8,13 @@ import { WEATHER_LABELS, WEATHER_MODES } from '../../game/weather';
 import { isTrackUnlocked, trackUnlockDef } from '../../game/progression';
 import styles from '../progression.module.css';
 import { TRACK_ORDER, getTrack } from '../../game/track/tracks';
-import { alpineEventTrackIds, primeWorldGrid } from '../../game/world/eventRegistry';
 import { detectQualityProfile } from '../../game/render3d/qualityProfile';
-import { isWorldEventTrackId } from '../../game/types';
 import { formatTime } from '../../game/utils';
 import { BackIcon } from '../ActionIcons';
 import TrackPreview from '../TrackPreview';
 import TrackLeaderboard from '../TrackLeaderboard';
 
-const ALL_TRACK_IDS: TrackId[] = [...TRACK_ORDER, ...alpineEventTrackIds()];
+const ALL_TRACK_IDS: TrackId[] = [...TRACK_ORDER];
 
 const LAP_OPTIONS: LapCount[] = [3, 4, 5];
 const ROUTE_KIND: Record<string, string> = {
@@ -106,16 +104,6 @@ export default function TrackSelectScreen({
     if (!el) return;
     setCanScrollLeft(el.scrollLeft > 2);
     setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
-  }, []);
-
-  // Preload the shared world grid in the background so picking a world
-  // event later is instant (engine primes it on demand as a fallback).
-  // Preload at this device's offline dressing density (W14); multiplayer
-  // primes pin density 1 separately in the engine.
-  useEffect(() => {
-    if (alpineEventTrackIds().length > 0) {
-      void primeWorldGrid(detectQualityProfile().propDensity).catch(() => undefined);
-    }
   }, []);
 
   useEffect(() => {
@@ -434,7 +422,7 @@ export default function TrackSelectScreen({
                       <span className="track-card-head">
                         <strong>{track.name}</strong>
                         <span className="track-card-badge">
-                          {lockLevel != null ? `Lv ${lockLevel}` : isSelected ? 'Terpilih' : ROUTE_KIND[id] ?? (isWorldEventTrackId(id) ? 'event alpine' : 'khusus')}
+                          {lockLevel != null ? `Lv ${lockLevel}` : isSelected ? 'Terpilih' : ROUTE_KIND[id] ?? 'khusus'}
                         </span>
                       </span>
                       <span className="track-select-subtitle">{track.subtitle}</span>

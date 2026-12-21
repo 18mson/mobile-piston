@@ -1,9 +1,8 @@
-import { isWorldEventTrackId, type BuiltinTrackId, type Track, type TrackId } from '../types';
+import type { BuiltinTrackId, Track, TrackId } from '../types';
 import { LERENG_KOPI } from './lerengKopi';
 import { PELABUHAN } from './pelabuhan';
 import { RIMBA_LUMPUR } from './rimbaLumpur';
 import { TOUGE_HARUNA } from './tougeHaruna';
-import { getWorldEventTrack, worldEventExists } from '../world/eventRegistry';
 
 export const TRACKS: Record<BuiltinTrackId, Track> = {
   'lereng-kopi': LERENG_KOPI,
@@ -19,16 +18,12 @@ export const TRACK_ORDER: BuiltinTrackId[] = [
   'touge-haruna',
 ];
 
-/** Valid builtin id, or a world-event id whose event exists in its package. */
+/** True for a known builtin track id. */
 export function isValidTrackId(id: unknown): id is TrackId {
-  return (
-    typeof id === 'string' &&
-    (TRACK_ORDER.includes(id as BuiltinTrackId) || worldEventExists(id))
-  );
+  return typeof id === 'string' && TRACK_ORDER.includes(id as BuiltinTrackId);
 }
 
 export function getTrack(id: TrackId): Track {
-  if (isWorldEventTrackId(id)) return getWorldEventTrack(id);
   const track = TRACKS[id];
   if (!track) throw new Error(`Unknown track "${id}"`);
   return track;

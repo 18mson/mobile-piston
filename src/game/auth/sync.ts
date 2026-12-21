@@ -1,7 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { defaultSave, loadSave, normalizeSave, persistSave, SAVE_KEY } from '../save';
 import type { CarId, CarUsage, SaveData } from '../types';
-import { mergeTourProgress } from '../world/tourProgress';
 import { getSupabaseClient } from './supabaseClient';
 
 export const SAVE_META_KEY = 'mobile-piston.save.meta.v1';
@@ -94,7 +93,6 @@ export function mergeSaves(
   if (Object.keys(mergedUsage).length > 0) {
     merged.carUsage = mergedUsage;
   }
-  merged.tour = mergeTourProgress(local.tour, remote.tour);
   return normalizeSave(merged);
 }
 

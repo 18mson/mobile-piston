@@ -7,7 +7,6 @@ import type { VoxelGrid } from '../voxel/grid';
 import { MAX_CLIMB_STEP_WU, VOXEL_XY_SIZE } from '../voxel/constants';
 import { MAT_DECK, getMaterialDef } from '../voxel/materials';
 import type { CheckpointGate } from '../voxel/nav';
-import type { RoadGraph } from '../world/worldPackage';
 import { CarView } from './cars';
 import { CameraRig, type CameraMode } from './cameraRig';
 import { createGarageRoom, GARAGE_CAMERA_PRESETS, type GarageFocus } from './garageRoom';
@@ -159,8 +158,6 @@ export class Renderer3D {
     track: Track,
     voxelGrid?: VoxelGrid,
     gates?: CheckpointGate[],
-    eventMarkers?: readonly { x: number; y: number }[],
-    trafficGraph?: RoadGraph,
   ) {
     this.canvas = canvas;
     this.track = track;
@@ -188,7 +185,7 @@ export class Renderer3D {
     canvas.dataset.qualityTier = this.qualityProfile.tier;
 
     this.scene.fog = new THREE.Fog('#a8cfd5', 210, 720);
-    this.world = createVoxelWorld(track, this.qualityProfile, voxelGrid, gates, eventMarkers, trafficGraph);
+    this.world = createVoxelWorld(track, this.qualityProfile, voxelGrid, gates);
     // V3 camera terrain clamp: deck-aware ground height at a scene point.
     const grid = this.world.grid;
     this.cameraRig.setGroundSampler((sceneX, sceneZ, hintWu) => {

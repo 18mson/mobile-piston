@@ -15,22 +15,7 @@ export type CarId =
   | 'shu'
   | 'king';
 export type BuiltinTrackId = 'lereng-kopi' | 'pelabuhan' | 'rimba-lumpur' | 'touge-haruna';
-/** Dynamic world-event track id: `event:<worldId>:<eventId>` (plan §7.4). */
-export type WorldEventTrackId = `event:${string}:${string}`;
-export type TrackId = BuiltinTrackId | WorldEventTrackId;
-
-export function formatWorldEventTrackId(worldId: string, eventId: string): WorldEventTrackId {
-  return `event:${worldId}:${eventId}`;
-}
-
-export function parseWorldEventTrackId(id: string): { worldId: string; eventId: string } | null {
-  const match = /^event:([^:]+):(.+)$/.exec(id);
-  return match ? { worldId: match[1], eventId: match[2] } : null;
-}
-
-export function isWorldEventTrackId(id: string): id is WorldEventTrackId {
-  return parseWorldEventTrackId(id) !== null;
-}
+export type TrackId = BuiltinTrackId;
 export type TrackTheme = 'coast' | 'highland' | 'wetland' | 'mountain';
 /** Road surfaces other than asphalt. Puddles can sit on top of dirt (mud puddles). */
 export type SurfaceKind = 'dirt' | 'puddle';
@@ -340,12 +325,6 @@ export interface RaceSnapshot {
   nextGateS?: number;
   nextGateBearingRad?: number;
   nextGateDistanceWu?: number;
-  /** Free-roam tour (W9): event start marker near the player, if any. */
-  nearEvent?: { trackId: string; name: string };
-  /** Free-roam tour (W9): all event start markers (world coords) for the minimap. */
-  eventMarkers?: { x: number; y: number; name: string; trackId: string }[];
-  /** Free-roam tour (W10): tour hub within discovery/fast-travel range. */
-  nearHub?: { hubId: string; name: string };
   /** Current weather: rain intensity and road wetness, both 0..1 */
   weather?: { rain: number; wetness: number };
   rulesMode?: RaceRulesMode;
@@ -417,20 +396,6 @@ export interface CarColorOption {
   palette: CarPalette;
 }
 
-export interface TourEventRecord {
-  bestMs: number | null;
-  stars: number;
-}
-
-/** Free-roam tour progression (W10, plan §8.3). Keys are bare event ids. */
-export interface TourProgress {
-  version: 1;
-  completed: Record<string, TourEventRecord>;
-  discoveredHubs: string[];
-  collectibles: string[];
-  xpTour: number;
-}
-
 export interface SaveData {
   version: 2;
   selectedCarId: CarId;
@@ -446,7 +411,6 @@ export interface SaveData {
   selectedWeather?: WeatherMode;
   selectedRulesMode?: RaceRulesMode;
   xp?: number;
-  tour?: TourProgress;
   cosmetics?: Partial<Record<CarId, CarCosmetics>>;
   accessories?: Partial<Record<CarId, Partial<Record<AccessorySlot, string>>>>;
   carUsage?: Partial<Record<CarId, CarUsage>>;

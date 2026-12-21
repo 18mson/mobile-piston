@@ -1,5 +1,4 @@
 import type { Track } from '../types';
-import type { OpenWorldMap, OpenWorldRoute } from '../world/openWorldMap';
 import { clamp, hash2d, mod, mulberry32 } from '../utils';
 import { sampleAtDistance, surfaceAt } from '../track/geometry';
 import { POND, ROAD_Y, WORLD_SCALE, coastYAt, smoothstep } from '../render3d/constants';
@@ -56,9 +55,6 @@ export interface VoxelizeOptions {
   /** Seed for deterministic Tier 2 prop placement. */
   seed?: number;
 }
-
-// W3: mask-based world voxelization (plan §9.3) lives with the world data.
-export { voxelizeWorldPackage, type WorldMasks } from '../world/voxelizeWorld';
 
 function sceneHeightToWu(sceneHeight: number): number {
   return (sceneHeight - ROAD_Y) / WORLD_SCALE;
@@ -362,86 +358,6 @@ export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): Voxe
   placeTrackProps(grid, track, options.seed ?? 1);
   grid.markAllDirty();
   return grid;
-}
-
-/**
- * Rasterizes open-world route segments into the shared voxel grid.
- * Unlike track voxelization, route segments have no implicit enclosing wall,
- * so players can leave the road and drive across the terrain.
- */
-export function voxelizeOpenWorldMap(map: OpenWorldMap): VoxelGrid {
-  const grid = new VoxelGrid(map.width, map.height, ROAD_HEIGHT_WU, MAT_GRASS);
-  const totalCols = grid.colsX * grid.colsY;
-  const routeDistanceSq = new Float32Array(totalCols);
-  routeDistanceSq.fill(Infinity);
-
-  // A low-amplitude, broad ground roll gives the first blockout some relief
-  // without creating impassable voxel steps beside the routes.
-  for (let cy = 0; cy < grid.colsY; cy += 1) {
-    const wy = (cy + 0.5) * VOXEL_XY_SIZE;
-    for (let cx = 0; cx < grid.colsX; cx += 1) {
-      const wx = (cx + 0.5) * VOXEL_XY_SIZE;
-      const height = 0.7 + fastSin(wx * 0.0022) * 1.0 + fastSin(wy * 0.0028 + 0.7) * 0.8;
-      grid.heights[cy * grid.colsX + cx] = heightWuToLevel(height);
-    }
-  }
-
-  const shoulderWidth = 14;
-  for (const route of map.routes) {
-    rasterizeOpenWorldRoute(grid, route, routeDistanceSq, shoulderWidth);
-  }
-
-  grid.markAllDirty();
-  return grid;
-}
-
-function rasterizeOpenWorldRoute(
-  grid: VoxelGrid,
-  route: OpenWorldRoute,
-  routeDistanceSq: Float32Array,
-  shoulderWidth: number,
-): void {
-  const roadRadius = route.width / 2;
-  const outerRadius = roadRadius + shoulderWidth;
-  const points = route.points;
-
-  for (let segment = 0; segment < points.length - 1; segment += 1) {
-    const a = points[segment];
-    const b = points[segment + 1];
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const dz = b.z - a.z;
-    const lenSq = dx * dx + dy * dy || 1;
-    const minCx = Math.max(0, Math.floor((Math.min(a.x, b.x) - outerRadius) / VOXEL_XY_SIZE));
-    const maxCx = Math.min(grid.colsX - 1, Math.floor((Math.max(a.x, b.x) + outerRadius) / VOXEL_XY_SIZE));
-    const minCy = Math.max(0, Math.floor((Math.min(a.y, b.y) - outerRadius) / VOXEL_XY_SIZE));
-    const maxCy = Math.min(grid.colsY - 1, Math.floor((Math.max(a.y, b.y) + outerRadius) / VOXEL_XY_SIZE));
-
-    for (let cy = minCy; cy <= maxCy; cy += 1) {
-      const wy = (cy + 0.5) * VOXEL_XY_SIZE;
-      const row = cy * grid.colsX;
-      for (let cx = minCx; cx <= maxCx; cx += 1) {
-        const wx = (cx + 0.5) * VOXEL_XY_SIZE;
-        const t = clamp(((wx - a.x) * dx + (wy - a.y) * dy) / lenSq, 0, 1);
-        const nearestX = a.x + dx * t;
-        const nearestY = a.y + dy * t;
-        const distSq = (wx - nearestX) ** 2 + (wy - nearestY) ** 2;
-        if (distSq > outerRadius * outerRadius) continue;
-
-        const index = row + cx;
-        if (distSq >= routeDistanceSq[index]) continue;
-        routeDistanceSq[index] = distSq;
-        grid.heights[index] = heightWuToLevel(a.z + dz * t);
-        if (distSq <= roadRadius * roadRadius) {
-          grid.materials[index] = route.surface === 'asphalt' ? MAT_ASPHALT : MAT_DIRT;
-          grid.flags[index] = FLAG_ROAD | FLAG_PROTECTED;
-        } else {
-          grid.materials[index] = MAT_SHOULDER;
-          grid.flags[index] = FLAG_SHOULDER | FLAG_PROTECTED;
-        }
-      }
-    }
-  }
 }
 
 function placeTrackProps(grid: VoxelGrid, track: Track, seed: number): void {

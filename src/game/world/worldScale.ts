@@ -1,5 +1,4 @@
 import { VOXEL_XY_SIZE, type VoxelScale } from '../voxel/constants';
-import type { WorldPackage } from './worldPackage';
 
 /**
  * The single place where reference-image pixels are converted to world units.
@@ -184,25 +183,6 @@ export function roadWidthWuForSurface(
 ): number {
   if (!profile) return surface === 'asphalt' ? PROFILES.S.roadWidthWu.asphaltCarriageway : PROFILES.S.roadWidthWu.dirt;
   return surface === 'asphalt' ? profile.roadWidthWu.asphaltCarriageway : profile.roadWidthWu.dirt;
-}
-
-/**
- * Clone a package onto a scale profile. Graph/checkpoint/deck coordinates stay
- * in reference pixels; only manifest.pxToWu (and the package schema version)
- * change, which is exactly the conversion every consumer should read.
- */
-export function cloneWorldPackageWithScaleProfile(
-  pkg: WorldPackage,
-  profile: WorldScaleProfile,
-): WorldPackage {
-  return {
-    ...pkg,
-    manifest: {
-      ...pkg.manifest,
-      pxToWu: profile.pxToWu,
-      schemaVersion: Math.max(pkg.manifest.schemaVersion, 2),
-    },
-  };
 }
 
 export interface PxPoint {

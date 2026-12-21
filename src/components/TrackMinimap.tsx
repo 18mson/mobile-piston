@@ -171,25 +171,6 @@ export default function TrackMinimap({
       }
     }
 
-    // Event start markers (W9 free-roam tour)
-    if (snapshot?.eventMarkers) {
-      for (const marker of snapshot.eventMarkers) {
-        const mdx = marker.x - mapCx;
-        const mdy = marker.y - mapCy;
-        if (Math.hypot(mdx, mdy) > maxRange) continue;
-        const mrx = mdx * cosR - mdy * sinR;
-        const mry = mdx * sinR + mdy * cosR;
-        const mx = Math.round(cx + mrx * scale);
-        const my = Math.round(cy + mry * scale);
-        ctx.save();
-        ctx.translate(mx, my);
-        ctx.rotate(Math.PI / 4);
-        ctx.fillStyle = '#ffd34d';
-        ctx.fillRect(-3, -3, 6, 6);
-        ctx.restore();
-      }
-    }
-
     // 3. Nearby opponent cars
     if (snapshot) {
       for (const racer of snapshot.racers) {

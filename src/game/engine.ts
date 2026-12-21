@@ -16,21 +16,6 @@ import { FLAG_ROAD, type VoxelGrid } from './voxel/grid';
 import { MAT_ASPHALT, MAT_DIRT } from './voxel/materials';
 import type { CheckpointGate } from './voxel/nav';
 import { VoxelWorldQuery } from './voxel/voxelWorldQuery';
-import { isWorldEventTrackId } from './types';
-import {
-  createWorldForEvent,
-  getAlpinePackage,
-  getEventBoundaryOptions,
-  getEventMarkers,
-  getTourHubs,
-  getWorldEventRuntimeSync,
-  nearestEventMarker,
-  nearestTourHub,
-  primeWorldEventRuntime,
-  type EventMarkerPoint,
-  type TourHubPoint,
-} from './world/eventRegistry';
-import { PROFILES, REF_W } from './world/worldScale';
 
 export interface NetTransport {
   sendInput(seq: number, input: PlayerInput, inputs?: SequencedInput[]): void;
@@ -47,10 +32,6 @@ export interface EngineCallbacks {
   onExitExplore?: () => void;
   onError: (message: string) => void;
   onCameraChange?: (mode: CameraMode) => void;
-  /** Free-roam tour (W9): player pressed the start prompt at an event marker. */
-  onStartEventFromTour?: (trackId: string) => void;
-  /** Free-roam tour (W10): player entered a hub radius for the first time nearby. */
-  onHubDiscovered?: (hubId: string) => void;
 }
 
 const FIXED_STEP = 1 / 120;
@@ -87,12 +68,7 @@ export class GameEngine {
   private onlineWeather = new WeatherTimeline({ mode: 'clear', seed: 1 });
   private drivingLineMode: DrivingLineMode = 'full';
   private customGates: CheckpointGate[] | null = null;
-  private pendingEventTrackId: string | null = null;
   private prevGateIndex = -1;
-  private eventMarkers: EventMarkerPoint[] | null = null;
-  private nearEventTrackId: string | null = null;
-  private tourHubs: TourHubPoint[] | null = null;
-  private lastNearHubId: string | null = null;
   private ambientCallCount = 0;
   private editorFocusX = 1200;
   private editorFocusY = 800;
@@ -192,40 +168,8 @@ export class GameEngine {
     return this.track.id;
   }
 
-  /** Offline world dressing density from the active quality profile (W14). */
-  private offlineWorldDensity(): number {
-    return this.renderer.currentQualityProfile.propDensity;
-  }
-
   setTrack(track: Track, voxelGrid?: VoxelGrid, gates?: CheckpointGate[]): void {
     if (this.destroyed) return;
-    // World-event tracks (W5) ride the shared cached world grid. Prime it
-    // asynchronously on first use; subsequent switches are cache hits.
-    // Offline primes follow the quality profile's prop density (W14);
-    // explicit grid/gates callers (tour/editor) bypass this entirely.
-    if (!voxelGrid && !gates && isWorldEventTrackId(track.id)) {
-      const density = this.offlineWorldDensity();
-      const runtime = getWorldEventRuntimeSync(track.id, density);
-      if (runtime) {
-        track = runtime.track;
-        voxelGrid = runtime.grid;
-        gates = runtime.gates;
-      } else {
-        this.pendingEventTrackId = track.id;
-        void primeWorldEventRuntime(track.id, density)
-          .then((primed) => {
-            if (this.destroyed || this.pendingEventTrackId !== track.id) return;
-            this.pendingEventTrackId = null;
-            this.setTrack(primed.track, primed.grid, primed.gates);
-          })
-          .catch((error) => {
-            console.error(error);
-            this.pendingEventTrackId = null;
-            this.callbacks.onError('Lintasan event gagal dimuat. Coba pilih lintasan lain.');
-          });
-        return;
-      }
-    }
     if (!voxelGrid && !gates && track.id === this.track.id && this.customGates === null) return;
     try {
       this.track = track;
@@ -235,20 +179,12 @@ export class GameEngine {
       this.accumulator = 0;
       this.input.clearTouch();
       this.input.clearKeys();
-      // Free-roam tour markers only on the grand-tour backbone (W9).
-      this.eventMarkers =
-        track.id === 'event:alpine:grand-tour' ? getEventMarkers(track.worldWidth / REF_W) : null;
-      this.tourHubs = track.id === 'event:alpine:grand-tour' ? getTourHubs(track.worldWidth / REF_W) : null;
-      this.nearEventTrackId = null;
-      this.lastNearHubId = null;
       this.renderer.dispose();
       this.renderer = new Renderer3D(
         this.canvas,
         track,
         voxelGrid,
         gates,
-        this.eventMarkers ?? undefined,
-        isWorldEventTrackId(track.id) ? getAlpinePackage().graph : undefined,
       );
       this.renderer.setReducedMotion(this.reducedMotion);
       this.renderer.setDrivingLineMode(this.drivingLineMode);
@@ -371,7 +307,6 @@ export class GameEngine {
       this.track,
       this.renderer.voxelWorld.grid,
       this.customGates ?? undefined,
-      getEventBoundaryOptions(this.track.id),
     );
     this.race = new RaceSim(voxelWorld, carId, { playerPalette, totalLaps, playerTire: tire, weather, rulesMode });
     this.applyDebugRaceFlags();
@@ -400,9 +335,7 @@ export class GameEngine {
       this.track,
       this.renderer.voxelWorld.grid,
       this.customGates ?? undefined,
-      // Free roam stays open even where the event corridor is walled
-      // for M/L races (V3.1 item 1).
-      { ...getEventBoundaryOptions(this.track.id), boundary: 'open' },
+      { boundary: 'open' },
     );
     this.race = new RaceSim(voxelWorld, lead.carId, {
       playerPalette: lead.palette,
@@ -415,7 +348,6 @@ export class GameEngine {
     this.renderer.resetMarks();
     this.renderer.clearArcade();
     this.mode = 'explore';
-    this.lastNearHubId = null;
     this.onlineSync = null;
     this.netClient = null;
     this.accumulator = 0;
@@ -436,50 +368,22 @@ export class GameEngine {
   ): void {
     if (this.destroyed) return;
     void this.audio.unlock();
-    // World events (W13): prime the shared runtime first so renderer and
-    // sim run on the voxel world, identically to the server's build.
-    // Density is pinned to 1 here: the server primes its grid at the
-    // default bucket (server/room.ts calls primeWorldEventRuntime with no
-    // density), and any other bucket would move tree/rock colliders and
-    // desync the race. Low-end sparseness is an offline-only win (W14).
-    const eventRuntime = isWorldEventTrackId(track.id)
-      ? getWorldEventRuntimeSync(track.id, 1, PROFILES.S)
-      : null;
-    if (isWorldEventTrackId(track.id) && !eventRuntime) {
-      void primeWorldEventRuntime(track.id, 1, PROFILES.S)
-        .then(() => this.startOnlineRace(track, participants, localPlayerId, client, cameraMode, totalLaps, isSpectator, weather))
-        .catch(() => undefined);
-      return;
-    }
-    const effectiveTrack = eventRuntime?.track ?? track;
     const hadCustom = this.customGates !== null;
-    this.customGates = eventRuntime?.gates ?? null;
-    if (hadCustom || effectiveTrack.id !== this.track.id || effectiveTrack !== this.track) {
-      this.track = effectiveTrack;
-      this.eventMarkers =
-        effectiveTrack.id === 'event:alpine:grand-tour' ? getEventMarkers(effectiveTrack.worldWidth / REF_W) : null;
+    this.customGates = null;
+    if (hadCustom || track.id !== this.track.id || track !== this.track) {
+      this.track = track;
       this.renderer.dispose();
-      this.renderer = new Renderer3D(
-        this.canvas,
-        effectiveTrack,
-        eventRuntime?.grid,
-        eventRuntime?.gates,
-        this.eventMarkers ?? undefined,
-        eventRuntime?.pkg.graph,
-      );
+      this.renderer = new Renderer3D(this.canvas, track);
       this.renderer.setReducedMotion(this.reducedMotion);
       this.renderer.setDrivingLineMode(this.drivingLineMode);
     }
-    const worldOverride = eventRuntime
-      ? createWorldForEvent(eventRuntime.pkg, eventRuntime.event, eventRuntime.grid).query
-      : undefined;
     this.onlineSync = new NetRaceSync(
       this.track,
       participants,
       isSpectator ? '__spectator__' : localPlayerId,
       totalLaps,
       isSpectator,
-      worldOverride,
+      undefined,
       weather,
     );
     this.netClient = client;
@@ -964,10 +868,6 @@ export class GameEngine {
       if (!event.repeat) this.resetCar();
       return;
     }
-    if (event.code === 'KeyE' && this.mode === 'explore' && this.nearEventTrackId) {
-      if (!event.repeat) this.callbacks.onStartEventFromTour?.(this.nearEventTrackId);
-      return;
-    }
     if (event.code === 'Escape' || event.code === 'KeyP') {
       if (!event.repeat) {
         if (this.mode === 'explore' && event.code === 'Escape') {
@@ -1265,28 +1165,6 @@ export class GameEngine {
         this.audio.beep(880, 0.12, 0.15);
       }
       this.prevGateIndex = snapshot.nextGateIndex;
-    }
-    // Free-roam tour prompt (W9): nearest event marker while exploring.
-    if (this.mode === 'explore' && this.eventMarkers && this.race) {
-      snapshot.eventMarkers = this.eventMarkers;
-      const near = nearestEventMarker(this.eventMarkers, this.race.player.x, this.race.player.y, 70);
-      this.nearEventTrackId = near?.trackId ?? null;
-      if (near) snapshot.nearEvent = { trackId: near.trackId, name: near.name };
-      // Hub discovery (W10): fire once per entry into a hub radius.
-      if (this.tourHubs) {
-        const hub = nearestTourHub(this.tourHubs, this.race.player.x, this.race.player.y, 70);
-        if (hub) {
-          snapshot.nearHub = { hubId: hub.id, name: hub.name };
-          if (hub.id !== this.lastNearHubId) {
-            this.lastNearHubId = hub.id;
-            this.callbacks.onHubDiscovered?.(hub.id);
-          }
-        } else {
-          this.lastNearHubId = null;
-        }
-      }
-    } else {
-      this.nearEventTrackId = null;
     }
     this.callbacks.onSnapshot(snapshot);
   }
