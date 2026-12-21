@@ -224,27 +224,27 @@ function coastalIslandTerrainAt(
       0.5) *
     2.6;
 
-  // Base plateau + hills
+  // Base plateau + dramatic hills (scaled for WORLD_SCALE = 0.25: 100 wu = 25 scene units)
   let heightWu =
     0.5 +
-    smoothstep(0, 0.35, inland) * 8.0 +
-    northPeak1 * 34.0 +
-    northPeak2 * 28.0 +
-    westRidge * 14.0 +
-    southPromontory * 4.5 +
-    detailNoise * smoothstep(0.15, 0.6, inland);
+    smoothstep(0, 0.35, inland) * 14.0 +
+    northPeak1 * 82.0 +
+    northPeak2 * 68.0 +
+    westRidge * 34.0 +
+    southPromontory * 8.0 +
+    detailNoise * 2.2 * smoothstep(0.15, 0.6, inland);
 
-  // Quantize tall hills into gentle voxel terraces (matches reference look)
-  if (heightWu > 14 && distanceToRoad > track.width * 0.7) {
-    heightWu = Math.round(heightWu / 2.5) * 2.5;
+  // Quantize tall hills into crisp voxel terraces (matches reference look)
+  if (heightWu > 18 && distanceToRoad > track.width * 0.7) {
+    heightWu = Math.round(heightWu / 4.0) * 4.0;
   }
 
-  heightWu = clamp(heightWu, 0.5, 48.0);
+  heightWu = clamp(heightWu, 0.5, 106.0);
 
   let material: MaterialId = MAT_GRASS;
-  if (inland < 0.24 && heightWu < 4.5) {
+  if (inland < 0.24 && heightWu < 6.0) {
     material = MAT_SAND;
-  } else if (heightWu > 34.0 || (shoreFromBay < 0.32 && heightWu > 10.0) || (shoreFromOuter < 0.22 && heightWu > 12.0)) {
+  } else if (heightWu > 72.0 || (shoreFromBay < 0.34 && heightWu > 14.0) || (shoreFromOuter < 0.24 && heightWu > 18.0)) {
     material = MAT_ROCK;
   }
 
@@ -559,33 +559,6 @@ export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): Voxe
     for (const conn of track.region?.connectors ?? []) {
       if (conn.stubPoints && conn.stubPoints.length >= 2) {
         rasterizeBridgeDeck(grid, conn.stubPoints, conn.width * 0.5, 130, true);
-      }
-    }
-
-    // Pass 2c: tunnel roofs (`tunnel: true`) stamped via sparse 3D overlay blocks
-    if (tunnelField) {
-      for (let cy = 0; cy < colsY; cy += 2) {
-        const wy = (cy + 0.5) * VOXEL_XY_SIZE;
-        const rowOffset = cy * colsX;
-        for (let cx = 0; cx < colsX; cx += 2) {
-          const idx = rowOffset + cx;
-          if (tunnelField[idx] !== 1) continue;
-          const dSq = distSqField[idx];
-          if (dSq > hardBoundary * hardBoundary) continue;
-          const baseZ = roadZField ? roadZField[idx] : ROAD_HEIGHT_WU;
-          const dist = Math.sqrt(dSq);
-          // Arch profile: highest at center (z + 20 wu), curving down toward shoulder walls
-          const archDrop = smoothstep(halfRoad * 0.65, hardBoundary, dist) * 6.0;
-          const roofBottomZ = baseZ + 20.0 - archDrop;
-          const roofThickness = 10.0 + archDrop * 0.5;
-          grid.addOverlayBlock(
-            (cx + 0.5) * VOXEL_XY_SIZE,
-            wy,
-            roofBottomZ,
-            roofThickness,
-            MAT_ROCK,
-          );
-        }
       }
     }
   }

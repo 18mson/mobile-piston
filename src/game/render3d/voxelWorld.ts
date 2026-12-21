@@ -504,6 +504,9 @@ export function createVoxelWorld(
   let propsGroup = buildInstancedVoxelProps(grid, track);
   root.add(propsGroup);
 
+  const tunnelGroup = createTunnelGroup(track);
+  if (tunnelGroup) root.add(tunnelGroup);
+
   const racingLine = createForzaRacingLine(track);
   root.add(racingLine.mesh);
 
@@ -694,6 +697,22 @@ export function createVoxelWorld(
       });
       (foamGroup.userData.streakTextures as THREE.Texture[] | undefined)?.forEach((tex) => tex.dispose());
     }
+    if (tunnelGroup) {
+      const disposedGeos = new Set<THREE.BufferGeometry>();
+      const disposedMats = new Set<THREE.Material>();
+      tunnelGroup.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (mesh.geometry && !disposedGeos.has(mesh.geometry)) {
+          disposedGeos.add(mesh.geometry);
+          mesh.geometry.dispose();
+        }
+        const mat = mesh.material;
+        if (mat && !Array.isArray(mat) && !disposedMats.has(mat)) {
+          disposedMats.add(mat);
+          mat.dispose();
+        }
+      });
+    }
   };
 
   return {
@@ -713,6 +732,109 @@ export function createVoxelWorld(
     rebuildProps,
     dispose,
   };
+}
+
+function createTunnelGroup(track: Track): THREE.Group | null {
+  const runs: number[][] = [];
+  let current: number[] = [];
+  for (let i = 0; i < track.samples.length; i += 1) {
+    if (track.samples[i].tunnel) {
+      current.push(i);
+    } else if (current.length > 0) {
+      runs.push(current);
+      current = [];
+    }
+  }
+  if (current.length > 0) runs.push(current);
+  if (runs.length === 0) return null;
+
+  const group = new THREE.Group();
+  group.name = 'track-tunnels';
+
+  // Dimensions in scene units (WORLD_SCALE = 0.25):
+  // Road width ~36.25 scene units; ceiling at +13.5 scene units gives 4.0 units
+  // clearance above the chase camera (9.5 scene units) so driving inside is clear.
+  const halfSpan = (track.width * 0.5 + track.shoulder + 4) * WORLD_SCALE;
+  const wallHeight = 13.5;
+  const wallThick = 2.6;
+  const roofThick = 2.8;
+  const stepSamples = 6;
+  const segLen = stepSamples * (track.length / track.samples.length) * WORLD_SCALE + 1.4;
+
+  const wallGeo = new THREE.BoxGeometry(segLen, wallHeight, wallThick);
+  const roofGeo = new THREE.BoxGeometry(segLen, roofThick, halfSpan * 2 + wallThick * 2);
+  const hillCapGeo = new THREE.BoxGeometry(segLen * 0.95, 3.6, halfSpan * 1.7);
+  const lightGeo = new THREE.BoxGeometry(segLen * 0.45, 0.35, 1.4);
+  const portalPillarGeo = new THREE.BoxGeometry(2.6, wallHeight + 2.2, 3.2);
+  const portalBeamGeo = new THREE.BoxGeometry(3.0, 2.8, halfSpan * 2 + wallThick * 2 + 2.4);
+
+  const wallMat = new THREE.MeshLambertMaterial({ color: '#6b7075', flatShading: true });
+  const roofMat = new THREE.MeshLambertMaterial({ color: '#52585e', flatShading: true });
+  const hillMat = new THREE.MeshLambertMaterial({ color: '#4f8a42', flatShading: true });
+  const portalMat = new THREE.MeshLambertMaterial({ color: '#c8c3b8', flatShading: true });
+  const lightMat = new THREE.MeshBasicMaterial({ color: '#ffebb3' });
+
+  for (const run of runs) {
+    for (let k = 0; k < run.length; k += stepSamples) {
+      const idx = run[Math.min(run.length - 1, k + Math.floor(stepSamples / 2))];
+      const s = track.samples[idx];
+      const baseY = ROAD_Y + (s.z ?? 0) * WORLD_SCALE;
+      const yaw = -Math.atan2(s.ty, s.tx);
+
+      const seg = new THREE.Group();
+      seg.position.set(toSceneX(s.x), baseY, toSceneZ(s.y));
+      seg.rotation.y = yaw;
+
+      const leftWall = new THREE.Mesh(wallGeo, wallMat);
+      leftWall.position.set(0, wallHeight * 0.5 - 1.0, -(halfSpan + wallThick * 0.5));
+      seg.add(leftWall);
+
+      const rightWall = new THREE.Mesh(wallGeo, wallMat);
+      rightWall.position.set(0, wallHeight * 0.5 - 1.0, halfSpan + wallThick * 0.5);
+      seg.add(rightWall);
+
+      const roof = new THREE.Mesh(roofGeo, roofMat);
+      roof.position.set(0, wallHeight + roofThick * 0.5 - 1.0, 0);
+      seg.add(roof);
+
+      const hillCap = new THREE.Mesh(hillCapGeo, hillMat);
+      hillCap.position.set(0, wallHeight + roofThick + 0.7, 0);
+      seg.add(hillCap);
+
+      if ((k / stepSamples) % 2 === 0) {
+        const lamp = new THREE.Mesh(lightGeo, lightMat);
+        lamp.position.set(0, wallHeight - 1.15, 0);
+        seg.add(lamp);
+      }
+
+      group.add(seg);
+    }
+
+    // Concrete portal frames at entry & exit
+    for (const endIdx of [run[0], run[run.length - 1]]) {
+      const s = track.samples[endIdx];
+      const baseY = ROAD_Y + (s.z ?? 0) * WORLD_SCALE;
+      const portal = new THREE.Group();
+      portal.position.set(toSceneX(s.x), baseY, toSceneZ(s.y));
+      portal.rotation.y = -Math.atan2(s.ty, s.tx);
+
+      const leftPillar = new THREE.Mesh(portalPillarGeo, portalMat);
+      leftPillar.position.set(0, (wallHeight + 2.2) * 0.5 - 1.0, -(halfSpan + wallThick * 0.5));
+      portal.add(leftPillar);
+
+      const rightPillar = new THREE.Mesh(portalPillarGeo, portalMat);
+      rightPillar.position.set(0, (wallHeight + 2.2) * 0.5 - 1.0, halfSpan + wallThick * 0.5);
+      portal.add(rightPillar);
+
+      const beam = new THREE.Mesh(portalBeamGeo, portalMat);
+      beam.position.set(0, wallHeight + 0.6, 0);
+      portal.add(beam);
+
+      group.add(portal);
+    }
+  }
+
+  return group;
 }
 
 function createCheckpointGateGroup(

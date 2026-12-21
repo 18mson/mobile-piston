@@ -146,9 +146,17 @@ export function createForzaRacingLine(track: Track): ForzaRacingLineController {
   const attrNormalXZ = new Float32Array(vertCount * 2);
   const indices: number[] = [];
 
-  const y = ROAD_Y + 0.022;
+  const trackStep = track.length / track.samples.length;
+  const trackCount = track.samples.length;
   for (let i = 0; i < n; i += 1) {
     const s = line.samples[i];
+    const tIdx = Math.min(trackCount - 1, Math.max(0, Math.floor(s.s / trackStep)));
+    const tNext = track.sprint ? Math.min(trackCount - 1, tIdx + 1) : (tIdx + 1) % trackCount;
+    const ta = track.samples[tIdx];
+    const tb = track.samples[tNext];
+    const frac = Math.min(1, Math.max(0, (s.s - ta.dist) / trackStep));
+    const zWu = (ta.z ?? 0) + ((tb.z ?? 0) - (ta.z ?? 0)) * frac;
+    const y = ROAD_Y + zWu * WORLD_SCALE + 0.04;
     const cx = toSceneX(s.x);
     const cz = toSceneZ(s.y);
     const v0 = i * 2;

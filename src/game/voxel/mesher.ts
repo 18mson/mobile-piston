@@ -672,10 +672,18 @@ export function meshChunk(input: ChunkMeshInput): ChunkMeshOutput {
         const tv3 = pushVertex(lx, ly1, myTop, 0, 3, MAT_DECK, false);
         pushQuad(tv0, tv1, tv2, tv3, false);
         // Skirts toward each neighbor whose surface top is lower.
-        if (myTop > topLevelAt(pIdx - 1)) emitDeckSkirt('-x', lx, ly, ly1, myTop, topLevelAt(pIdx - 1), MAT_DECK);
-        if (myTop > topLevelAt(pIdx + 1)) emitDeckSkirt('+x', lx1, ly, ly1, myTop, topLevelAt(pIdx + 1), MAT_DECK);
-        if (myTop > topLevelAt(pIdx - PAD_SIZE)) emitDeckSkirt('-z', ly, lx, lx1, myTop, topLevelAt(pIdx - PAD_SIZE), MAT_DECK);
-        if (myTop > topLevelAt(pIdx + PAD_SIZE)) emitDeckSkirt('+z', ly1, lx, lx1, myTop, topLevelAt(pIdx + PAD_SIZE), MAT_DECK);
+        // Next to open air (neighbor has no deck), drop only the slab thickness
+        // (6 levels = 3 wu) so space under bridges stays open; only FLAG_DECK_PILLAR
+        // columns extend down to the ground/seafloor.
+        const slabBot = Math.max(groundH, deck - 6);
+        const edgeLo = (nIdx: number): number => {
+          if (deckLevels[nIdx] === 0) return slabBot;
+          return Math.max(slabBot, topLevelAt(nIdx));
+        };
+        if (myTop > topLevelAt(pIdx - 1)) emitDeckSkirt('-x', lx, ly, ly1, myTop, edgeLo(pIdx - 1), MAT_DECK);
+        if (myTop > topLevelAt(pIdx + 1)) emitDeckSkirt('+x', lx1, ly, ly1, myTop, edgeLo(pIdx + 1), MAT_DECK);
+        if (myTop > topLevelAt(pIdx - PAD_SIZE)) emitDeckSkirt('-z', ly, lx, lx1, myTop, edgeLo(pIdx - PAD_SIZE), MAT_DECK);
+        if (myTop > topLevelAt(pIdx + PAD_SIZE)) emitDeckSkirt('+z', ly1, lx, lx1, myTop, edgeLo(pIdx + PAD_SIZE), MAT_DECK);
         // Support pillar box under flagged columns.
         if ((flags[pIdx] & FLAG_DECK_PILLAR) !== 0 && deck > groundH + (input.cubePalette ? 1 : 4)) {
           emitDeckSkirt('-x', lx, ly, ly1, deck, groundH, MAT_CONCRETE);

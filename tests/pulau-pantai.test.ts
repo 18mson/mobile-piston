@@ -15,14 +15,14 @@ describe('Pulau Pantai multi-level coastal island track', () => {
     expect(PULAU_PANTAI.region?.connectors.some((c) => c.id === 'sea-bridge-west')).toBe(true);
 
     const zs = PULAU_PANTAI.samples.map((s) => s.z ?? 0);
-    expect(Math.min(...zs)).toBeLessThanOrEqual(6);
-    expect(Math.max(...zs)).toBeGreaterThanOrEqual(30);
+    expect(Math.min(...zs)).toBeLessThanOrEqual(5);
+    expect(Math.max(...zs)).toBeGreaterThanOrEqual(70);
     expect(PULAU_PANTAI.samples.some((s) => s.deck)).toBe(true);
     expect(PULAU_PANTAI.samples.some((s) => s.tunnel)).toBe(true);
     expect(PULAU_PANTAI.samples.some((s) => s.openEdge)).toBe(true);
   });
 
-  it('voxelizes ocean, bridge decks with pillars, tunnel roof overlays, and Mercusuar', () => {
+  it('voxelizes ocean, bridge decks with pillars, clear overpass headroom, and Mercusuar', () => {
     const grid = voxelizeTrack(PULAU_PANTAI);
 
     // Outer ocean at corners
@@ -39,8 +39,13 @@ describe('Pulau Pantai multi-level coastal island track', () => {
     expect(deckCols).toBeGreaterThan(2000);
     expect(pillarCols).toBeGreaterThan(20);
 
-    // Tunnel roof overlays (Terowongan Utara)
-    expect(grid.overlays.size).toBeGreaterThan(0);
+    // Jembatan Teluk crossing (~1680, 1870) has >= 28 wu vertical headroom (> 2x car height)
+    const cx = grid.worldToColX(1680);
+    const cy = grid.worldToColY(1870);
+    const lowerGround = grid.getHeightAtWorld(1680, 1870);
+    const upperDeck = grid.getDeckHeightWu(cx, cy);
+    expect(upperDeck).not.toBeNull();
+    expect((upperDeck ?? 0) - lowerGround).toBeGreaterThanOrEqual(28);
 
     // Mercusuar landmark prop
     expect(grid.props.some((p) => p.kind === 'lighthouse')).toBe(true);
@@ -50,9 +55,9 @@ describe('Pulau Pantai multi-level coastal island track', () => {
     const grid = voxelizeTrack(PULAU_PANTAI);
     const world = new VoxelWorldQuery(PULAU_PANTAI, grid);
 
-    // Around Jembatan Teluk crossing (~1680, 1870): lower bay road ~5 wu, upper deck ~19 wu
-    const lowHit = world.nearestRoadPoint(1680, 1870, 5);
-    const highHit = world.nearestRoadPoint(1680, 1870, 19);
+    // Around Jembatan Teluk crossing (~1680, 1870): lower bay road ~4 wu, upper deck ~36 wu
+    const lowHit = world.nearestRoadPoint(1680, 1870, 4);
+    const highHit = world.nearestRoadPoint(1680, 1870, 36);
     expect(Math.abs(highHit.s - lowHit.s)).toBeGreaterThan(400);
 
     // Splashdown in outer ocean triggers immediate auto-reset back onto the track
