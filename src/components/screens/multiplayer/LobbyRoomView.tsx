@@ -5,7 +5,7 @@ import { CARS, getCarPalette } from '../../../game/data/cars';
 import { TRACK_ORDER, getTrack } from '../../../game/track/tracks';
 import { alpineEventTrackIds } from '../../../game/world/eventRegistry';
 import { WEATHER_LABELS, WEATHER_MODES } from '../../../game/weather';
-import { ALPINE_CROSSROADS_ID, type CarColorOption, type CarId, type CarSpec, type LapCount, type RoomStatePacket, type TrackId, type WeatherMode } from '../../../game/types';
+import { type CarColorOption, type CarId, type CarSpec, type LapCount, type RoomStatePacket, type TrackId, type WeatherMode } from '../../../game/types';
 import CarThumb from '../../CarThumb';
 import ColorSwatchPicker from '../../ColorSwatchPicker';
 import StatBars from '../../StatBars';
@@ -205,7 +205,7 @@ export default function LobbyRoomView({
         <div className="mp-car-mini">
           <TrackPreview track={getTrack(room.trackId)} />
           <div className="mp-car-pills">
-            {[...TRACK_ORDER.filter((tid) => tid !== ALPINE_CROSSROADS_ID), ...alpineEventTrackIds()].map((tid) => (
+            {[...TRACK_ORDER, ...alpineEventTrackIds()].map((tid) => (
               <button
                 key={tid}
                 type="button"

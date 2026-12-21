@@ -1,6 +1,5 @@
-import { ALPINE_CROSSROADS_ID, type Track } from '../types';
+import type { Track } from '../types';
 import type { OpenWorldMap, OpenWorldRoute } from '../world/openWorldMap';
-import { OPEN_WORLD_BLOCKOUT } from '../world/openWorldMap';
 import { clamp, hash2d, mod, mulberry32 } from '../utils';
 import { sampleAtDistance, surfaceAt } from '../track/geometry';
 import { POND, ROAD_Y, WORLD_SCALE, coastYAt, smoothstep } from '../render3d/constants';
@@ -169,9 +168,6 @@ function offroadTerrainAt(
  * Rasterizes road capsules first so even 4800x3200 Touge Haruna builds quickly in one pass.
  */
 export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): VoxelGrid {
-  if (track.id === ALPINE_CROSSROADS_ID) {
-    return voxelizeOpenWorldMap(OPEN_WORLD_BLOCKOUT);
-  }
   const wetness = clamp(options.wetness ?? 0.5, 0, 1);
   const grid = new VoxelGrid(track.worldWidth, track.worldHeight, ROAD_HEIGHT_WU, MAT_GRASS);
   const colsX = grid.colsX;

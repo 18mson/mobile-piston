@@ -3,7 +3,6 @@ import { LERENG_KOPI } from './lerengKopi';
 import { PELABUHAN } from './pelabuhan';
 import { RIMBA_LUMPUR } from './rimbaLumpur';
 import { TOUGE_HARUNA } from './tougeHaruna';
-import { ALPINE_CROSSROADS } from './alpineCrossroads';
 import { getWorldEventTrack, worldEventExists } from '../world/eventRegistry';
 
 export const TRACKS: Record<BuiltinTrackId, Track> = {
@@ -11,7 +10,6 @@ export const TRACKS: Record<BuiltinTrackId, Track> = {
   pelabuhan: PELABUHAN,
   'rimba-lumpur': RIMBA_LUMPUR,
   'touge-haruna': TOUGE_HARUNA,
-  'alpine-crossroads': ALPINE_CROSSROADS,
 };
 
 export const TRACK_ORDER: BuiltinTrackId[] = [
@@ -19,7 +17,6 @@ export const TRACK_ORDER: BuiltinTrackId[] = [
   'pelabuhan',
   'rimba-lumpur',
   'touge-haruna',
-  'alpine-crossroads',
 ];
 
 /** Valid builtin id, or a world-event id whose event exists in its package. */

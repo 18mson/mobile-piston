@@ -1,4 +1,4 @@
-import { ALPINE_CROSSROADS_ID, type BoostPad, type RacerState, type Track } from '../types';
+import { type BoostPad, type RacerState, type Track } from '../types';
 import { clamp } from '../utils';
 import { SplineWorldQuery } from '../world/splineWorldQuery';
 import type {
@@ -34,7 +34,6 @@ import {
 } from './nav';
 import type { PropCollisionResult } from '../world/worldQuery';
 import { MAX_VOXEL_EDITS_PER_TICK, breakWallColumns, carveExplosionCrater } from './edit';
-import { buildAlpineCrossroadsGates } from '../track/alpineCrossroads';
 
 /**
  * `WorldQuery` implementation backed by a 2-tier `VoxelGrid`.
@@ -86,7 +85,7 @@ export class VoxelWorldQuery implements WorldQuery {
     this.gridSlots = this.backbone.gridSlots;
     this.gates =
       customGates ??
-      (track.id === ALPINE_CROSSROADS_ID ? buildAlpineCrossroadsGates() : buildGatesFromTrack(track));
+      buildGatesFromTrack(track);
     this.checkpointGateCount = this.gates.length;
     this.boundaryMode = options?.boundary ?? 'open';
     this.corridorHalfWidthWu = options?.corridorHalfWidthWu ?? track.width / 2 + track.shoulder + 60;

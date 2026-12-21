@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import styles from '../progression.module.css';
 import { POWERUPS } from '../../game/data/powerups';
-import { ALPINE_CROSSROADS_ID, isWorldEventTrackId, type PowerUpId, type RaceSnapshot, type Track } from '../../game/types';
+import { isWorldEventTrackId, type PowerUpId, type RaceSnapshot, type Track } from '../../game/types';
 import { formatTime } from '../../game/utils';
 import { OPEN_WORLD_BLOCKOUT } from '../../game/world/openWorldMap';
 import { getWorldEventCheckpointNames } from '../../game/world/eventRegistry';
@@ -117,7 +117,7 @@ export default function RaceHud({
           : 'KAM';
 
   const isExplore = snapshot.mode === 'explore';
-  const isOpenWorld = track.id === ALPINE_CROSSROADS_ID;
+  const isOpenWorld = false;
   const isWorldEvent = isWorldEventTrackId(track.id);
   // sprint tracks have no laps: show how far along the run the player is instead
   const playerRow = snapshot.racers.find((racer) => racer.isPlayer);

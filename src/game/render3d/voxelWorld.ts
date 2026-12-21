@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ALPINE_CROSSROADS_ID, type CarSpec, type Track } from '../types';
+import { type CarSpec, type Track } from '../types';
 import type { TireSpec } from '../data/tires';
 import type { DrivingLineMode } from '../racingLine';
 import { VoxelGrid, type VoxelPropPlacement } from '../voxel/grid';
@@ -19,7 +19,6 @@ import {
 } from '../voxel/voxObject';
 import type { QualityProfile } from './qualityProfile';
 import type { World3D } from './world';
-import { buildAlpineCrossroadsGates } from '../track/alpineCrossroads';
 import type { CheckpointGate } from '../voxel/nav';
 import { PX_TO_WU, REF_H, REF_W } from '../world/worldScale';
 import { WorldTraffic } from '../world/traffic';
@@ -573,9 +572,7 @@ export function createVoxelWorld(
   const checkpointVisuals =
     gates && gates.length > 0
       ? createCheckpointGateGroup(grid, gates)
-      : track.id === ALPINE_CROSSROADS_ID
-        ? createCheckpointGateGroup(grid)
-        : null;
+      : null;
   if (checkpointVisuals) root.add(checkpointVisuals.group);
 
   // Waterfall foam on world-sized grids (W7); builtin tracks skip it.
@@ -898,7 +895,7 @@ function createCheckpointGateGroup(
   const postMaterials: THREE.MeshLambertMaterial[] = [];
   const beamMaterials: THREE.MeshLambertMaterial[] = [];
 
-  const gates = gatesOverride ?? buildAlpineCrossroadsGates();
+  const gates = gatesOverride ?? [];
   for (const gate of gates) {
     const postMaterial = new THREE.MeshLambertMaterial({ color: '#f5ebd2' });
     const beamMaterial = new THREE.MeshLambertMaterial({ color: '#47545a' });

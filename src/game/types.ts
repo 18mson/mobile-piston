@@ -14,9 +14,7 @@ export type CarId =
   | 'finn'
   | 'shu'
   | 'king';
-export type BuiltinTrackId = 'lereng-kopi' | 'pelabuhan' | 'rimba-lumpur' | 'touge-haruna' | 'alpine-crossroads';
-/** The open-world blockout builtin track (single source for id comparisons). */
-export const ALPINE_CROSSROADS_ID = 'alpine-crossroads' as const satisfies BuiltinTrackId;
+export type BuiltinTrackId = 'lereng-kopi' | 'pelabuhan' | 'rimba-lumpur' | 'touge-haruna';
 /** Dynamic world-event track id: `event:<worldId>:<eventId>` (plan §7.4). */
 export type WorldEventTrackId = `event:${string}:${string}`;
 export type TrackId = BuiltinTrackId | WorldEventTrackId;

@@ -7,7 +7,6 @@ import {
 import { voxelizeOpenWorldMap, voxelizeTrack } from '../src/game/voxel/gen';
 import { FLAG_PROTECTED, FLAG_ROAD } from '../src/game/voxel/grid';
 import { MAT_ASPHALT, MAT_DIRT, MAT_GRASS } from '../src/game/voxel/materials';
-import { ALPINE_CROSSROADS } from '../src/game/track/alpineCrossroads';
 import { VoxelWorldQuery } from '../src/game/voxel/voxelWorldQuery';
 import { RaceSim } from '../src/game/race';
 
@@ -74,67 +73,5 @@ describe('open-world map blockout', () => {
     expect(grid.getMaterialAtWorld(fieldPoint.x, fieldPoint.y)).toBe(MAT_GRASS);
     expect(grid.getHeightAtWorld(dirtPoint.x, dirtPoint.y)).toBeGreaterThan(0);
     expect(grid.dirtyChunks.size).toBe(grid.chunksX * grid.chunksY);
-  });
-
-  it('loads the map through the normal track and voxel query path with ordered gates', () => {
-    const grid = voxelizeTrack(ALPINE_CROSSROADS);
-    const world = new VoxelWorldQuery(ALPINE_CROSSROADS, grid);
-
-    expect(ALPINE_CROSSROADS.sprint).toBe(true);
-    expect(ALPINE_CROSSROADS.startS).toBe(200);
-    expect(world.gates.map((gate) => [gate.x, gate.y])).toEqual([
-      [340, 2030],
-      [2510, 1190],
-      [4010, 450],
-      [700, 2010],
-    ]);
-    expect(world.validateConnectivity().connected).toBe(true);
-  });
-
-  it('advances only the next required checkpoint, regardless of the road branch used', () => {
-    const world = new VoxelWorldQuery(ALPINE_CROSSROADS, voxelizeTrack(ALPINE_CROSSROADS));
-    const race = new RaceSim(world, 'mcqueen', { totalLaps: 1 });
-    const racer = race.player;
-    const firstRequired = world.gates[1];
-    const finish = world.gates[world.gates.length - 1];
-
-    racer.nextGate = 1;
-    racer.prevX = finish.x - finish.tx * 30;
-    racer.prevY = finish.y - finish.ty * 30;
-    racer.x = finish.x + finish.tx * 30;
-    racer.y = finish.y + finish.ty * 30;
-    world.advanceProgress(racer, racer.s, world.nearestRoadPoint(racer.x, racer.y), 1, 1);
-    expect(racer.finished).toBe(false);
-    expect(racer.nextGate).toBe(1);
-
-    racer.prevX = firstRequired.x - firstRequired.tx * 30;
-    racer.prevY = firstRequired.y - firstRequired.ty * 30;
-    racer.x = firstRequired.x + firstRequired.tx * 30;
-    racer.y = firstRequired.y + firstRequired.ty * 30;
-    world.advanceProgress(racer, racer.s, world.nearestRoadPoint(racer.x, racer.y), 2, 1);
-    expect(racer.nextGate).toBe(2);
-    expect(racer.finished).toBe(false);
-  });
-
-  it('spreads the sprint grid along the paved runway instead of stacking cars', () => {
-    const grid = voxelizeTrack(ALPINE_CROSSROADS);
-    const race = new RaceSim(new VoxelWorldQuery(ALPINE_CROSSROADS, grid), 'mcqueen', { totalLaps: 1 });
-    const startPositions = race.racers.map((racer) => ({ x: racer.x, y: racer.y }));
-
-    expect(new Set(startPositions.map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`)).size).toBe(8);
-    expect(grid.getMaterialAtWorld(race.player.x, race.player.y)).toBe(MAT_ASPHALT);
-  });
-
-  it('tracks required checkpoints in Explore mode without changing other maps', () => {
-    const world = new VoxelWorldQuery(ALPINE_CROSSROADS, voxelizeTrack(ALPINE_CROSSROADS));
-    const race = new RaceSim(world, 'mcqueen', { explore: true });
-    const centralGate = world.gates[1];
-    race.player.x = centralGate.x;
-    race.player.y = centralGate.y;
-
-    race.update(1 / 120, { steer: 0, brake: false, nitro: false, pause: false });
-
-    expect(race.player.nextGate).toBe(2);
-    expect(race.player.finished).toBe(false);
   });
 });

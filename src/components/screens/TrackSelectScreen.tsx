@@ -10,7 +10,7 @@ import styles from '../progression.module.css';
 import { TRACK_ORDER, getTrack } from '../../game/track/tracks';
 import { alpineEventTrackIds, primeWorldGrid } from '../../game/world/eventRegistry';
 import { detectQualityProfile } from '../../game/render3d/qualityProfile';
-import { ALPINE_CROSSROADS_ID, isWorldEventTrackId } from '../../game/types';
+import { isWorldEventTrackId } from '../../game/types';
 import { formatTime } from '../../game/utils';
 import { BackIcon } from '../ActionIcons';
 import TrackPreview from '../TrackPreview';
@@ -24,7 +24,6 @@ const ROUTE_KIND: Record<string, string> = {
   pelabuhan: 'pelabuhan',
   'rimba-lumpur': 'hutan',
   'touge-haruna': 'sprint gunung',
-  'alpine-crossroads': 'rute terbuka',
 };
 
 function WeatherIcon({ mode }: { mode: WeatherMode }) {
@@ -214,9 +213,7 @@ export default function TrackSelectScreen({
                   <span className="label">
                     {shownLockLevel != null
                       ? 'Pratinjau (terkunci)'
-                      : shownId === ALPINE_CROSSROADS_ID
-                        ? 'Checkpoint wajib · rute bebas'
-                        : `Rute ${ROUTE_KIND[shownId] ?? 'khusus'}`}
+                      : `Rute ${ROUTE_KIND[shownId] ?? 'khusus'}`}
                   </span>
                   <h3>{shown.name}</h3>
                 </div>
