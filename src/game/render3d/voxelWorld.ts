@@ -400,10 +400,15 @@ function buildInstancedVoxelProps(grid: VoxelGrid, track: Track): THREE.Group {
     group.add(tower);
   }
 
-  // Start Gantry & Start/Finish line
+  // Start Gantry & Start/Finish line (sits at actual start road elevation)
   const roadW = track.width * WORLD_SCALE;
+  const startZ = grid.groundHeightForWorld(track.startPoint.x, track.startPoint.y, 100);
   const startHolder = new THREE.Group();
-  startHolder.position.set(toSceneX(track.startPoint.x), ROAD_Y + 0.04, toSceneZ(track.startPoint.y));
+  startHolder.position.set(
+    toSceneX(track.startPoint.x),
+    ROAD_Y + startZ * WORLD_SCALE + 0.06,
+    toSceneZ(track.startPoint.y),
+  );
   const startTx = Math.cos(track.startHeading);
   const startTy = Math.sin(track.startHeading);
   startHolder.rotation.y = Math.atan2(startTx, startTy);
@@ -445,9 +450,10 @@ function buildInstancedVoxelProps(grid: VoxelGrid, track: Track): THREE.Group {
     group.add(mesh);
   }
 
-  // Landmark structures (W8)
+  // Landmark structures (W8) — skip duplicate 'gantry' at startPoint since startHolder already draws it
   for (const kind of ['grandstand', 'pit-garage', 'gantry', 'truss-bridge', 'concrete-bridge', 'ramp-block'] as const) {
     for (const p of byKind.get(kind) ?? []) {
+      if (kind === 'gantry' && Math.hypot(p.x - track.startPoint.x, p.y - track.startPoint.y) < 30) continue;
       group.add(createLandmarkGroup(p));
     }
   }

@@ -266,6 +266,9 @@ function rasterizeBridgeDeck(
   let nextPillarDist = pillarSpacingWu * 0.5;
   const colsX = grid.colsX;
   const colsY = grid.colsY;
+  // Track closest distance per column so sloped bridge decks write the true
+  // nearest-segment elevation instead of inflating downward ramps with max().
+  const bestDistSq = new Map<number, number>();
 
   for (let i = 0; i < points.length - 1; i += 1) {
     const a = points[i];
@@ -289,16 +292,22 @@ function rasterizeBridgeDeck(
       const rowOffset = cy * colsX;
       for (let cx = minCx; cx <= maxCx; cx += 1) {
         const wx = (cx + 0.5) * VOXEL_XY_SIZE;
-        const t = clamp(((wx - a.x) * segX + (wy - a.y) * segY) / segLenSq, 0, 1);
+        const rawT = ((wx - a.x) * segX + (wy - a.y) * segY) / segLenSq;
+        // Trim semicircular end caps at the very start/end of the bridge run
+        if ((i === 0 && rawT < 0) || (i === points.length - 2 && rawT > 1)) continue;
+        const t = clamp(rawT, 0, 1);
         const px = a.x + segX * t;
         const py = a.y + segY * t;
-        const d = Math.hypot(wx - px, wy - py);
-        if (d > halfWidthWu) continue;
-        const z = a.z + (b.z - a.z) * t;
-        const lvl = heightWuToLevelForScale(z, grid.scale);
+        const dx = wx - px;
+        const dy = wy - py;
+        const dSq = dx * dx + dy * dy;
+        if (dSq > halfWidthWu * halfWidthWu) continue;
         const idx = rowOffset + cx;
-        if (lvl > grid.deckLevels[idx]) {
-          grid.deckLevels[idx] = lvl;
+        const prevBest = bestDistSq.get(idx);
+        if (prevBest === undefined || dSq < prevBest) {
+          bestDistSq.set(idx, dSq);
+          const z = a.z + (b.z - a.z) * t;
+          grid.deckLevels[idx] = heightWuToLevelForScale(z, grid.scale);
         }
       }
     }
@@ -561,24 +570,53 @@ export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): Voxe
 
   // Pass 2b: elevated bridge decks (`deck: true`) + decorative region connector bridges
   if (has3D) {
+    let runStart = -1;
     let run: { x: number; y: number; z: number }[] = [];
-    for (let i = 0; i <= segCount; i += 1) {
-      const s = samples[i % sampleCount];
+    const flushDeckRun = (endIdx: number) => {
+      if (run.length < 2) return;
+      // Overlap 2 ground samples before and after the bridge so ramp transitions are seamless
+      const fullRun: { x: number; y: number; z: number }[] = [];
+      for (let k = 2; k >= 1; k -= 1) {
+        const pre = samples[(runStart - k + sampleCount) % sampleCount];
+        fullRun.push({ x: pre.x, y: pre.y, z: pre.z ?? ROAD_HEIGHT_WU });
+      }
+      fullRun.push(...run);
+      for (let k = 0; k < 2; k += 1) {
+        const post = samples[(endIdx + k) % sampleCount];
+        fullRun.push({ x: post.x, y: post.y, z: post.z ?? ROAD_HEIGHT_WU });
+      }
+      rasterizeBridgeDeck(grid, fullRun, halfRoad + 4, 120, false);
+    };
+    for (let i = 0; i < segCount; i += 1) {
+      const s = samples[i];
       if (s.deck) {
+        if (runStart < 0) runStart = i;
         run.push({ x: s.x, y: s.y, z: s.z ?? ROAD_HEIGHT_WU });
       } else if (run.length > 0) {
-        // Overlap 2 samples into the ground ramp at both ends for seamless transition
-        run.push({ x: s.x, y: s.y, z: s.z ?? ROAD_HEIGHT_WU });
-        if (run.length >= 2) rasterizeBridgeDeck(grid, run, halfRoad + 4, 120, false);
+        flushDeckRun(i);
         run = [];
+        runStart = -1;
       }
     }
-    if (run.length >= 2) rasterizeBridgeDeck(grid, run, halfRoad + 4, 120, false);
+    if (run.length > 0) flushDeckRun(segCount % sampleCount);
 
     // Decorative connector stubs (e.g., Jembatan Laut for future Open-World stitching)
     for (const conn of track.region?.connectors ?? []) {
       if (conn.stubPoints && conn.stubPoints.length >= 2) {
         rasterizeBridgeDeck(grid, conn.stubPoints, conn.width * 0.5, 130, true);
+      }
+    }
+
+    // Ensure offroad hillsides never poke above an elevated bridge deck (which would
+    // hide the deck in mesher.ts where `deck <= groundH` is skipped). Underpass roads
+    // (`FLAG_ROAD | FLAG_SHOULDER`) are untouched.
+    for (let idx = 0; idx < totalCols; idx += 1) {
+      const deckLvl = grid.deckLevels[idx];
+      if (deckLvl === 0) continue;
+      if ((grid.flags[idx] & (FLAG_ROAD | FLAG_SHOULDER)) !== 0) continue;
+      const maxOffroadLvl = Math.max(1, deckLvl - 3);
+      if (grid.heights[idx] > maxOffroadLvl) {
+        grid.heights[idx] = maxOffroadLvl;
       }
     }
   }
