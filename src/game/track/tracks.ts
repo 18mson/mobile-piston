@@ -3,12 +3,14 @@ import { LERENG_KOPI } from './lerengKopi';
 import { PELABUHAN } from './pelabuhan';
 import { RIMBA_LUMPUR } from './rimbaLumpur';
 import { TOUGE_HARUNA } from './tougeHaruna';
+import { PULAU_PANTAI } from './pulauPantai';
 
 export const TRACKS: Record<BuiltinTrackId, Track> = {
   'lereng-kopi': LERENG_KOPI,
   pelabuhan: PELABUHAN,
   'rimba-lumpur': RIMBA_LUMPUR,
   'touge-haruna': TOUGE_HARUNA,
+  'pulau-pantai': PULAU_PANTAI,
 };
 
 export const TRACK_ORDER: BuiltinTrackId[] = [
@@ -16,6 +18,7 @@ export const TRACK_ORDER: BuiltinTrackId[] = [
   'pelabuhan',
   'rimba-lumpur',
   'touge-haruna',
+  'pulau-pantai',
 ];
 
 /** True for a known builtin track id. */

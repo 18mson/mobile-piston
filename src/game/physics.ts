@@ -131,7 +131,7 @@ export function stepRacer(
   const speed = Math.hypot(racer.vx, racer.vy);
   const speedRatio = clamp(speed / spec.stats.topSpeed, 0, 1.2);
 
-  const hitBefore = world.nearestRoadPoint(racer.x, racer.y);
+  const hitBefore = world.nearestRoadPoint(racer.x, racer.y, racer.z);
   const offroadRatio = clamp((hitBefore.distance - (world.width / 2 - 2)) / (CAR_RADIUS * 2.2), 0, 1);
   racer.offroad = offroadRatio > 0.15;
 

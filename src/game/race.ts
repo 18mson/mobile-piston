@@ -46,7 +46,7 @@ function createRacer(config: RacerConfig, world: WorldQuery, slotIndex: number):
     skill: config.skill,
     x: point.x,
     y: point.y,
-    z: 0,
+    z: world.groundHeightFor(point.x, point.y, 100),
     vz: 0,
     airborne: false,
     angle: Math.atan2(sample.ty, sample.tx),
@@ -72,7 +72,7 @@ function createRacer(config: RacerConfig, world: WorldQuery, slotIndex: number):
     padCooldown: 0,
     prevX: point.x,
     prevY: point.y,
-    prevZ: 0,
+    prevZ: world.groundHeightFor(point.x, point.y, 100),
     prevAngle: Math.atan2(sample.ty, sample.tx),
     wrongWay: false,
     wrongWayTime: 0,
@@ -345,7 +345,7 @@ export class RaceSim {
         racer.stuckTime = Math.max(0, racer.stuckTime - dt * 2);
       }
       if (!this.debugGodModePlayer && racer.stuckTime > 2.6) {
-        const hit = this.world.nearestRoadPoint(racer.x, racer.y);
+        const hit = this.world.nearestRoadPoint(racer.x, racer.y, racer.z);
         const point = this.world.pointAtDistance(hit.s, clamp(hit.side, -6, 6));
         const sample = this.world.sampleAtDistance(hit.s);
         racer.x = point.x;
@@ -366,7 +366,7 @@ export class RaceSim {
         racer.nitro = Math.min(100, racer.nitro + dt * 10);
       }
       if ((this.world.checkpointGateCount ?? 0) > 0) {
-        const hit = this.world.nearestRoadPoint(racer.x, racer.y);
+        const hit = this.world.nearestRoadPoint(racer.x, racer.y, racer.z);
         this.world.advanceProgress(racer, racer.s, hit, this.elapsed, this.totalLaps);
       }
       return;
@@ -409,7 +409,8 @@ export class RaceSim {
         racer.stuckTime = Math.max(0, racer.stuckTime - dt * 2);
       }
 
-      if (!godPlayer && racer.stuckTime > 2.6) {
+      const inWater = !godPlayer && !racer.finished && Boolean(this.world.isInWaterHazard?.(racer.x, racer.y, racer.z ?? 0));
+      if (!godPlayer && (racer.stuckTime > 2.6 || inWater)) {
         const respawn = this.world.getRespawnPose?.(racer);
         if (respawn) {
           racer.x = respawn.x;
@@ -422,11 +423,14 @@ export class RaceSim {
           racer.vy = Math.sin(respawn.angle) * 44;
           racer.s = respawn.s;
         } else {
-          const hit = this.world.nearestRoadPoint(racer.x, racer.y);
-          const point = this.world.pointAtDistance(hit.s, clamp(hit.side, -6, 6));
+          const respawnS = inWater ? racer.s : this.world.nearestRoadPoint(racer.x, racer.y, racer.z).s;
+          const point = this.world.pointAtDistance(respawnS, 0);
           racer.x = point.x;
           racer.y = point.y;
-          const sample = this.world.sampleAtDistance(hit.s);
+          const sample = this.world.sampleAtDistance(respawnS);
+          racer.z = this.world.groundHeightFor(point.x, point.y, (racer.z ?? 0) + 30);
+          racer.vz = 0;
+          racer.airborne = false;
           racer.angle = Math.atan2(sample.ty, sample.tx);
           racer.vx = sample.tx * 44;
           racer.vy = sample.ty * 44;
@@ -441,7 +445,7 @@ export class RaceSim {
       // Corridor-warn (W5 world events): warn by staying outside, then
       // respawn onto the nearest route point after a grace period.
       if (this.world.boundaryMode === 'corridor-warn' && !racer.finished && !godPlayer) {
-        const hit = this.world.nearestRoadPoint(racer.x, racer.y);
+        const hit = this.world.nearestRoadPoint(racer.x, racer.y, racer.z);
         const halfW = this.world.corridorHalfWidthWu ?? 150;
         if (Math.abs(hit.side) > halfW) {
           racer.corridorTime = (racer.corridorTime ?? 0) + dt;
@@ -472,7 +476,7 @@ export class RaceSim {
     this.applyGodMode(this.player);
 
     for (const racer of this.racers) {
-      const hit = this.world.nearestRoadPoint(racer.x, racer.y);
+      const hit = this.world.nearestRoadPoint(racer.x, racer.y, racer.z);
       this.world.advanceProgress(racer, previous.get(racer.id) ?? racer.s, hit, this.elapsed, this.totalLaps);
     }
   }
@@ -494,7 +498,7 @@ export class RaceSim {
       const spec = this.specForRacer(racer);
       const env: PhysicsEnv = { wetness, tire: getTire(racer.tire) };
       stepRacer(racer, spec, this.world, input, dt, env);
-      racer.s = this.world.nearestRoadPoint(racer.x, racer.y).s;
+      racer.s = this.world.nearestRoadPoint(racer.x, racer.y, racer.z).s;
     }
 
     resolveRacerCollisions(this.racers);
@@ -538,7 +542,7 @@ export class RaceSim {
 
   resetPlayerCar(): void {
     const racer = this.player;
-    const hit = this.world.nearestRoadPoint(racer.x, racer.y);
+    const hit = this.world.nearestRoadPoint(racer.x, racer.y, racer.z);
     racer.x = hit.x;
     racer.y = hit.y;
     racer.z = this.world.groundHeightFor(hit.x, hit.y, this.world.groundHeight(hit.x, hit.y));

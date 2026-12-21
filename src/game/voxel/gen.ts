@@ -5,6 +5,7 @@ import { POND, ROAD_Y, WORLD_SCALE, coastYAt, smoothstep } from '../render3d/con
 import { ROAD_HEIGHT_WU, VOXEL_XY_SIZE, heightWuToLevel } from './constants';
 import {
   FLAG_BOOST,
+  FLAG_DECK_PILLAR,
   FLAG_PROTECTED,
   FLAG_ROAD,
   FLAG_SHOULDER,
@@ -160,6 +161,190 @@ function offroadTerrainAt(
 }
 
 /**
+ * Coastal island heightfield (Pulau Pantai, 3200x3200 wu):
+ * - Outer ocean (MAT_SEA) around the island silhouette (grid A1-E5)
+ * - Central bay / lagoon (MAT_SEA) under Jembatan Teluk & Jembatan Timur
+ * - Sandy beaches (MAT_SAND, 0.5-3.5 wu) along south/east/west coves
+ * - Cliffs & rolling plateau (MAT_GRASS / MAT_ROCK, 6-24 wu)
+ * - Northern mountain ridges (26-48 wu) around Tanjakan Bukit & Terowongan Utara
+ */
+function coastalIslandTerrainAt(
+  track: Track,
+  wx: number,
+  wy: number,
+  distanceToRoad: number,
+): { heightWu: number; material: MaterialId } {
+  const nx = wx / track.worldWidth; // 0 (west A) .. 1 (east E)
+  const ny = wy / track.worldHeight; // 0 (north 1) .. 1 (south 5)
+
+  // Organic island silhouette centered near (0.50, 0.52) with slight diagonal tilt
+  const dx = (nx - 0.50) / 0.36;
+  const dy = (ny - 0.52) / 0.40;
+  const angle = Math.atan2(dy, dx);
+  const coastWobble =
+    0.08 * Math.sin(angle * 3 + 0.6) +
+    0.05 * Math.cos(angle * 5 - 0.9) +
+    0.03 * Math.sin(angle * 7 + 1.4);
+  const islandRad = Math.hypot(dx, dy) - coastWobble;
+
+  // Central eastern bay carving inward from E3 (0.78, 0.52) toward C3 (0.48, 0.50)
+  const bayDx = (nx - 0.62) / 0.21;
+  const bayDy = (ny - 0.49 + (nx - 0.62) * 0.22) / 0.115;
+  const bayRad = Math.hypot(bayDx, bayDy);
+
+  // Small southwest cove near B4 (0.31, 0.69)
+  const coveDx = (nx - 0.28) / 0.095;
+  const coveDy = (ny - 0.70) / 0.08;
+  const coveRad = Math.hypot(coveDx, coveDy);
+
+  const inOuterSea = islandRad > 1.0;
+  const inBay = bayRad < 0.88;
+  const inCove = coveRad < 0.72;
+
+  if (inOuterSea || inBay || inCove) {
+    return { heightWu: -2.0, material: MAT_SEA };
+  }
+
+  // Distance inland from closest shoreline (0 at water edge -> 1 deep inland)
+  const shoreFromOuter = clamp((1.0 - islandRad) / 0.22, 0, 1);
+  const shoreFromBay = clamp((bayRad - 0.88) / 0.18, 0, 1);
+  const shoreFromCove = clamp((coveRad - 0.72) / 0.18, 0, 1);
+  const inland = Math.min(shoreFromOuter, shoreFromBay, shoreFromCove);
+
+  // Northern highland mass (Tanjakan Bukit B1-C2 & Terowongan Utara D2)
+  const northPeak1 = Math.exp(-(((nx - 0.45) / 0.19) ** 2 + ((ny - 0.22) / 0.16) ** 2));
+  const northPeak2 = Math.exp(-(((nx - 0.60) / 0.15) ** 2 + ((ny - 0.27) / 0.14) ** 2));
+  const westRidge = Math.exp(-(((nx - 0.28) / 0.14) ** 2 + ((ny - 0.36) / 0.18) ** 2));
+  const southPromontory = Math.exp(-(((nx - 0.48) / 0.22) ** 2 + ((ny - 0.78) / 0.14) ** 2));
+
+  const detailNoise =
+    (fastSin(wx * 0.008) * 0.55 +
+      fastSin(wy * 0.009 + 1.2) * 0.45 +
+      fastSin((wx + wy) * 0.0045) * 0.4 +
+      0.5) *
+    2.6;
+
+  // Base plateau + hills
+  let heightWu =
+    0.5 +
+    smoothstep(0, 0.35, inland) * 8.0 +
+    northPeak1 * 34.0 +
+    northPeak2 * 28.0 +
+    westRidge * 14.0 +
+    southPromontory * 4.5 +
+    detailNoise * smoothstep(0.15, 0.6, inland);
+
+  // Quantize tall hills into gentle voxel terraces (matches reference look)
+  if (heightWu > 14 && distanceToRoad > track.width * 0.7) {
+    heightWu = Math.round(heightWu / 2.5) * 2.5;
+  }
+
+  heightWu = clamp(heightWu, 0.5, 48.0);
+
+  let material: MaterialId = MAT_GRASS;
+  if (inland < 0.24 && heightWu < 4.5) {
+    material = MAT_SAND;
+  } else if (heightWu > 34.0 || (shoreFromBay < 0.32 && heightWu > 10.0) || (shoreFromOuter < 0.22 && heightWu > 12.0)) {
+    material = MAT_ROCK;
+  }
+
+  return { heightWu, material };
+}
+
+/**
+ * Stamps an elevated bridge deck polyline into `grid.deckLevels` with regular
+ * concrete support pillars (`FLAG_DECK_PILLAR`) along both edges.
+ */
+function rasterizeBridgeDeck(
+  grid: VoxelGrid,
+  points: readonly { x: number; y: number; z: number }[],
+  halfWidthWu: number,
+  pillarSpacingWu = 120,
+  addEndBarrier = false,
+): void {
+  let accumDist = 0;
+  let nextPillarDist = pillarSpacingWu * 0.5;
+  const colsX = grid.colsX;
+  const colsY = grid.colsY;
+
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const a = points[i];
+    const b = points[i + 1];
+    const segX = b.x - a.x;
+    const segY = b.y - a.y;
+    const segLen = Math.hypot(segX, segY) || 1;
+    const segLenSq = segLen * segLen;
+    const tx = segX / segLen;
+    const ty = segY / segLen;
+    const nx = -ty;
+    const ny = tx;
+
+    const minCx = Math.max(0, Math.floor((Math.min(a.x, b.x) - halfWidthWu - 4) / VOXEL_XY_SIZE));
+    const maxCx = Math.min(colsX - 1, Math.floor((Math.max(a.x, b.x) + halfWidthWu + 4) / VOXEL_XY_SIZE));
+    const minCy = Math.max(0, Math.floor((Math.min(a.y, b.y) - halfWidthWu - 4) / VOXEL_XY_SIZE));
+    const maxCy = Math.min(colsY - 1, Math.floor((Math.max(a.y, b.y) + halfWidthWu + 4) / VOXEL_XY_SIZE));
+
+    for (let cy = minCy; cy <= maxCy; cy += 1) {
+      const wy = (cy + 0.5) * VOXEL_XY_SIZE;
+      const rowOffset = cy * colsX;
+      for (let cx = minCx; cx <= maxCx; cx += 1) {
+        const wx = (cx + 0.5) * VOXEL_XY_SIZE;
+        const t = clamp(((wx - a.x) * segX + (wy - a.y) * segY) / segLenSq, 0, 1);
+        const px = a.x + segX * t;
+        const py = a.y + segY * t;
+        const d = Math.hypot(wx - px, wy - py);
+        if (d > halfWidthWu) continue;
+        const z = a.z + (b.z - a.z) * t;
+        const lvl = heightWuToLevel(z);
+        const idx = rowOffset + cx;
+        if (lvl > grid.deckLevels[idx]) {
+          grid.deckLevels[idx] = lvl;
+        }
+      }
+    }
+
+    // Place support pillars at regular intervals along both sides of the bridge
+    while (nextPillarDist <= accumDist + segLen) {
+      const t = clamp((nextPillarDist - accumDist) / segLen, 0, 1);
+      const px = a.x + segX * t;
+      const py = a.y + segY * t;
+      for (const side of [-1, 1]) {
+        const pillarX = px + nx * (halfWidthWu - 8) * side;
+        const pillarY = py + ny * (halfWidthWu - 8) * side;
+        const pcx = grid.worldToColX(pillarX);
+        const pcy = grid.worldToColY(pillarY);
+        for (let oy = -1; oy <= 1; oy += 1) {
+          for (let ox = -1; ox <= 1; ox += 1) {
+            const cx = pcx + ox;
+            const cy = pcy + oy;
+            if (grid.inBoundsCol(cx, cy)) {
+              const idx = cy * colsX + cx;
+              if (grid.deckLevels[idx] > 0) {
+                grid.flags[idx] |= FLAG_DECK_PILLAR;
+              }
+            }
+          }
+        }
+      }
+      nextPillarDist += pillarSpacingWu;
+    }
+    accumDist += segLen;
+  }
+
+  // Optional decorative end barrier at the outer edge of a connector stub
+  if (addEndBarrier && points.length >= 2) {
+    const end = points[0];
+    const next = points[1];
+    const mag = Math.hypot(next.x - end.x, next.y - end.y) || 1;
+    const nx = -(next.y - end.y) / mag;
+    const ny = (next.x - end.x) / mag;
+    for (let lat = -halfWidthWu + 4; lat <= halfWidthWu - 4; lat += VOXEL_XY_SIZE) {
+      grid.addOverlayBlock(end.x + nx * lat, end.y + ny * lat, end.z, 5.0, MAT_CONCRETE);
+    }
+  }
+}
+
+/**
  * Deterministically converts a spline `Track` into a 2-tier `VoxelGrid`.
  * Rasterizes road capsules first so even 4800x3200 Touge Haruna builds quickly in one pass.
  */
@@ -174,6 +359,10 @@ export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): Voxe
   distSqField.fill(1e12);
   const sField = new Float32Array(totalCols);
   const sideField = new Float32Array(totalCols);
+  const has3D = track.samples.some((s) => (s.z ?? 0) !== 0 || s.deck || s.tunnel || s.openEdge);
+  const roadZField = has3D ? new Float32Array(totalCols) : null;
+  const openEdgeField = has3D ? new Uint8Array(totalCols) : null;
+  const tunnelField = has3D ? new Uint8Array(totalCols) : null;
 
   const halfRoad = track.width / 2;
   const hardBoundary = halfRoad + track.shoulder;
@@ -185,10 +374,13 @@ export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): Voxe
   const segCount = track.sprint ? sampleCount - 1 : sampleCount;
   const sampleStep = track.length / sampleCount;
 
-  // Pass 1: rasterize tight road+shoulder+wall capsules into distance/s/side scratch fields
+  // Pass 1: rasterize ground-level road+shoulder+wall capsules into scratch fields.
+  // Elevated bridge deck segments (`a.deck && b.deck`) are skipped here and written
+  // to `grid.deckLevels` in Pass 2b so underpasses and sea underneath stay intact.
   for (let i = 0; i < segCount; i += 1) {
     const a = samples[i];
     const b = samples[(i + 1) % sampleCount];
+    if (a.deck && b.deck) continue;
     const segX = b.x - a.x;
     const segY = b.y - a.y;
     const segLenSq = segX * segX + segY * segY || 1;
@@ -197,6 +389,8 @@ export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): Voxe
     const ty = segY / segLen;
     const nx = -ty;
     const ny = tx;
+    const az = a.z ?? ROAD_HEIGHT_WU;
+    const bz = b.z ?? ROAD_HEIGHT_WU;
 
     const minCx = Math.max(0, Math.floor((Math.min(a.x, b.x) - corridorRadius) / VOXEL_XY_SIZE));
     const maxCx = Math.min(colsX - 1, Math.floor((Math.max(a.x, b.x) + corridorRadius) / VOXEL_XY_SIZE));
@@ -220,6 +414,9 @@ export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): Voxe
           distSqField[idx] = dSq;
           sField[idx] = a.dist + t * sampleStep;
           sideField[idx] = dx * nx + dy * ny;
+          if (roadZField) roadZField[idx] = az + (bz - az) * t;
+          if (openEdgeField) openEdgeField[idx] = a.openEdge || b.openEdge ? 1 : 0;
+          if (tunnelField) tunnelField[idx] = a.tunnel || b.tunnel ? 1 : 0;
         }
       }
     }
@@ -303,6 +500,12 @@ export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): Voxe
         }
       }
 
+      const localRoadZ = roadZField ? roadZField[idx] : ROAD_HEIGHT_WU;
+      const localRoadLvl = roadZField ? heightWuToLevel(localRoadZ) : roadLevel;
+      const localShoulderLvl = roadZField ? heightWuToLevel(localRoadZ - 0.1) : shoulderLevel;
+      const localWallLvl = roadZField ? heightWuToLevel(localRoadZ + 4.0) : wallLevel;
+      const isOpenEdge = openEdgeField !== null && openEdgeField[idx] === 1;
+
       if (dist <= halfRoad) {
         let mat: MaterialId = MAT_ASPHALT;
         if (hasSurfaces) {
@@ -311,24 +514,78 @@ export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): Voxe
           else if (surf.puddle > 0.3) mat = MAT_PUDDLE;
           else if (surf.dirt > 0.3) mat = MAT_DIRT;
         }
-        heightsArr[idx] = roadLevel;
+        heightsArr[idx] = localRoadLvl;
         matsArr[idx] = mat;
         flagsArr[idx] = FLAG_ROAD | FLAG_PROTECTED;
       } else if (dist <= hardBoundary) {
-        heightsArr[idx] = shoulderLevel;
+        heightsArr[idx] = localShoulderLvl;
         matsArr[idx] = MAT_SHOULDER;
         flagsArr[idx] = FLAG_SHOULDER | FLAG_PROTECTED;
-      } else if (dist <= hardBoundary + 4) {
-        // Perimeter barrier wall ring along shoulder edge
-        heightsArr[idx] = wallLevel;
+      } else if (dist <= hardBoundary + 4 && !isOpenEdge) {
+        // Perimeter barrier wall ring along shoulder edge (omitted on unguarded open edges)
+        heightsArr[idx] = localWallLvl;
         matsArr[idx] = wallMaterial;
         flagsArr[idx] = FLAG_WALL;
       } else {
-        const terr = offroadTerrainAt(track, wx, wy, dist);
+        const terr =
+          track.region?.biome === 'coastal-island'
+            ? coastalIslandTerrainAt(track, wx, wy, dist)
+            : offroadTerrainAt(track, wx, wy, dist);
         const flag = terr.material === MAT_ROCK && terr.heightWu > ROAD_HEIGHT_WU + 1.5 ? FLAG_WALL : 0;
         heightsArr[idx] = heightWuToLevel(terr.heightWu);
         matsArr[idx] = terr.material;
         flagsArr[idx] = flag;
+      }
+    }
+  }
+
+  // Pass 2b: elevated bridge decks (`deck: true`) + decorative region connector bridges
+  if (has3D) {
+    let run: { x: number; y: number; z: number }[] = [];
+    for (let i = 0; i <= segCount; i += 1) {
+      const s = samples[i % sampleCount];
+      if (s.deck) {
+        run.push({ x: s.x, y: s.y, z: s.z ?? ROAD_HEIGHT_WU });
+      } else if (run.length > 0) {
+        // Overlap 2 samples into the ground ramp at both ends for seamless transition
+        run.push({ x: s.x, y: s.y, z: s.z ?? ROAD_HEIGHT_WU });
+        if (run.length >= 2) rasterizeBridgeDeck(grid, run, halfRoad + 4, 120, false);
+        run = [];
+      }
+    }
+    if (run.length >= 2) rasterizeBridgeDeck(grid, run, halfRoad + 4, 120, false);
+
+    // Decorative connector stubs (e.g., Jembatan Laut for future Open-World stitching)
+    for (const conn of track.region?.connectors ?? []) {
+      if (conn.stubPoints && conn.stubPoints.length >= 2) {
+        rasterizeBridgeDeck(grid, conn.stubPoints, conn.width * 0.5, 130, true);
+      }
+    }
+
+    // Pass 2c: tunnel roofs (`tunnel: true`) stamped via sparse 3D overlay blocks
+    if (tunnelField) {
+      for (let cy = 0; cy < colsY; cy += 2) {
+        const wy = (cy + 0.5) * VOXEL_XY_SIZE;
+        const rowOffset = cy * colsX;
+        for (let cx = 0; cx < colsX; cx += 2) {
+          const idx = rowOffset + cx;
+          if (tunnelField[idx] !== 1) continue;
+          const dSq = distSqField[idx];
+          if (dSq > hardBoundary * hardBoundary) continue;
+          const baseZ = roadZField ? roadZField[idx] : ROAD_HEIGHT_WU;
+          const dist = Math.sqrt(dSq);
+          // Arch profile: highest at center (z + 20 wu), curving down toward shoulder walls
+          const archDrop = smoothstep(halfRoad * 0.65, hardBoundary, dist) * 6.0;
+          const roofBottomZ = baseZ + 20.0 - archDrop;
+          const roofThickness = 10.0 + archDrop * 0.5;
+          grid.addOverlayBlock(
+            (cx + 0.5) * VOXEL_XY_SIZE,
+            wy,
+            roofBottomZ,
+            roofThickness,
+            MAT_ROCK,
+          );
+        }
       }
     }
   }
@@ -342,13 +599,20 @@ export function voxelizeTrack(track: Track, options: VoxelizeOptions = {}): Voxe
       const rawS = pad.distance - halfLen + (i / steps) * (halfLen * 2);
       const s = track.sprint ? clamp(rawS, 0, track.length) : mod(rawS, track.length);
       const samp = sampleAtDistance(track, s);
+      const sampIdx = samp.index;
+      const trackSamp = track.samples[sampIdx];
+      const padRoadLvl = heightWuToLevel(trackSamp?.z ?? ROAD_HEIGHT_WU);
       for (let lat = pad.lateral - 14; lat <= pad.lateral + 14; lat += 1) {
         const px = samp.x + samp.nx * lat;
         const py = samp.y + samp.ny * lat;
         const cx = grid.worldToColX(px);
         const cy = grid.worldToColY(py);
         if (grid.inBoundsCol(cx, cy)) {
-          grid.setColumnRaw(cx, cy, roadLevel, MAT_BOOST, FLAG_ROAD | FLAG_PROTECTED | FLAG_BOOST);
+          if (trackSamp?.deck) {
+            grid.flags[cy * colsX + cx] |= FLAG_BOOST;
+          } else {
+            grid.setColumnRaw(cx, cy, padRoadLvl, MAT_BOOST, FLAG_ROAD | FLAG_PROTECTED | FLAG_BOOST);
+          }
         }
       }
     }
@@ -367,7 +631,7 @@ function placeTrackProps(grid: VoxelGrid, track: Track, seed: number): void {
     kind: 'gantry',
     x: track.startPoint.x,
     y: track.startPoint.y,
-    z: ROAD_HEIGHT_WU,
+    z: grid.groundHeightForWorld(track.startPoint.x, track.startPoint.y, 100),
     yaw: track.startHeading,
     scale: 1,
     radius: 0, // overhead arch; cars pass underneath
@@ -382,6 +646,7 @@ function placeTrackProps(grid: VoxelGrid, track: Track, seed: number): void {
   const wallOffset = track.width / 2 + track.shoulder + 8;
   for (let i = 0; i < track.samples.length; i += stepSamples) {
     const s = track.samples[i];
+    if (s.deck || s.tunnel) continue;
     if (Math.hypot(s.x - start.x, s.y - start.y) < 60) continue;
     for (const side of [-1, 1]) {
       const px = s.x + s.nx * wallOffset * side;
@@ -390,7 +655,7 @@ function placeTrackProps(grid: VoxelGrid, track: Track, seed: number): void {
       const mat = grid.getMaterialAtWorld(px, py);
       if (mat === MAT_SEA || mat === MAT_POND) continue;
       const r = hash2d(Math.round(px), Math.round(py)) + rng() * 0.1;
-      if (r < 0.28) {
+      if (r < 0.28 && !s.openEdge) {
         grid.addProp({
           kind: 'tire-stack',
           x: px,
@@ -441,5 +706,68 @@ function placeTrackProps(grid: VoxelGrid, track: Track, seed: number): void {
       hp: 999,
       material: MAT_CONCRETE,
     });
+  }
+
+  if (track.id === 'pulau-pantai') {
+    // Mercusuar on the southern rocky point (grid C5-D5)
+    const lhX = 1660;
+    const lhY = 2780;
+    grid.addProp({
+      kind: 'lighthouse',
+      x: lhX,
+      y: lhY,
+      z: grid.getHeightAtWorld(lhX, lhY),
+      yaw: 0,
+      scale: 1.15,
+      radius: 12,
+      height: 50,
+      destructible: false,
+      hp: 999,
+      material: MAT_CONCRETE,
+    });
+
+    // Scatter coastal trees, conifers on northern hills, and shoreline rocks
+    for (let i = 0; i < 140; i += 1) {
+      const px = 420 + rng() * (track.worldWidth - 840);
+      const py = 260 + rng() * (track.worldHeight - 520);
+      const cx = grid.worldToColX(px);
+      const cy = grid.worldToColY(py);
+      if (!grid.inBoundsCol(cx, cy)) continue;
+      const flags = grid.getFlags(cx, cy);
+      if ((flags & (FLAG_ROAD | FLAG_SHOULDER | FLAG_WALL)) !== 0 || grid.getDeckLevel(cx, cy) > 0) continue;
+      const mat = grid.getMaterial(cx, cy);
+      if (mat !== MAT_GRASS && mat !== MAT_SAND && mat !== MAT_ROCK) continue;
+      const h = grid.getHeightAtWorld(px, py);
+      if (mat === MAT_ROCK && h > 16) {
+        grid.addProp({
+          kind: 'rock',
+          x: px,
+          y: py,
+          z: h,
+          yaw: rng() * Math.PI * 2,
+          scale: 0.9 + rng() * 0.8,
+          radius: 7,
+          height: 8,
+          destructible: false,
+          hp: 999,
+          material: MAT_ROCK,
+        });
+      } else if (mat === MAT_GRASS || mat === MAT_SAND) {
+        const isHighland = py < 1450 || h > 18;
+        grid.addProp({
+          kind: isHighland ? 'conifer' : 'tree',
+          x: px,
+          y: py,
+          z: h,
+          yaw: rng() * Math.PI * 2,
+          scale: 0.9 + rng() * 0.45,
+          radius: 5.5,
+          height: 18,
+          destructible: true,
+          hp: 45,
+          material: MAT_GRASS,
+        });
+      }
+    }
   }
 }

@@ -1,9 +1,22 @@
-import type { SurfaceKind, SurfaceZone, Track, TrackId, TrackSample, TrackTheme } from '../types';
+import type { SurfaceKind, SurfaceZone, Track, TrackId, TrackRegionMeta, TrackSample, TrackTheme } from '../types';
 import { clamp, mod } from '../utils';
 
 interface Vec2 {
   x: number;
   y: number;
+}
+
+export interface TrackControlPoint {
+  x: number;
+  y: number;
+  /** Optional road elevation in world units (default 0). */
+  z?: number;
+  /** True when this segment rides an elevated bridge/overpass deck. */
+  deck?: boolean;
+  /** True when this segment passes inside a tunnel. */
+  tunnel?: boolean;
+  /** True when outer barrier walls are omitted (unguarded bridge/cliff edge). */
+  openEdge?: boolean;
 }
 
 export interface TrackHit {
@@ -38,7 +51,7 @@ export interface BuildTrackOptions {
   worldHeight: number;
   width: number;
   shoulder: number;
-  points: Vec2[];
+  points: TrackControlPoint[];
   /** Circuits only (sprint tracks start at `sprint.runway`) */
   startPoint?: Vec2;
   /** Circuits only */
@@ -67,6 +80,20 @@ export interface BuildTrackOptions {
   light?: { color: string; alpha: number } | null;
   /** Optional AI lookahead scale data (default 1 = legacy behavior). */
   aiLookaheadScale?: number;
+  /** Optional modular region & connector metadata for future Open-World stitching. */
+  region?: TrackRegionMeta;
+}
+
+function catmullRomScalar(v0: number, v1: number, v2: number, v3: number, t: number): number {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (
+    0.5 *
+    (2 * v1 +
+      (-v0 + v2) * t +
+      (2 * v0 - 5 * v1 + 4 * v2 - v3) * t2 +
+      (-v0 + 3 * v1 - 3 * v2 + v3) * t3)
+  );
 }
 
 function catmullRom(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, t: number): Vec2 {
@@ -203,6 +230,7 @@ function buildSprintTrack(options: BuildTrackOptions): Track {
     ],
     ...(surfaces.length > 0 ? { surfaces } : {}),
     ...(options.aiLookaheadScale !== undefined ? { aiLookaheadScale: options.aiLookaheadScale } : {}),
+    ...(options.region ? { region: options.region } : {}),
     gridSlots: options.gridSlots,
     attract: options.attract,
     light: options.light ?? null,
@@ -219,8 +247,9 @@ export function buildTrack(options: BuildTrackOptions): Track {
   const points = options.points;
   const startPoint = options.startPoint as Vec2;
   const startHeading = options.startHeading as number;
+  const has3D = points.some((p) => (p.z ?? 0) !== 0 || p.deck || p.tunnel || p.openEdge);
   const stepsPerSegment = 72;
-  const raw: Vec2[] = [];
+  const raw: TrackControlPoint[] = [];
 
   for (let i = 0; i < points.length; i += 1) {
     const p0 = points[(i - 1 + points.length) % points.length];
@@ -228,7 +257,22 @@ export function buildTrack(options: BuildTrackOptions): Track {
     const p2 = points[(i + 1) % points.length];
     const p3 = points[(i + 2) % points.length];
     for (let step = 0; step < stepsPerSegment; step += 1) {
-      raw.push(catmullRom(p0, p1, p2, p3, step / stepsPerSegment));
+      const t = step / stepsPerSegment;
+      const xy = catmullRom(p0, p1, p2, p3, t);
+      if (!has3D) {
+        raw.push(xy);
+      } else {
+        const z = catmullRomScalar(p0.z ?? 0, p1.z ?? 0, p2.z ?? 0, p3.z ?? 0, t);
+        const ref = t < 0.5 ? p1 : p2;
+        raw.push({
+          x: xy.x,
+          y: xy.y,
+          z,
+          deck: Boolean(p1.deck && p2.deck) || Boolean(ref.deck),
+          tunnel: Boolean(p1.tunnel && p2.tunnel) || Boolean(ref.tunnel),
+          openEdge: Boolean(p1.openEdge && p2.openEdge) || Boolean(ref.openEdge),
+        });
+      }
     }
   }
 
@@ -242,7 +286,7 @@ export function buildTrack(options: BuildTrackOptions): Track {
   const spacing = 4;
   const sampleCount = Math.max(160, Math.round(totalLength / spacing));
   const uniformStep = totalLength / sampleCount;
-  const resampled: Vec2[] = [];
+  const resampled: TrackControlPoint[] = [];
 
   let segment = 0;
   for (let i = 0; i < sampleCount; i += 1) {
@@ -253,7 +297,19 @@ export function buildTrack(options: BuildTrackOptions): Track {
     const t = endDistance === startDistance ? 0 : (target - startDistance) / (endDistance - startDistance);
     const a = raw[segment];
     const b = raw[(segment + 1) % raw.length];
-    resampled.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    if (!has3D) {
+      resampled.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    } else {
+      const ref = t < 0.5 ? a : b;
+      resampled.push({
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+        z: (a.z ?? 0) + ((b.z ?? 0) - (a.z ?? 0)) * t,
+        deck: ref.deck,
+        tunnel: ref.tunnel,
+        openEdge: ref.openEdge,
+      });
+    }
   }
 
   let startIndex = 0;
@@ -283,9 +339,14 @@ export function buildTrack(options: BuildTrackOptions): Track {
     const magnitude = Math.hypot(txRaw, tyRaw) || 1;
     const tx = txRaw / magnitude;
     const ty = tyRaw / magnitude;
+    const pt = ordered[i];
     samples.push({
-      x: ordered[i].x,
-      y: ordered[i].y,
+      x: pt.x,
+      y: pt.y,
+      ...(has3D ? { z: pt.z ?? 0 } : {}),
+      ...(pt.deck ? { deck: true } : {}),
+      ...(pt.tunnel ? { tunnel: true } : {}),
+      ...(pt.openEdge ? { openEdge: true } : {}),
       tx,
       ty,
       nx: -ty,
@@ -345,6 +406,7 @@ export function buildTrack(options: BuildTrackOptions): Track {
     ],
     ...(surfaces.length > 0 ? { surfaces } : {}),
     ...(options.aiLookaheadScale !== undefined ? { aiLookaheadScale: options.aiLookaheadScale } : {}),
+    ...(options.region ? { region: options.region } : {}),
     gridSlots: options.gridSlots,
     attract: options.attract,
     light: options.light ?? null,
@@ -459,13 +521,14 @@ function getSampleGrid(track: Track): SampleGrid {
 }
 
 /** Index of the sample closest to (x, y). Same answer as scanning every sample, but only looks at nearby grid cells. */
-export function nearestSampleIndex(track: Track, x: number, y: number): number {
+export function nearestSampleIndex(track: Track, x: number, y: number, zHint?: number): number {
   const grid = getSampleGrid(track);
   const { cell, cols, rows, cells, minX, minY } = grid;
   const cx = Math.floor((x - minX) / cell);
   const cy = Math.floor((y - minY) / cell);
   const outside = Math.max(0, -cx, cx - (cols - 1), -cy, cy - (rows - 1));
   const maxRing = Math.max(cols, rows) + outside;
+  const useZ = zHint !== undefined;
   let best = Number.POSITIVE_INFINITY;
   let bestIndex = 0;
   for (let r = 0; r <= maxRing; r += 1) {
@@ -481,9 +544,14 @@ export function nearestSampleIndex(track: Track, x: number, y: number): number {
         const bucket = cells[gy * cols + gx];
         for (let k = 0; k < bucket.length; k += 1) {
           const i = bucket[k];
-          const dx = x - track.samples[i].x;
-          const dy = y - track.samples[i].y;
-          const d = dx * dx + dy * dy;
+          const sample = track.samples[i];
+          const dx = x - sample.x;
+          const dy = y - sample.y;
+          let d = dx * dx + dy * dy;
+          if (useZ && sample.z !== undefined) {
+            const dz = (sample.z - zHint) * 12;
+            d += dz * dz;
+          }
           if (d < best || (d === best && i < bestIndex)) {
             best = d;
             bestIndex = i;
@@ -495,8 +563,8 @@ export function nearestSampleIndex(track: Track, x: number, y: number): number {
   return bestIndex;
 }
 
-export function nearestOnTrack(track: Track, x: number, y: number): TrackHit {
-  const bestIndex = nearestSampleIndex(track, x, y);
+export function nearestOnTrack(track: Track, x: number, y: number, zHint?: number): TrackHit {
+  const bestIndex = nearestSampleIndex(track, x, y, zHint);
 
   let best: TrackHit | null = null;
   const length = track.samples.length;

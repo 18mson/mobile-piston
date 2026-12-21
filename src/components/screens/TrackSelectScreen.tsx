@@ -22,6 +22,7 @@ const ROUTE_KIND: Record<string, string> = {
   pelabuhan: 'pelabuhan',
   'rimba-lumpur': 'hutan',
   'touge-haruna': 'sprint gunung',
+  'pulau-pantai': 'sirkuit pulau bertingkat',
 };
 
 function WeatherIcon({ mode }: { mode: WeatherMode }) {

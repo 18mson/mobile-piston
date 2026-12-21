@@ -164,8 +164,8 @@ export class VoxelWorldQuery implements WorldQuery {
     return this.grid.getMaterialAtWorld(x, y);
   }
 
-  nearestRoadPoint(x: number, y: number): WorldHit {
-    return this.backbone.nearestRoadPoint(x, y);
+  nearestRoadPoint(x: number, y: number, zHint?: number): WorldHit {
+    return this.backbone.nearestRoadPoint(x, y, zHint);
   }
 
   sampleAtDistance(distance: number): WorldPoint {
@@ -210,6 +210,17 @@ export class VoxelWorldQuery implements WorldQuery {
     return this.surfaceAt(pt.x, pt.y, wetness);
   }
 
+  isInWaterHazard(x: number, y: number, z: number): boolean {
+    if (this.grid.surfaceSourceAtWorld(x, y, z) === 'deck') return false;
+    const colX = this.grid.worldToColX(x);
+    const colY = this.grid.worldToColY(y);
+    if (!this.grid.inBoundsCol(colX, colY)) return false;
+    const mat = getMaterialDef(this.grid.getMaterial(colX, colY));
+    if (!mat.hazard) return false;
+    const ground = this.grid.getHeightAtWorld(x, y);
+    return z <= ground + 2.5;
+  }
+
   private isColumnBlocked(
     colX: number,
     colY: number,
@@ -219,8 +230,23 @@ export class VoxelWorldQuery implements WorldQuery {
     anchorSurface?: number,
   ): boolean {
     if (!this.grid.inBoundsCol(colX, colY)) return true;
+    const wx = this.grid.colToWorldX(colX);
+    const wy = this.grid.colToWorldY(colY);
+    const onDeck = this.grid.surfaceSourceAtWorld(wx, wy, z) === 'deck';
+    const surface = this.grid.groundHeightForWorld(wx, wy, z);
+    // Cars riding an elevated deck ignore ground walls and sea hazard underneath.
+    if (onDeck) {
+      if (surface - z > this.grid.maxClimbStepWu) {
+        if (anchorSurface !== undefined && anchorColX !== undefined && anchorColY !== undefined) {
+          const steps = Math.max(1, Math.hypot(colX - anchorColX, colY - anchorColY));
+          if (surface - anchorSurface <= this.grid.maxClimbStepWu * steps) return false;
+        }
+        return true;
+      }
+      return false;
+    }
     if ((this.grid.getFlags(colX, colY) & FLAG_WALL) !== 0) return true;
-    const surface = this.grid.groundHeightForWorld(this.grid.colToWorldX(colX), this.grid.colToWorldY(colY), z);
+    const mat = getMaterialDef(this.grid.getMaterial(colX, colY));
     if (surface - z > this.grid.maxClimbStepWu) {
       // Uniform steep slopes are climbable even when the cumulative rise
       // across the car radius exceeds one step: normalize by the column
@@ -229,12 +255,14 @@ export class VoxelWorldQuery implements WorldQuery {
       if (anchorSurface !== undefined && anchorColX !== undefined && anchorColY !== undefined) {
         const steps = Math.max(1, Math.hypot(colX - anchorColX, colY - anchorColY));
         if (surface - anchorSurface <= this.grid.maxClimbStepWu * steps) {
-          return getMaterialDef(this.grid.getMaterial(colX, colY)).hazard;
+          return mat.hazard && z <= surface + 2.0;
         }
       }
       return true;
     }
-    return getMaterialDef(this.grid.getMaterial(colX, colY)).hazard;
+    // Allow falling off elevated unguarded edges into water (auto-reset catches splashdown).
+    if (mat.hazard && z > surface + 2.0) return false;
+    return mat.hazard;
   }
 
   queryBoundary(x: number, y: number, z: number, carRadius: number): WorldBoundaryQuery {
@@ -337,7 +365,7 @@ export class VoxelWorldQuery implements WorldQuery {
           pushY += (dy / dist) * pen;
           if (pen > maxPen) maxPen = pen;
         } else {
-          const road = this.backbone.nearestRoadPoint(cx, cy);
+          const road = this.backbone.nearestRoadPoint(cx, cy, z);
           const rdx = road.x - cx;
           const rdy = road.y - cy;
           const rLen = Math.hypot(rdx, rdy) || 1;
@@ -369,7 +397,7 @@ export class VoxelWorldQuery implements WorldQuery {
     }
 
     const centerFlags = this.grid.getFlagsAtWorld(cx, cy);
-    const hit = this.backbone.nearestRoadPoint(cx, cy);
+    const hit = this.backbone.nearestRoadPoint(cx, cy, z);
     const shoulderSlowdown =
       (centerFlags & FLAG_SHOULDER) !== 0
         ? clamp((hit.distance - (this.width / 2 - carRadius)) / Math.max(1, this.shoulder), 0, 1)

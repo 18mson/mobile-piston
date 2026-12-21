@@ -56,8 +56,8 @@ export class SplineWorldQuery implements WorldQuery {
     return this.groundHeight(x, y);
   }
 
-  nearestRoadPoint(x: number, y: number): WorldHit {
-    return nearestOnTrack(this.track, x, y);
+  nearestRoadPoint(x: number, y: number, zHint?: number): WorldHit {
+    return nearestOnTrack(this.track, x, y, zHint);
   }
 
   sampleAtDistance(distance: number): WorldPoint {

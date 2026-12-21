@@ -14,7 +14,7 @@ export type CarId =
   | 'finn'
   | 'shu'
   | 'king';
-export type BuiltinTrackId = 'lereng-kopi' | 'pelabuhan' | 'rimba-lumpur' | 'touge-haruna';
+export type BuiltinTrackId = 'lereng-kopi' | 'pelabuhan' | 'rimba-lumpur' | 'touge-haruna' | 'pulau-pantai';
 export type TrackId = BuiltinTrackId;
 export type TrackTheme = 'coast' | 'highland' | 'wetland' | 'mountain';
 /** Road surfaces other than asphalt. Puddles can sit on top of dirt (mud puddles). */
@@ -156,11 +156,43 @@ export interface RacerConfig {
 export interface TrackSample {
   x: number;
   y: number;
+  /** Optional road elevation in world units (default 0 = flat). */
+  z?: number;
+  /** True when this sample rides an elevated bridge/overpass deck. */
+  deck?: boolean;
+  /** True when this sample passes inside a rock/hill tunnel. */
+  tunnel?: boolean;
+  /** True when outer barrier walls are omitted (unguarded bridge/cliff edge). */
+  openEdge?: boolean;
   tx: number;
   ty: number;
   nx: number;
   ny: number;
   dist: number;
+}
+
+/**
+ * Modular Open-World connection point for stitching standalone tracks/islands
+ * together later without rebuilding each region's geometry.
+ */
+export interface TrackConnector {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  width: number;
+  kind: 'sea-bridge' | 'road';
+  /** Decorative bridge/road stub path in local region world coordinates. */
+  stubPoints?: { x: number; y: number; z: number }[];
+  targetRegionHint?: string;
+}
+
+export interface TrackRegionMeta {
+  regionId: string;
+  biome: 'coastal-island';
+  worldOffset?: { x: number; y: number };
+  connectors: TrackConnector[];
 }
 
 /**
@@ -189,6 +221,8 @@ export interface Track {
   subtitle: string;
   width: number;
   shoulder: number;
+  /** Optional modular region & connector metadata for future Open-World stitching. */
+  region?: TrackRegionMeta;
   /**
    * Optional AI steering lookahead scale (V3.1 data parameter for world
    * events on M/L profiles; absent = 1, legacy behavior).

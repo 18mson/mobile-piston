@@ -136,7 +136,9 @@ export interface WorldQuery {
   groundHeightFor(x: number, y: number, zHint: number): number;
   /** Voxel material id at a point, when the backing store has one. */
   surfaceMaterialIdAt?(x: number, y: number): number | null;
-  nearestRoadPoint(x: number, y: number): WorldHit;
+  nearestRoadPoint(x: number, y: number, zHint?: number): WorldHit;
+  /** Optional water/fall hazard check for auto-reset when driving off unguarded edges. */
+  isInWaterHazard?(x: number, y: number, z: number): boolean;
   sampleAtDistance(distance: number): WorldPoint;
   pointAtDistance(distance: number, lateral?: number): Vec2;
   curvatureAt(distance: number, lookAhead?: number): number;

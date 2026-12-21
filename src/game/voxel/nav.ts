@@ -57,14 +57,17 @@ export function buildGatesFromTrack(track: Track): CheckpointGate[] {
     const t = clamp((dist - a.dist) / step, 0, 1);
     const x = a.x + (b.x - a.x) * t;
     const y = a.y + (b.y - a.y) * t;
+    const z = a.z !== undefined || b.z !== undefined ? (a.z ?? 0) + ((b.z ?? 0) - (a.z ?? 0)) * t : undefined;
+    const deck = Boolean(a.deck || b.deck);
     const tx = a.tx + (b.tx - a.tx) * t;
     const ty = a.ty + (b.ty - a.ty) * t;
     const mag = Math.hypot(tx, ty) || 1;
     const ux = tx / mag;
     const uy = ty / mag;
-    return { x, y, tx: ux, ty: uy, nx: -uy, ny: ux, s: dist };
+    return { x, y, z, deck, tx: ux, ty: uy, nx: -uy, ny: ux, s: dist };
   };
 
+  const has3D = track.samples.some((s) => s.z !== undefined || s.deck);
   for (let i = 0; i < count; i += 1) {
     const frac = sprint ? i / Math.max(1, count - 1) : i / count;
     const s = startS + frac * span;
@@ -73,6 +76,7 @@ export function buildGatesFromTrack(track: Track): CheckpointGate[] {
       index: i,
       x: pt.x,
       y: pt.y,
+      ...(has3D && pt.z !== undefined ? { z: pt.z, layer: pt.deck ? 1 : 0, zToleranceWu: 6 } : {}),
       tx: pt.tx,
       ty: pt.ty,
       nx: pt.nx,
