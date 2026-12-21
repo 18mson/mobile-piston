@@ -1524,18 +1524,22 @@ export class Renderer3D {
       const interpX = THREE.MathUtils.lerp(prevX, src.x, alpha);
       const interpY = THREE.MathUtils.lerp(prevY, src.y, alpha);
       const interpZ = THREE.MathUtils.lerp(prevZ, src.z ?? 0, alpha);
-      const trackHit = nearestOnTrack(this.track, interpX, interpY);
+      const trackHit = nearestOnTrack(this.track, interpX, interpY, interpZ);
       const offroad = trackHit.distance > this.track.width / 2 + this.track.shoulder * 0.45;
-      // Cosmetic slope pitch (V3): sample the drivable surface ahead and
-      // behind along the heading; purely visual, physics untouched.
+      // Cosmetic slope pitch (V3): sample across a wider 40-wu baseline so discrete
+      // voxel steps don't cause pitch chatter on steep ramps.
       const grid = this.world.grid;
-      const aheadX = interpX + Math.cos(interpAngle) * 12;
-      const aheadY = interpY + Math.sin(interpAngle) * 12;
-      const behindX = interpX - Math.cos(interpAngle) * 12;
-      const behindY = interpY - Math.sin(interpAngle) * 12;
-      const zAhead = grid.groundHeightForWorld(aheadX, aheadY, interpZ);
-      const zBehind = grid.groundHeightForWorld(behindX, behindY, interpZ);
-      const pitchRad = THREE.MathUtils.clamp(Math.atan2(zAhead - zBehind, 24), -0.82, 0.82);
+      const cosH = Math.cos(interpAngle);
+      const sinH = Math.sin(interpAngle);
+      const zAhead =
+        0.5 *
+        (grid.groundHeightForWorld(interpX + cosH * 14, interpY + sinH * 14, interpZ) +
+          grid.groundHeightForWorld(interpX + cosH * 24, interpY + sinH * 24, interpZ));
+      const zBehind =
+        0.5 *
+        (grid.groundHeightForWorld(interpX - cosH * 14, interpY - sinH * 14, interpZ) +
+          grid.groundHeightForWorld(interpX - cosH * 24, interpY - sinH * 24, interpZ));
+      const pitchRad = THREE.MathUtils.clamp(Math.atan2(zAhead - zBehind, 38), -0.82, 0.82);
       this.cars
         .get(racer.id)
         ?.update(src, effectiveDt, interpX, interpY, interpAngle, offroad, interpZ, pitchRad);

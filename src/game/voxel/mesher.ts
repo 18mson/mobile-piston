@@ -671,11 +671,21 @@ export function meshChunk(input: ChunkMeshInput): ChunkMeshOutput {
         const tv2 = pushVertex(lx1, ly1, myTop, 0, 3, MAT_DECK, false);
         const tv3 = pushVertex(lx, ly1, myTop, 0, 3, MAT_DECK, false);
         pushQuad(tv0, tv1, tv2, tv3, false);
+        // Underside (-Y) of the elevated bridge slab so it is solid when viewed from below.
+        const slabBot = Math.max(groundH, deck - 6);
+        if (slabBot > groundH) {
+          const bv0 = pushVertex(lx, ly, slabBot, 5, 1, MAT_CONCRETE, false);
+          const bv1 = pushVertex(lx1, ly, slabBot, 5, 1, MAT_CONCRETE, false);
+          const bv2 = pushVertex(lx1, ly1, slabBot, 5, 1, MAT_CONCRETE, false);
+          const bv3 = pushVertex(lx, ly1, slabBot, 5, 1, MAT_CONCRETE, false);
+          ensureIndices(6);
+          indices[idxCount++] = bv0; indices[idxCount++] = bv1; indices[idxCount++] = bv2;
+          indices[idxCount++] = bv0; indices[idxCount++] = bv2; indices[idxCount++] = bv3;
+        }
         // Skirts toward each neighbor whose surface top is lower.
         // Next to open air (neighbor has no deck), drop only the slab thickness
         // (6 levels = 3 wu) so space under bridges stays open; only FLAG_DECK_PILLAR
         // columns extend down to the ground/seafloor.
-        const slabBot = Math.max(groundH, deck - 6);
         const edgeLo = (nIdx: number): number => {
           if (deckLevels[nIdx] === 0) return slabBot;
           return Math.max(slabBot, topLevelAt(nIdx));

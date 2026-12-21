@@ -87,6 +87,7 @@ export class CarView {
   private readonly topdownBorder: THREE.Group | null = null;
   private spin = 0;
   private elapsed = 0;
+  private visualZ: number | null = null;
 
   constructor(carId: CarId, palette: CarPalette, number: number, isPlayer: boolean) {
     this.group.add(this.body);
@@ -156,10 +157,16 @@ export class CarView {
     this.group.visible = true;
     const posX = interpX ?? racer.x;
     const posY = interpY ?? racer.y;
-    const posZ = interpZ ?? racer.z ?? 0;
+    const targetZ = interpZ ?? racer.z ?? 0;
     const angle = interpAngle ?? racer.angle;
 
-    this.group.position.set(toSceneX(posX), ROAD_Y + 0.03 + posZ * WORLD_SCALE, toSceneZ(posY));
+    if (this.visualZ === null || dt <= 0 || Math.abs(targetZ - this.visualZ) > 6) {
+      this.visualZ = targetZ;
+    } else {
+      this.visualZ += (targetZ - this.visualZ) * (1 - Math.exp(-dt * 24));
+    }
+
+    this.group.position.set(toSceneX(posX), ROAD_Y + 0.03 + this.visualZ * WORLD_SCALE, toSceneZ(posY));
     this.group.rotation.y = -angle;
     this.syncGlassSun();
 
