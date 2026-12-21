@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { RacerState } from '../types';
 import { ROAD_Y, toSceneX, toSceneZ } from './constants';
 import { shortestAngle } from '../utils';
+import { ChaseCamera } from './chaseCamera';
 
 export type CameraMode = 'top' | 'chase' | 'cockpit';
 
@@ -35,6 +36,11 @@ export class CameraRig {
 
   // Smoothed heading used by the top & chase cameras so drifts and spin-outs don't whip the view around
   private camHeading = 0;
+
+  /** Dynamic chase camera. Tune via `rig.chase.setConfig({ ... })` (see chaseCamera.ts). */
+  readonly chase = new ChaseCamera();
+  private chaseRoll = 0;
+  private chaseShake = new THREE.Vector3();
 
   // Target and origin for smooth flight
   private startFlightPos = new THREE.Vector3();
@@ -107,6 +113,7 @@ export class CameraRig {
 
   reset(): void {
     this.initialized = false;
+    this.chase.reset();
   }
 
   syncFromWorld(pos: THREE.Vector3, look: THREE.Vector3): void {
@@ -276,12 +283,29 @@ export class CameraRig {
       this.celebrationTime = 0;
     }
     const celebration = celebrate ? this.computeCelebrationTarget(player) : null;
-    const targetModeWorld = celebration ?? this.computeTargetWorld(player, this.currentMode);
+    const chaseOut = this.chase.update(
+      {
+        carPos: this.carScenePos(player),
+        angle: player.angle,
+        vx: player.vx,
+        vy: player.vy,
+        steer: player.steer,
+        offroad: !!player.offroad,
+        reducedMotion: this.reducedMotion,
+      },
+      this.initialized ? dt : 0,
+    );
+    const dynChase = this.currentMode === 'chase' && !celebrate;
+    const targetModeWorld =
+      celebration ??
+      (dynChase
+        ? { pos: chaseOut.pos.clone(), look: chaseOut.look.clone() }
+        : this.computeTargetWorld(player, this.currentMode));
     const targetParams = this.getBaseParams(this.currentMode);
 
     let desiredPos = targetModeWorld.pos;
     let desiredLook = targetModeWorld.look;
-    const desiredFov = celebration ? celebration.fov : targetParams.fov;
+    const desiredFov = celebration ? celebration.fov : dynChase ? chaseOut.fov : targetParams.fov;
 
     if (this.isTransitioning) {
       this.transitionTimer += dt;
@@ -308,7 +332,7 @@ export class CameraRig {
       this.currentCamTarget.copy(desiredLook);
       this.initialized = true;
     } else {
-      const followRate = this.isTransitioning ? 14.0 : celebrate ? 3.8 : targetParams.followLag;
+      const followRate = this.isTransitioning ? 14.0 : celebrate ? 3.8 : dynChase ? 1000 : targetParams.followLag;
       const alpha = 1 - Math.exp(-dt * followRate);
       this.currentCamPos.lerp(desiredPos, alpha);
       this.currentCamTarget.lerp(desiredLook, alpha * 0.94);
@@ -334,15 +358,19 @@ export class CameraRig {
       }
     }
 
+    const cs = dynChase && !this.isTransitioning ? chaseOut.shake : this.chaseShake.set(0, 0, 0);
+    this.chaseRoll = dynChase && !this.isTransitioning ? chaseOut.roll : 0;
     this.camera.position.set(
-      this.currentCamPos.x + shakeX,
-      this.currentCamPos.y + shakeY,
-      this.currentCamPos.z,
+      this.currentCamPos.x + shakeX + cs.x,
+      this.currentCamPos.y + shakeY + cs.y,
+      this.currentCamPos.z + cs.z,
     );
+    this.camera.up.set(0, 1, 0);
     this.camera.lookAt(this.currentCamTarget);
+    if (this.chaseRoll !== 0) this.camera.rotateZ(this.chaseRoll);
 
     const speedRatio = Math.min(1.2, speed / 240);
-    const speedFov = THREE.MathUtils.lerp(0, 6.0, Math.max(0, speedRatio - 0.25));
+    const speedFov = dynChase ? 0 : THREE.MathUtils.lerp(0, 6.0, Math.max(0, speedRatio - 0.25));
     const narrowBoost = this.camera.aspect < 1.35 ? Math.min(18, (1.35 - this.camera.aspect) * 26) : 0;
     this.camera.fov = this.activeFov + this.fovKick + speedFov + narrowBoost;
     this.camera.updateProjectionMatrix();
