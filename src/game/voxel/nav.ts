@@ -114,8 +114,17 @@ export function isPassingGate(
     return false;
   }
   const widthAllowance = gate.halfWidth + 12;
-  if (Math.abs(lateral) > widthAllowance) return false;
-  if (Math.abs(along) <= 24) return true;
+  // Forward plane crossings count at a wider lateral bound than proximity
+  // passes: a car that swings wide mid-corner (measured excursions reach
+  // ~139wu on Crownline) still crossed the gate line honestly. The wider
+  // bound applies only to an actual forward crossing (prevAlong <= 0 ->
+  // along >= 0), so traffic on the opposite hairpin leg — travelling
+  // against this gate's tangent — can never trigger it, and the bound
+  // stays well below the closest other-leg distance to any Crownline
+  // gate (205wu). Proximity passes (|along| <= 24) keep the narrow bound.
+  const crossingAllowance = gate.halfWidth + 76;
+  if (Math.abs(along) <= 24 && Math.abs(lateral) <= widthAllowance) return true;
+  if (Math.abs(lateral) > crossingAllowance) return false;
 
   const prevAlong = (prevX - gate.x) * gate.tx + (prevY - gate.y) * gate.ty;
   return prevAlong <= 0 && along >= 0 && Math.abs(along - prevAlong) < 80;
