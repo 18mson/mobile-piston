@@ -609,6 +609,52 @@ export const ACCESSORY_BUILDERS: Record<string, AccessoryBuilderFn> = {
   },
 };
 
+/**
+ * Every car carries a roof antenna by default (rally-car silhouette), even
+ * without the optional 'antenna-flag' accessory equipped. The antenna is
+ * attached to the car group rather than the body group so body-silhouette
+ * measurements stay unaffected; anchor Y is scaled by the body's 1.14
+ * vertical scale to sit on the roof surface.
+ */
+export function buildDefaultAntenna(ctx: CarBuildContext): void {
+  const customFlag = ctx.palette.accessories?.includes('antenna-flag')
+    ? getAccessory('antenna-flag')
+    : undefined;
+  if (customFlag && customFlag.cars[ctx.carId] != null) return;
+
+  const a = ACCESSORY_ANCHORS[ctx.carId];
+  // Near the roof peak, embedded below the surface so the mast stays planted
+  // on differing roof slopes across the roster.
+  const baseX = a.roof[0] - 0.12;
+  const baseY = a.roof[1] * 1.14 - 0.3;
+  const baseZ = -0.46;
+
+  const antenna = new THREE.Group();
+  antenna.name = 'default-antenna';
+
+  // Mast extends below the roof anchor so it stays planted on sloped roofs.
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 1.32, 10), ctx.mats.chrome);
+  mast.position.set(baseX, baseY + 0.5, baseZ);
+  mast.castShadow = true;
+  antenna.add(mast);
+
+  const flag = new THREE.Mesh(
+    new THREE.BoxGeometry(0.48, 0.26, 0.045),
+    createToonMaterial(ctx.palette.stripe),
+  );
+  flag.position.set(baseX - 0.24, baseY + 0.98, baseZ);
+  flag.castShadow = true;
+  addOutline(flag, ctx.mats.outline, 0.02);
+  antenna.add(flag);
+
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), ctx.mats.chrome);
+  tip.position.set(baseX, baseY + 1.18, baseZ);
+  tip.castShadow = true;
+  antenna.add(tip);
+
+  ctx.group.add(antenna);
+}
+
 export function buildAccessories(ctx: CarBuildContext): AccessoryHandle[] {
   const ids = ctx.palette.accessories;
   if (!ids || ids.length === 0) return [];

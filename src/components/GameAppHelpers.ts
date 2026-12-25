@@ -29,7 +29,7 @@ const WORLD_ANIMALS = [
   'Tupai',
 ];
 
-const GUEST_NAME_STORAGE_KEY = 'mobile-piston.guest-name.v1';
+const GUEST_NAME_STORAGE_KEY = 'voxel-race.guest-name.v1';
 
 function randomGuestName(): string {
   const animal = WORLD_ANIMALS[Math.floor(Math.random() * WORLD_ANIMALS.length)] ?? 'Cheetah';

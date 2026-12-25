@@ -1,6 +1,6 @@
 # Changelog
 
-Semua perubahan penting proyek Mobile Piston dicatat di sini.
+Semua perubahan penting proyek Voxel Race dicatat di sini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/) secara longgar.
 
 ## [Belum rilis] — Open World Tour (dunia alpine)

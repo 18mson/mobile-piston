@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeAiInput } from '../src/game/ai';
+import { sampleAtDistance } from '../src/game/track/geometry';
 import { RaceSim } from '../src/game/race';
 import {
   buildTrackDescriptorForCustom,
@@ -12,8 +13,8 @@ import { FLAG_WALL } from '../src/game/voxel/grid';
 import { MAT_BOOST, MAT_ICE } from '../src/game/voxel/materials';
 
 describe('Fase 6 Mode Build & Track Editor', () => {
-  it('creates a connected starter oval, paints materials/ramps, and supports undo/redo', () => {
-    const ctrl = VoxelEditorController.createBlank('oval', 'SIRKUIT UJI');
+  it('creates a connected Crownline workspace, paints materials/ramps, and supports undo/redo', () => {
+    const ctrl = VoxelEditorController.createBlank('SIRKUIT UJI');
     expect(ctrl.validate().connected).toBe(true);
 
     const pt = ctrl.track.startPoint;
@@ -40,7 +41,7 @@ describe('Fase 6 Mode Build & Track Editor', () => {
   });
 
   it('detects broken connectivity when a wall blocks the road and restores on undo', () => {
-    const ctrl = VoxelEditorController.createBlank('oval');
+    const ctrl = VoxelEditorController.createBlank();
     const blockGate = ctrl.gates[2];
 
     ctrl.tool = 'paint';
@@ -61,17 +62,16 @@ describe('Fase 6 Mode Build & Track Editor', () => {
   });
 
   it('places props & gates, exports/imports JSON, and runs an AI Test Drive race', () => {
-    const ctrl = VoxelEditorController.createBlank('oval', 'TEST DRIVE OVAL');
+    const ctrl = VoxelEditorController.createBlank('TEST DRIVE OVAL');
     const gateCountBefore = ctrl.gates.length;
 
+    const roadSample = sampleAtDistance(ctrl.track, (ctrl.track.startS ?? 0) + 160);
     ctrl.tool = 'prop';
     ctrl.propKind = 'tire-stack';
-    const propX = ctrl.track.startPoint.x + 40;
-    const propY = ctrl.track.startPoint.y + 40;
-    expect(ctrl.applyAt(propX, propY)).toBe(true);
+    expect(ctrl.applyAt(roadSample.x + roadSample.nx * 30, roadSample.y + roadSample.ny * 30)).toBe(true);
 
     ctrl.tool = 'gate';
-    expect(ctrl.applyAt(ctrl.track.startPoint.x + 120, ctrl.track.startPoint.y)).toBe(true);
+    expect(ctrl.applyAt(roadSample.x + roadSample.tx * 60, roadSample.y + roadSample.ty * 60)).toBe(true);
     expect(ctrl.gates.length).toBe(gateCountBefore + 1);
 
     const exported = ctrl.exportEntry();
@@ -90,7 +90,7 @@ describe('Fase 6 Mode Build & Track Editor', () => {
     const world = ctrl.toWorldQuery();
     const race = new RaceSim(world, 'mcqueen', { totalLaps: 1 });
     let steps = 0;
-    while (!race.playerFinished && steps < 120 * 80) {
+    while (!race.playerFinished && steps < 120 * 150) {
       const input = computeAiInput(race.player, race.racers, world, race.elapsed);
       race.update(1 / 120, input);
       steps += 1;

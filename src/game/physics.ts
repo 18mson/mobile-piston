@@ -357,8 +357,15 @@ export function stepRacer(
     const nextVz = prevVz - GRAVITY_WU * dt;
     const nextZ = prevZ + nextVz * dt;
     if (nextZ <= groundAfter) {
+      const landingSpeed = -nextVz;
+      racer.landingQuality = landingSpeed < 28 ? 'clean' : landingSpeed < 58 ? 'rough' : 'failed';
       if (nextVz < -22) {
         racer.impact = Math.max(racer.impact, clamp((-nextVz - 22) / 110, 0, 0.7));
+      }
+      if (racer.landingQuality === 'failed') {
+        racer.recovery = Math.max(racer.recovery ?? 0, 0.45);
+        racer.vx *= 0.78;
+        racer.vy *= 0.78;
       }
       racer.z = groundAfter;
       racer.vz = 0;

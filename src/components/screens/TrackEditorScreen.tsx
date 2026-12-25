@@ -177,7 +177,7 @@ export default function TrackEditorScreen({
           type="button"
           className="btn btn-quiet btn-icon-only"
           onClick={onBack}
-          aria-label="Kembali ke pilih lintasan"
+          aria-label="Kembali ke pilih course"
           title="Kembali"
         >
           <BackIcon />

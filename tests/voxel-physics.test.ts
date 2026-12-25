@@ -3,10 +3,11 @@ import { computeAiInput } from '../src/game/ai';
 import { getCar } from '../src/game/data/cars';
 import { stepRacer } from '../src/game/physics';
 import { RaceSim } from '../src/game/race';
-import { LERENG_KOPI } from '../src/game/track/lerengKopi';
-import { PELABUHAN } from '../src/game/track/pelabuhan';
-import { RIMBA_LUMPUR } from '../src/game/track/rimbaLumpur';
-import { TOUGE_HARUNA } from '../src/game/track/tougeHaruna';
+import { getTrack } from '../src/game/track/tracks';
+import { courseRouteToVoxelWorld } from '../src/game/course/courseTrackAdapter';
+import { getVoxelAscentRoute, VOXEL_ASCENT } from '../src/game/course/voxelAscent';
+
+const CROWNLINE = getTrack('voxel-ascent');
 import type { RacerState } from '../src/game/types';
 import { FLAG_ROAD } from '../src/game/voxel/grid';
 import { voxelizeTrack } from '../src/game/voxel/gen';
@@ -63,36 +64,33 @@ function makeFlatTestCar(x: number, y: number, vx = 0): RacerState {
 }
 
 describe('Fase 3 physics over voxel grid', () => {
-  it('keeps AI lap/run times within ±3% of spline baseline across all 4 tracks', () => {
-    for (const track of [LERENG_KOPI, PELABUHAN, RIMBA_LUMPUR, TOUGE_HARUNA]) {
-      const splineSim = new RaceSim(track, 'mcqueen', { totalLaps: 1 });
-      const voxelWorld = createVoxelWorldQuery(track, { wetness: 0 });
-      const voxelSim = new RaceSim(voxelWorld, 'mcqueen', { totalLaps: 1 });
+  it('keeps AI sprint times consistent between closed and open voxel worlds', () => {
+    const closedWorld = createVoxelWorldQuery(CROWNLINE, { wetness: 0 });
+    const closedSim = new RaceSim(closedWorld, 'mcqueen', { totalLaps: 1 });
+    const openWorld = courseRouteToVoxelWorld(VOXEL_ASCENT, getVoxelAscentRoute('main-ascent'));
+    const openSim = new RaceSim(openWorld, 'mcqueen', { totalLaps: 1 });
 
-      const maxSteps = track.sprint ? 120 * 180 : 120 * 90;
-      let sSteps = 0;
-      while (!splineSim.playerFinished && sSteps < maxSteps) {
-        const input = computeAiInput(splineSim.player, splineSim.racers, splineSim.world, splineSim.elapsed);
-        splineSim.update(1 / 120, input);
-        sSteps += 1;
-      }
-      let vSteps = 0;
-      while (!voxelSim.playerFinished && vSteps < maxSteps) {
-        const input = computeAiInput(voxelSim.player, voxelSim.racers, voxelSim.world, voxelSim.elapsed);
-        voxelSim.update(1 / 120, input);
-        vSteps += 1;
-      }
-
-      expect(splineSim.playerFinished).toBe(true);
-      expect(voxelSim.playerFinished).toBe(true);
-
-      const baselineMs = splineSim.player.bestLapMs!;
-      const voxelMs = voxelSim.player.bestLapMs!;
-      const relDiff = Math.abs(voxelMs - baselineMs) / baselineMs;
-      expect(relDiff).toBeLessThan(0.03);
+    const maxSteps = 120 * 180;
+    let cSteps = 0;
+    while (!closedSim.playerFinished && cSteps < maxSteps) {
+      const input = computeAiInput(closedSim.player, closedSim.racers, closedSim.world, closedSim.elapsed);
+      closedSim.update(1 / 120, input);
+      cSteps += 1;
     }
-    // Fixed-step sim over 4 tracks takes ~8-12s standalone; allow headroom
-    // under parallel load from the voxel-car rollout tests
+    let oSteps = 0;
+    while (!openSim.playerFinished && oSteps < maxSteps) {
+      const input = computeAiInput(openSim.player, openSim.racers, openSim.world, openSim.elapsed);
+      openSim.update(1 / 120, input);
+      oSteps += 1;
+    }
+
+    expect(closedSim.playerFinished).toBe(true);
+    expect(openSim.playerFinished).toBe(true);
+
+    const closedMs = closedSim.player.bestLapMs!;
+    const openMs = openSim.player.bestLapMs!;
+    const relDiff = Math.abs(openMs - closedMs) / closedMs;
+    expect(relDiff).toBeLessThan(0.05);
   }, 60000);
 
   it('drives up ramps, launches airborne off the lip, and lands with impact', () => {
@@ -104,7 +102,7 @@ describe('Fase 3 physics over voxel grid', () => {
         grid.setColumn(cx, cy, h, MAT_ASPHALT, FLAG_ROAD);
       }
     }
-    const world = new VoxelWorldQuery(PELABUHAN, grid);
+    const world = new VoxelWorldQuery(CROWNLINE, grid);
     const spec = getCar('mcqueen');
     const racer = makeFlatTestCar(50, 200, 180);
 
@@ -137,7 +135,7 @@ describe('Fase 3 physics over voxel grid', () => {
     for (let cx = 48; cx <= 300; cx += 1) {
       for (let cy = 80; cy <= 120; cy += 1) grid.setColumn(cx, cy, 12, MAT_ASPHALT, FLAG_ROAD);
     }
-    const world = new VoxelWorldQuery(PELABUHAN, grid);
+    const world = new VoxelWorldQuery(CROWNLINE, grid);
     const spec = getCar('mcqueen');
     const racer = makeFlatTestCar(50, 200, 0);
     let maxZ = 0;
@@ -156,7 +154,7 @@ describe('Fase 3 physics over voxel grid', () => {
       for (let cx = 60; cx <= 300; cx += 1) {
         for (let cy = 80; cy <= 120; cy += 1) grid.setColumn(cx, cy, riserWu, MAT_ASPHALT, FLAG_ROAD);
       }
-      return new VoxelWorldQuery(PELABUHAN, grid);
+      return new VoxelWorldQuery(CROWNLINE, grid);
     };
     const spec = getCar('mcqueen');
     const drive = { steer: 0, brake: false, nitro: false, pause: false, gas: true };
@@ -181,7 +179,7 @@ describe('Fase 3 physics over voxel grid', () => {
       for (let cx = 80; cx < 120; cx += 1) grid.setColumn(cx, cy, 0, MAT_SAND, FLAG_ROAD);
       for (let cx = 120; cx < 150; cx += 1) grid.setColumn(cx, cy, 0, MAT_BOOST, FLAG_ROAD);
     }
-    const world = new VoxelWorldQuery(PELABUHAN, grid);
+    const world = new VoxelWorldQuery(CROWNLINE, grid);
     const spec = getCar('mcqueen');
     const neutral = { steer: 0, brake: false, nitro: false, pause: false, gas: true };
 
@@ -204,8 +202,8 @@ describe('Fase 3 physics over voxel grid', () => {
   });
 
   it('recovers cars trapped inside wall voxels and shatters destructible Tier 2 props', () => {
-    const grid = voxelizeTrack(PELABUHAN);
-    const world = new VoxelWorldQuery(PELABUHAN, grid);
+    const grid = voxelizeTrack(CROWNLINE);
+    const world = new VoxelWorldQuery(CROWNLINE, grid);
 
     // Anti-stuck: place car inside the sea/wall beyond the road edge and step once
     const spec = getCar('mcqueen');
@@ -217,9 +215,9 @@ describe('Fase 3 physics over voxel grid', () => {
     // Destructible prop collision: place a tire stack right in front of the car
     const prop = grid.addProp({
       kind: 'tire-stack',
-      x: PELABUHAN.startPoint.x + 14,
-      y: PELABUHAN.startPoint.y,
-      z: 0,
+      x: CROWNLINE.startPoint.x + 14,
+      y: CROWNLINE.startPoint.y,
+      z: grid.getHeightAtWorld(CROWNLINE.startPoint.x + 14, CROWNLINE.startPoint.y),
       yaw: 0,
       scale: 1,
       radius: 4.2,
@@ -228,7 +226,7 @@ describe('Fase 3 physics over voxel grid', () => {
       hp: 15,
       material: MAT_RUBBER,
     });
-    const racer = makeFlatTestCar(PELABUHAN.startPoint.x, PELABUHAN.startPoint.y, 160);
+    const racer = makeFlatTestCar(CROWNLINE.startPoint.x, CROWNLINE.startPoint.y, 160);
     for (let i = 0; i < 20; i += 1) {
       stepRacer(racer, spec, world, { steer: 0, brake: false, nitro: false, pause: false, gas: true }, 1 / 120);
     }

@@ -1,7 +1,7 @@
 /**
  * Hybrid 2-tier voxel constants calibrated for 4 GB RAM / Helio G99 devices.
  * Tier 1 terrain uses anisotropic voxels (XY = 2.0 wu, Z = 0.5 wu) so slopes stay smooth
- * while keeping even 4800x3200 Touge Haruna under ~12 MB in typed arrays.
+ * while keeping even the 3200x2600 Crownline world under ~12 MB in typed arrays.
  * Tier 2 props and cars use micro-voxels (0.5-0.75 wu) for a fine Teardown-style look.
  */
 

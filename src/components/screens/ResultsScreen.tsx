@@ -4,6 +4,7 @@ import type { RaceResults } from '../../game/types';
 import { formatTime } from '../../game/utils';
 import type { XpReport } from '../../game/progression';
 import XpSummary from '../XpSummary';
+import type { CourseSector } from '../../game/course/courseTypes';
 
 export default function ResultsScreen({
   results,
@@ -14,10 +15,14 @@ export default function ResultsScreen({
   onReturnToLobby,
   xpReport = null,
   tourStars = null,
+  courseSectors = [],
+  sectorTimesMs = [],
 }: {
   results: RaceResults;
   xpReport?: XpReport | null;
   tourStars?: number | null;
+  courseSectors?: CourseSector[];
+  sectorTimesMs?: number[];
   trackName: string;
   onRestart: () => void;
   onGarage: () => void;
@@ -34,7 +39,7 @@ export default function ResultsScreen({
             <p className="eyebrow">
               {trackName} / {sprint ? 'sprint' : `${results.totalLaps ?? 3} putaran`}
             </p>
-            <h2 id="results-heading">Hasil balapan</h2>
+            <h2 id="results-heading">Hasil sprint</h2>
           </div>
           <div className="finish-plate" aria-label={`Kamu finis di posisi ${results.playerPosition}`}>
             <span className="label">Posisi kamu</span>
@@ -55,15 +60,26 @@ export default function ResultsScreen({
           )}
           {!sprint && (
             <div>
-              <span className="label">Putaran terbaik</span>
+              <span className="label">Lap terbaik</span>
               <strong>{formatTime(results.playerBestLapMs)}</strong>
             </div>
           )}
           <div>
-            <span className="label">Rekor sebelumnya</span>
-            <strong>{results.previousBestLapMs == null ? 'Belum ada' : formatTime(results.previousBestLapMs)}</strong>
+                <span className="label">{sprint ? 'Rekor sprint sebelumnya' : 'Rekor putaran sebelumnya'}</span>
+              <strong>{results.previousBestLapMs == null ? 'Belum ada' : formatTime(results.previousBestLapMs)}</strong>
           </div>
         </div>
+
+        {courseSectors.length > 0 && (
+          <div className="race-summary" role="group" aria-label="Sektor Crownline Mountain">
+            {courseSectors.map((sector, index) => (
+              <div key={sector.id}>
+                <span className="label">{sector.name}</span>
+                <strong>{sectorTimesMs[index] != null ? formatTime(sectorTimesMs[index]) : `${sector.minElevation}-${sector.maxElevation}m`}</strong>
+              </div>
+            ))}
+          </div>
+        )}
 
         {results.isNewRecord && (
           <p className="record-note" role="status">
@@ -75,13 +91,13 @@ export default function ResultsScreen({
 
         <div className="results-table-wrap">
           <table className="results-table">
-            <caption className="sr-only">Urutan finis Mobile Piston di {trackName}</caption>
+            <caption className="sr-only">Urutan finis Summit Sprint di {trackName}</caption>
             <thead>
               <tr>
                 <th scope="col">Pos</th>
                 <th scope="col">Pembalap</th>
                 <th scope="col">Waktu</th>
-                {!sprint && <th scope="col">Putaran terbaik</th>}
+                {!sprint && <th scope="col">Lap terbaik</th>}
               </tr>
             </thead>
             <tbody>

@@ -39,6 +39,8 @@ describe('mater boxy cab & flush bed junction', () => {
     ensureMockCanvas();
     const spec = CARS.mater;
     const view = new CarView('mater', spec.palette, spec.number ?? 51, false);
+    // Profile assertions are in model units; presentation scale is asserted in voxel-car.
+    view.group.scale.setScalar(1);
     view.group.updateMatrixWorld(true);
 
     const bodyMeshes: THREE.Mesh[] = [];

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { LERENG_KOPI } from '../src/game/track/lerengKopi';
+import { getTrack } from '../src/game/track/tracks';
+
+const LERENG_KOPI = getTrack('voxel-ascent');
 import { NetRaceSync } from '../src/game/net/sync';
 import type { WorldSnapshot } from '../src/game/types';
 

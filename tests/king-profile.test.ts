@@ -45,6 +45,8 @@ describe('the king 1970 aero superbird 3D model', () => {
     ensureMockCanvas();
     const spec = CARS.king;
     const view = new CarView('king', spec.palette, spec.number ?? 43, false);
+    // Profile assertions are in model units; presentation scale is asserted in voxel-car.
+    view.group.scale.setScalar(1);
     view.group.updateMatrixWorld(true);
 
     const v = new THREE.Vector3();

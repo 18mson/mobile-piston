@@ -1,7 +1,12 @@
 import { GameRoom } from '../server/room';
 import { computeAiInput } from '../src/game/ai';
 import { NetRaceSync } from '../src/game/net/sync';
-import { PELABUHAN } from '../src/game/track/pelabuhan';
+import { getTrack } from '../src/game/track/tracks';
+import { courseRouteToVoxelWorld } from '../src/game/course/courseTrackAdapter';
+import { getVoxelAscentRoute, VOXEL_ASCENT } from '../src/game/course/voxelAscent';
+
+const TRACK = getTrack('voxel-ascent');
+const WORLD = courseRouteToVoxelWorld(VOXEL_ASCENT, getVoxelAscentRoute('main-ascent'));
 import type { PlayerInput, ServerMessage, WorldSnapshot } from '../src/game/types';
 
 // Deterministic PRNG for reproducible network conditions
@@ -66,7 +71,7 @@ export interface HarnessMetrics {
 
 export function runHeadlessHarness(): HarnessMetrics {
   const rng = createRng(1337);
-  const room = new GameRoom('NET01', 'pelabuhan', 'host');
+  const room = new GameRoom('NET01', 'voxel-ascent', 'host');
 
   const hostToGuest1 = new FakeChannel<ServerMessage>(rng, 70, 30, 0.02, 0.08);
   const guest1ToHost = new FakeChannel<{ seq: number; input: PlayerInput; inputs?: { seq: number; input: PlayerInput }[] }>(
@@ -112,7 +117,7 @@ export function runHeadlessHarness(): HarnessMetrics {
     colorIndex: p.colorIndex,
   }));
 
-  const guestSync = new NetRaceSync(PELABUHAN, participants, 'guest1');
+  const guestSync = new NetRaceSync(TRACK, participants, 'guest1', undefined, false, WORLD);
   // Deliver initial racing snapshot
   const initSnaps = hostToGuest1.drain(simNowMs);
   for (const msg of initSnaps) {
@@ -149,7 +154,7 @@ export function runHeadlessHarness(): HarnessMetrics {
 
     // 1. Guest and host produce realistic racing inputs (following track + drift/nitro)
     const tSec = frame * frameDt;
-    const baseGuestInput = computeAiInput(guestSync.sim.player, guestSync.sim.racers, PELABUHAN, tSec);
+    const baseGuestInput = computeAiInput(guestSync.sim.player, guestSync.sim.racers, WORLD, tSec);
     const guestInput: PlayerInput = {
       ...baseGuestInput,
       nitro: tSec > 1.5 && tSec < 3.5 ? true : baseGuestInput.nitro,
@@ -160,7 +165,7 @@ export function runHeadlessHarness(): HarnessMetrics {
     const hostInput: PlayerInput = computeAiInput(
       hostState ? { ...hostRacer, x: hostState.x, y: hostState.y, angle: hostState.angle, vx: hostState.vx, vy: hostState.vy, s: hostState.s } : hostRacer,
       guestSync.sim.racers,
-      PELABUHAN,
+      WORLD,
       tSec,
     );
 

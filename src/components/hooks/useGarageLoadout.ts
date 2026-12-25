@@ -12,13 +12,10 @@ import {
   isCarUnlocked,
   isGarageUnlocked,
   isTireUnlocked,
-  isTrackUnlocked,
   tireUnlockDef,
-  trackUnlockDef,
 } from '../../game/progression';
 import { areCarPreviewsWarmed, warmCarPreviews } from '../../game/render3d/preview';
 import type { GarageFocus } from '../../game/render3d/garageRoom';
-import { getTrack } from '../../game/track/tracks';
 import type {
   AccessorySlot,
   CarId,
@@ -27,7 +24,6 @@ import type {
   RaceRulesMode,
   SaveData,
   TireId,
-  TrackId,
   WeatherMode,
 } from '../../game/types';
 
@@ -66,20 +62,6 @@ export function useGarageLoadout({
   setScreen: (screen: 'title' | 'garage' | 'customize-grid' | 'customize') => void;
 }) {
   const [customizeFrom, setCustomizeFrom] = useState<'title' | 'garage'>('title');
-
-  const selectTrack = useCallback(
-    (id: TrackId) => {
-      if (!isTrackUnlocked(id, saveRef.current)) {
-        const need = trackUnlockDef(id)?.level;
-        setAnnouncement(need ? `Lintasan terkunci. Capai level ${need} untuk membukanya.` : 'Lintasan terkunci.');
-        return;
-      }
-      if (id === saveRef.current.selectedTrackId) return;
-      commitSave({ ...saveRef.current, selectedTrackId: id });
-      setAnnouncement(`Lintasan ${getTrack(id).name} dipilih.`);
-    },
-    [commitSave, saveRef, setAnnouncement],
-  );
 
   const selectLaps = useCallback(
     (laps: LapCount) => {
@@ -248,7 +230,6 @@ export function useGarageLoadout({
 
   return {
     customizeFrom,
-    selectTrack,
     selectLaps,
     selectTire,
     selectWeather,

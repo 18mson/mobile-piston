@@ -106,6 +106,7 @@ export interface RaceOptions {
   playerTire?: TireId;
   /** Offline races only: classic pure racing or arcade Blur-style power-ups (default classic) */
   rulesMode?: RaceRulesMode;
+  courseSectorCount?: number;
 }
 
 /** AI tyre choices per weather mode. Mixed on purpose so the field is not all on the same gamble. */
@@ -123,6 +124,10 @@ export class RaceSim {
   readonly totalLaps: number;
   readonly explore: boolean;
   readonly rulesMode: RaceRulesMode;
+  readonly courseSectorCount: number;
+  private readonly sectorTimesMs: number[] = [];
+  private nextSectorIndex = 1;
+  private sectorStartTime = 0;
   readonly arcadeState: ArcadeSimState | null = null;
   elapsed = 0;
   /** Debug-only (set from the opt-in world-debug bridge): prevent player auto-respawn/damage. */
@@ -155,6 +160,7 @@ export class RaceSim {
         : (paletteOrOptions ?? {});
     this.explore = Boolean(opts.explore);
     this.rulesMode = this.explore ? 'arcade' : (opts.rulesMode ?? 'classic');
+    this.courseSectorCount = Math.max(0, Math.floor(opts.courseSectorCount ?? 0));
     // sprint tracks have no laps: one run from the start line to the finish line
     this.totalLaps = this.world.sprint ? 1 : opts.totalLaps && opts.totalLaps >= 1 ? Math.floor(opts.totalLaps) : TOTAL_LAPS;
     this.weatherConfig = opts.weather ?? { mode: 'clear', seed: 1 };
@@ -479,6 +485,19 @@ export class RaceSim {
       const hit = this.world.nearestRoadPoint(racer.x, racer.y, racer.z);
       this.world.advanceProgress(racer, previous.get(racer.id) ?? racer.s, hit, this.elapsed, this.totalLaps);
     }
+    this.captureCourseSectorSplits();
+  }
+
+  private captureCourseSectorSplits(): void {
+    if (this.courseSectorCount < 2 || this.player.finished && this.nextSectorIndex > this.courseSectorCount) return;
+    const finishDistance = this.track.finishS ?? this.track.length;
+    if (finishDistance <= 0) return;
+    const progress = Math.max(0, Math.min(finishDistance, this.player.progress));
+    while (this.nextSectorIndex <= this.courseSectorCount && progress >= (finishDistance * this.nextSectorIndex) / this.courseSectorCount) {
+      this.sectorTimesMs.push(Math.max(1, Math.round((this.elapsed - this.sectorStartTime) * 1000)));
+      this.sectorStartTime = this.elapsed;
+      this.nextSectorIndex += 1;
+    }
   }
 
   /** Advances all cars under bot control for post-finish victory laps without altering race results. */
@@ -622,6 +641,10 @@ export class RaceSim {
       playerAngle: this.player.angle,
       playerX: this.player.x,
       playerY: this.player.y,
+      playerZ: this.player.z,
+      playerVz: this.player.vz,
+      airborne: Boolean(this.player.airborne),
+      landingQuality: this.player.landingQuality,
       racers: ranked.map((racer, index) => ({
         id: racer.id,
         number: racer.number,
@@ -665,6 +688,7 @@ export class RaceSim {
       totalLaps: this.totalLaps,
       weather: this.weatherConfig.mode,
       tire: this.player.tire ?? 'standard',
+      sectorTimesMs: this.sectorTimesMs.length > 0 ? [...this.sectorTimesMs] : undefined,
     };
   }
 

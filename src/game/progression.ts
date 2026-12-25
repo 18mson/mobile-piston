@@ -78,17 +78,14 @@ export const UNLOCKS: UnlockDef[] = [
   { id: 'feature:garage', kind: 'feature', refId: 'garage', level: 3, label: 'Garasi' },
   { id: 'car:mater', kind: 'car', refId: 'mater', level: 5, label: 'Mater' },
   { id: 'tire:grip', kind: 'tire', refId: 'grip', level: 5, label: 'Ban Grip' },
-  { id: 'track:pelabuhan', kind: 'track', refId: 'pelabuhan', level: 5, label: 'Sirkuit Pelabuhan' },
   { id: 'car:doc', kind: 'car', refId: 'doc', level: 7, label: 'Doc' },
   { id: 'car:cruz', kind: 'car', refId: 'cruz', level: 9, label: 'Cruz' },
   { id: 'car:francesco', kind: 'car', refId: 'francesco', level: 10, label: 'Francesco' },
   { id: 'tire:rain', kind: 'tire', refId: 'rain', level: 10, label: 'Ban Hujan' },
   { id: 'car:storm', kind: 'car', refId: 'storm', level: 12, label: 'Storm' },
-  { id: 'track:rimba-lumpur', kind: 'track', refId: 'rimba-lumpur', level: 14, label: 'Rimba Lumpur' },
   { id: 'tire:terrain', kind: 'tire', refId: 'terrain', level: 14, label: 'Ban Tanah' },
   { id: 'car:ramone', kind: 'car', refId: 'ramone', level: 15, label: 'Ramone' },
   { id: 'car:fillmore', kind: 'car', refId: 'fillmore', level: 17, label: 'Fillmore' },
-  { id: 'track:touge-haruna', kind: 'track', refId: 'touge-haruna', level: 16, label: 'Touge Haruna' },
   { id: 'car:finn', kind: 'car', refId: 'finn', level: 19, label: 'Finn' },
   { id: 'car:shu', kind: 'car', refId: 'shu', level: 21, label: 'Shu' },
   { id: 'car:king', kind: 'car', refId: 'king', level: 24, label: 'King' },
@@ -112,17 +109,6 @@ export function tireUnlockDef(tireId: TireId): UnlockDef | null {
 export function isTireUnlocked(tireId: TireId, save: Pick<SaveData, 'xp' | 'unlocks'>): boolean {
   const def = tireUnlockDef(tireId);
   if (!def) return true; // the standard tyre is always available
-  if (save.unlocks?.includes(def.id)) return true;
-  return levelFromXp(save.xp ?? 0) >= def.level;
-}
-
-export function trackUnlockDef(trackId: TrackId): UnlockDef | null {
-  return UNLOCKS.find((item) => item.kind === 'track' && item.refId === trackId) ?? null;
-}
-
-export function isTrackUnlocked(trackId: TrackId, save: Pick<SaveData, 'xp' | 'unlocks'>): boolean {
-  const def = trackUnlockDef(trackId);
-  if (!def) return true;
   if (save.unlocks?.includes(def.id)) return true;
   return levelFromXp(save.xp ?? 0) >= def.level;
 }

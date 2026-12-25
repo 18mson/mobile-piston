@@ -23,7 +23,7 @@ interface PendingSyncRecord {
  * Merges local and remote saves deterministically:
  * - bestLapMs: smallest positive time per track
  * - unlocks: set union across both saves
- * - car/track/color/camera/audio preferences: taken from whichever save has newer updatedAt
+ * - car/track/color/audio preferences: taken from whichever save has newer updatedAt
  */
 export function mergeSaves(
   localSave: SaveData,

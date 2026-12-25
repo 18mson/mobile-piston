@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FLAG_ROAD, FLAG_SHOULDER, VoxelGrid } from '../voxel/grid';
-import { MAT_AIR, getMaterialDef } from '../voxel/materials';
+import { MAT_AIR, MAT_DIRT, MAT_GRASS, getMaterialDef } from '../voxel/materials';
 import { ROAD_Y, WORLD_SCALE, toSceneX, toSceneZ } from './constants';
 
 /** How far below the streamed chunk terrain the backdrop sits (world units). */
@@ -88,6 +88,16 @@ export function createFarTerrain(grid: VoxelGrid, stepCols: number, terraceLevel
     return [color.r, color.g, color.b] as const;
   };
 
+  // Riser faces are exposed soil, not shaded grass: bright warm brown keeps
+  // distant terraces from reading as dark contour lines.
+  const riserColor = (idx: number) => {
+    if (mats[idx] === MAT_GRASS || mats[idx] === MAT_DIRT) {
+      color.set('#d2a870');
+      return [color.r, color.g, color.b] as const;
+    }
+    return cellColor(idx);
+  };
+
   for (let cellY = 0; cellY < cellsY; cellY += 1) {
     for (let cellX = 0; cellX < cellsX; cellX += 1) {
       const idx = cellY * cellsX + cellX;
@@ -111,7 +121,7 @@ export function createFarTerrain(grid: VoxelGrid, stepCols: number, terraceLevel
         const hi = Math.max(y, yNb);
         const lo = Math.min(y, yNb);
         const faceDir = y > yNb ? 1 : -1;
-        const [nr, ng, nb] = y > yNb ? [r, g, b] : cellColor(idx + 1);
+        const [nr, ng, nb] = y > yNb ? riserColor(idx) : riserColor(idx + 1);
         pushTri(x1, lo, z0, x1, lo, z1, x1, hi, z1, faceDir, 0, 0, nr, ng, nb);
         pushTri(x1, lo, z0, x1, hi, z1, x1, hi, z0, faceDir, 0, 0, nr, ng, nb);
       }
@@ -122,7 +132,7 @@ export function createFarTerrain(grid: VoxelGrid, stepCols: number, terraceLevel
         const hi = Math.max(y, yNb);
         const lo = Math.min(y, yNb);
         const faceDir = y > yNb ? 1 : -1;
-        const [nr, ng, nb] = y > yNb ? [r, g, b] : cellColor(idx + cellsX);
+        const [nr, ng, nb] = y > yNb ? riserColor(idx) : riserColor(idx + cellsX);
         pushTri(x0, lo, z1, x1, lo, z1, x1, hi, z1, 0, 0, faceDir, nr, ng, nb);
         pushTri(x0, lo, z1, x1, hi, z1, x0, hi, z1, 0, 0, faceDir, nr, ng, nb);
       }

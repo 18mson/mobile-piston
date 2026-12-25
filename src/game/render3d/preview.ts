@@ -39,7 +39,7 @@ function createPreviewRenderer(): boolean {
 
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(34, 1, 0.1, 80);
-    camera.position.set(7.4, 4.4, 7.8);
+    camera.position.set(10.6, 5.9, 11.2);
     camera.lookAt(0, 1.15, 0);
 
     scene.add(new THREE.HemisphereLight('#d7f1ff', '#3d4a33', 1.1));
@@ -139,7 +139,7 @@ export function renderCarPreview3D(
   const view = ensurePreviewView(car, number);
   if (!view || !renderer || !scene || !camera) return false;
 
-  const radius = 11.2;
+  const radius = 16.5;
   const clampedPitch = Math.max(0.15, Math.min(0.88, pitch));
   camera.position.set(
     Math.cos(clampedPitch) * Math.sin(0.75) * radius,
@@ -210,7 +210,7 @@ export function getCarPreview(car: CarSpec, number = 1): string | null {
   const view = ensurePreviewView(car, number);
   if (!view || !renderer || !scene || !camera) return null;
 
-  camera.position.set(7.4, 4.4, 7.8);
+  camera.position.set(10.6, 5.9, 11.2);
   camera.lookAt(0, 1.15, 0);
   view.group.rotation.y = 0;
   setGlassSunLight(PREVIEW_SUN_DIR, 1, true);

@@ -218,7 +218,7 @@ export default function GarageScreen({
                 }}
                 data-nav
               >
-                Pilih lintasan
+                Kembali ke rute gunung
               </button>
             </>
           }

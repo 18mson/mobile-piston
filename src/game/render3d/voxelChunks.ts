@@ -36,24 +36,33 @@ export function createVoxelChunkMaterial(
   material: THREE.ShaderMaterial;
   uniforms: VoxelChunkUniforms;
 } {
-  const uniforms: VoxelChunkUniforms = {
-    uStepXZ: { value: voxelXYSizeWu * WORLD_SCALE },
-    uStepY: { value: voxelZSizeWu * WORLD_SCALE },
-    uSunDir: { value: new THREE.Vector3(0.55, 0.9, 0.45).normalize() },
-    uSunColor: { value: new THREE.Color('#fff1cf') },
-    uHemiSky: { value: new THREE.Color('#d7f1ff') },
-    uHemiGround: { value: new THREE.Color('#4d5d42') },
-    uWetness: { value: 0 },
-    uTime: { value: 0 },
-    uFogColor: { value: new THREE.Color('#a8cfd5') },
-    uFogNear: { value: 210 },
-    uFogFar: { value: 720 },
-    uOutline: { value: 0 },
-  };
+  const uniforms = THREE.UniformsUtils.merge([
+    THREE.UniformsLib.lights,
+    {
+      uStepXZ: { value: voxelXYSizeWu * WORLD_SCALE },
+      uStepY: { value: voxelZSizeWu * WORLD_SCALE },
+      uSunDir: { value: new THREE.Vector3(0.55, 0.9, 0.45).normalize() },
+      uSunColor: { value: new THREE.Color('#fff1cf') },
+      uHemiSky: { value: new THREE.Color('#d7f1ff') },
+      uHemiGround: { value: new THREE.Color('#6a7a52') },
+      uWetness: { value: 0 },
+      uTime: { value: 0 },
+      uFogColor: { value: new THREE.Color('#a8cfd5') },
+      uFogNear: { value: 210 },
+      uFogFar: { value: 720 },
+      uOutline: { value: 0 },
+      uFlatMix: { value: typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('novc') ? 1 : 0 },
+    },
+  ]) as unknown as VoxelChunkUniforms;
 
   const material = new THREE.ShaderMaterial({
+    lights: true,
     uniforms: uniforms as unknown as Record<string, THREE.IUniform>,
     vertexShader: `
+#include <common>
+#define HAS_NORMAL
+#include <shadowmap_pars_vertex>
+
       attribute vec4 aPosAo;
       attribute vec4 aColorMat;
 
@@ -91,10 +100,19 @@ export function createVoxelChunkMaterial(
         vWorldPos = worldPos.xyz;
         vec4 mvPosition = viewMatrix * worldPos;
         vViewDist = -mvPosition.z;
+        vec3 transformed = localPos;
+        vec3 transformedNormal = vNormal;
+        #include <worldpos_vertex>
+        #include <shadowmap_vertex>
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
     fragmentShader: `
+      #include <common>
+      uniform bool receiveShadow;
+      #include <shadowmap_pars_fragment>
+      #include <shadowmask_pars_fragment>
+
       uniform vec3 uSunDir;
       uniform vec3 uSunColor;
       uniform vec3 uHemiSky;
@@ -107,6 +125,7 @@ export function createVoxelChunkMaterial(
       uniform float uStepXZ;
       uniform float uStepY;
       uniform float uOutline;
+      uniform float uFlatMix;
 
       varying vec3 vColor;
       varying vec3 vNormal;
@@ -129,7 +148,7 @@ export function createVoxelChunkMaterial(
         vec2 microCell = floor(vWorldPos.xz * 4.0 + vWorldPos.y * 2.0);
         float grain = (hashCell(microCell) - 0.5) * 0.075;
 
-        vec3 albedo = vColor + vec3(grain);
+        vec3 albedo = mix(vColor + vec3(grain), vec3(0.62), uFlatMix);
         if (uOutline > 0.5) {
           vec3 cell = vWorldPos / vec3(uStepXZ, uStepY, uStepXZ);
           vec3 f = abs(fract(cell) - 0.5);
@@ -156,8 +175,9 @@ export function createVoxelChunkMaterial(
 
         float nDotL = max(0.0, dot(vNormal, normalize(uSunDir)));
         float hemiFactor = vNormal.y * 0.5 + 0.5;
-        vec3 ambient = mix(uHemiGround, uHemiSky, hemiFactor) * 0.58;
-        vec3 lit = albedo * (ambient + uSunColor * nDotL * 0.78) * vAo;
+        vec3 ambient = mix(uHemiGround, uHemiSky, hemiFactor) * 0.62;
+        float shadowMask = getShadowMask();
+        vec3 lit = albedo * (ambient + uSunColor * nDotL * 0.62 * shadowMask) * mix(vAo, 1.0, uFlatMix);
 
         float fogFactor = smoothstep(uFogNear, uFogFar, vViewDist);
         vec3 finalCol = mix(lit, uFogColor, fogFactor);
@@ -200,10 +220,13 @@ export class ChunkMeshManager {
   private worker: Worker | null = null;
   private nextJobId = 1;
   private readonly chunkOriginY: number;
+  /** Chunk keys inside the Base Camp terrace zone (mobile gets 2wu hill steps there). */
+  private readonly terraceChunkKeys: ReadonlySet<number> | null;
 
-  constructor(grid: VoxelGrid, profile: QualityProfile) {
+  constructor(grid: VoxelGrid, profile: QualityProfile, terraceChunkKeys: ReadonlySet<number> | null = null) {
     this.grid = grid;
     this.profile = profile;
+    this.terraceChunkKeys = terraceChunkKeys;
     this.chunkOriginY = ROAD_Y + grid.voxelZBaseWu * WORLD_SCALE;
     const mat = createVoxelChunkMaterial(grid.voxelXYSizeWu, grid.voxelZSizeWu);
     this.material = mat.material;
@@ -293,6 +316,7 @@ export class ChunkMeshManager {
       existing.lod = output.lod;
     } else {
       const mesh = new THREE.Mesh(geometry, this.material);
+      mesh.receiveShadow = true;
       mesh.position.set(
         toSceneX(output.chunkX * CHUNK_SIZE * this.grid.voxelXYSizeWu),
         this.chunkOriginY,
@@ -317,6 +341,8 @@ export class ChunkMeshManager {
     this.grid.dirtyChunks.delete(key);
 
     const overlays = this.grid.overlays.get(key);
+    const debugMagenta =
+      typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('magenta');
     const input = extractChunkInput(
       this.grid.heights,
       this.grid.materials,
@@ -328,6 +354,7 @@ export class ChunkMeshManager {
       lod,
       overlays,
       this.grid.deckLevels,
+      debugMagenta,
     );
     const cubeVoxel = this.grid.voxelXYSizeWu === this.grid.voxelZSizeWu;
     input.cubePalette = cubeVoxel;
@@ -342,9 +369,22 @@ export class ChunkMeshManager {
       input.crispOnly = true;
       // Offroad hills render as coarse blocks (visual only); the road corridor
       // stays at full resolution. LOD 1 doubles both hill dimensions.
+      // Mobile renders Base Camp terrace chunks at 2wu steps (4 levels) so
+      // their 2wu risers stay true; neighbours keep the profile steps and
+      // border skirts span to the neighbour's rendered top (no seam crack).
       const lodFactor = lod === 1 ? 2 : 1;
+      const effBaseLevels = (k: number): number =>
+        this.profile.tier === 'mobile-low' && this.terraceChunkKeys?.has(k)
+          ? 4
+          : this.profile.hillVoxelStepLevels;
       input.hillStepCols = this.profile.hillVoxelStepCols * lodFactor;
-      input.hillStepLevels = this.profile.hillVoxelStepLevels * lodFactor;
+      input.hillStepLevels = effBaseLevels(key) * lodFactor;
+      const eastKey = chX + 1 < this.grid.chunksX ? key + 1 : -1;
+      const southKey = (chY + 1) * this.grid.chunksX + chX;
+      input.borderHillLevels = {
+        east: eastKey >= 0 ? effBaseLevels(eastKey) * lodFactor : undefined,
+        south: southKey < this.grid.chunksX * this.grid.chunksY ? effBaseLevels(southKey) * lodFactor : undefined,
+      };
     }
 
     if (this.worker && !sync) {

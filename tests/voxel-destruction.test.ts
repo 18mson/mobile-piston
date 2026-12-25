@@ -4,7 +4,9 @@ import { getCar } from '../src/game/data/cars';
 import { stepRacer } from '../src/game/physics';
 import { MOBILE_LOW_PROFILE } from '../src/game/render3d/qualityProfile';
 import { VoxelDebrisPool } from '../src/game/render3d/debris';
-import { PELABUHAN } from '../src/game/track/pelabuhan';
+import { getTrack } from '../src/game/track/tracks';
+
+const PELABUHAN = getTrack('voxel-ascent');
 import { pointAtDistance } from '../src/game/track/geometry';
 import type { PlayerInput, RacerState } from '../src/game/types';
 import {

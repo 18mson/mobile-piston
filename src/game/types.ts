@@ -14,9 +14,9 @@ export type CarId =
   | 'finn'
   | 'shu'
   | 'king';
-export type BuiltinTrackId = 'lereng-kopi' | 'pelabuhan' | 'rimba-lumpur' | 'touge-haruna' | 'pulau-pantai';
-export type TrackId = BuiltinTrackId;
-export type TrackTheme = 'coast' | 'highland' | 'wetland' | 'mountain';
+/** The game ships exactly one builtin map: Crownline Mountain. */
+export type TrackId = 'voxel-ascent';
+export type TrackTheme = 'mountain';
 /** Road surfaces other than asphalt. Puddles can sit on top of dirt (mud puddles). */
 export type SurfaceKind = 'dirt' | 'puddle';
 export type TireId = 'standard' | 'grip' | 'rain' | 'terrain';
@@ -208,6 +208,14 @@ export interface SurfaceZone {
   halfWidth: number;
 }
 
+export interface TrackTransition {
+  id: string;
+  kind: 'ramp' | 'drop' | 'bridge';
+  startS: number;
+  endS: number;
+  landingQuality: 'forgiving' | 'technical';
+}
+
 export interface BoostPad {
   distance: number;
   lateral: number;
@@ -246,6 +254,8 @@ export interface Track {
   boostPads: BoostPad[];
   /** Dirt sections and puddles on the road (absent on tracks that are pure asphalt) */
   surfaces?: SurfaceZone[];
+  /** Route-owned vertical gameplay sections, preserved through the legacy Track adapter. */
+  transitions?: TrackTransition[];
   gridSlots: { distance: number; lateral: number }[];
   attract: { fraction: number; offsetX: number; offsetY: number };
   light: { color: string; alpha: number } | null;
@@ -278,6 +288,7 @@ export interface RacerState {
   vz?: number;
   /** True while the car is airborne off a ramp or drop. */
   airborne?: boolean;
+  landingQuality?: 'clean' | 'rough' | 'failed';
   angle: number;
   vx: number;
   vy: number;
@@ -372,6 +383,10 @@ export interface RaceSnapshot {
   playerAngle?: number;
   playerX?: number;
   playerY?: number;
+  playerZ?: number;
+  playerVz?: number;
+  airborne?: boolean;
+  landingQuality?: 'clean' | 'rough' | 'failed';
   racers: {
     id: string;
     number: number;
@@ -418,9 +433,10 @@ export interface RaceResults {
   stats?: RaceStats;
   weather?: WeatherMode;
   tire?: TireId;
+  /** Split times for each course sector, in route order. */
+  sectorTimesMs?: number[];
 }
 
-export type SavedCameraMode = 'top' | 'chase' | 'cockpit';
 export type DrivingLineMode = 'off' | 'brake' | 'full';
 export type LapCount = 3 | 4 | 5;
 
@@ -433,10 +449,8 @@ export interface CarColorOption {
 export interface SaveData {
   version: 2;
   selectedCarId: CarId;
-  selectedTrackId: TrackId;
   bestLapMs: Partial<Record<string, number>>;
   audioMuted: boolean;
-  cameraMode?: SavedCameraMode;
   drivingLineMode?: DrivingLineMode;
   selectedColors?: Partial<Record<CarId, number>>;
   selectedLaps?: LapCount;
@@ -448,6 +462,11 @@ export interface SaveData {
   cosmetics?: Partial<Record<CarId, CarCosmetics>>;
   accessories?: Partial<Record<CarId, Partial<Record<AccessorySlot, string>>>>;
   carUsage?: Partial<Record<CarId, CarUsage>>;
+  courseProgression?: {
+    completedRoutes: string[];
+    bestTotalMs: Partial<Record<string, number>>;
+    bestSectorMs: Partial<Record<string, number>>;
+  };
 }
 
 export interface HudUpdate {

@@ -10,7 +10,6 @@ import {
   type OptimalRacingLine,
 } from '../racingLine';
 import { ROAD_Y, WORLD_SCALE, toSceneX, toSceneZ } from './constants';
-import type { CameraMode } from './cameraRig';
 
 const VERTEX_SHADER = /* glsl */ `
   attribute float aS;
@@ -131,7 +130,6 @@ export interface ForzaRacingLineController {
     playerY: number,
     playerAngle: number,
     playerSpeed: number,
-    cameraMode: CameraMode,
     visible: boolean,
   ) => void;
 }
@@ -268,7 +266,6 @@ export function createForzaRacingLine(track: Track, grid?: VoxelGrid): ForzaRaci
     playerY: number,
     playerAngle: number,
     playerSpeed: number,
-    cameraMode: CameraMode,
     visible: boolean,
   ) => {
     if (!visible || modeValue === 'off') {
@@ -299,7 +296,8 @@ export function createForzaRacingLine(track: Track, grid?: VoxelGrid): ForzaRaci
     uniforms.uPlayerSpeed.value = smoothedSpeed;
     // Lookahead scales with speed: ~1.8s of travel, clamped to [45, 150] world units
     uniforms.uLookAhead.value = THREE.MathUtils.clamp(smoothedSpeed * 0.75 + 45, 45, 150);
-    uniforms.uWidthScale.value = cameraMode === 'top' ? 1.18 : cameraMode === 'cockpit' ? 0.76 : 1.0;
+    // Top-down framing constant (the only gameplay camera).
+    uniforms.uWidthScale.value = 1.18;
   };
 
   return { mesh, line, setConfig, setMode, update };

@@ -3,7 +3,7 @@ import { WeatherTimeline, type WeatherConfig } from './weather';
 import type { DrivingLineMode } from './racingLine';
 import { getCar } from './data/cars';
 import { RaceSim, type RaceParticipant } from './race';
-import { Renderer3D, type CameraMode } from './render3d/renderer3d';
+import { Renderer3D } from './render3d/renderer3d';
 import type { GarageFocus } from './render3d/garageRoom';
 import { InputManager } from './input';
 import { GameAudio } from './audio';
@@ -16,6 +16,9 @@ import { FLAG_ROAD, type VoxelGrid } from './voxel/grid';
 import { MAT_ASPHALT, MAT_DIRT } from './voxel/materials';
 import type { CheckpointGate } from './voxel/nav';
 import { VoxelWorldQuery } from './voxel/voxelWorldQuery';
+import type { CourseRoute, VoxelCourse } from './course/courseTypes';
+import { courseRouteToVoxelWorld } from './course/courseTrackAdapter';
+import { getVoxelAscentRoute, VOXEL_ASCENT } from './course/voxelAscent';
 
 export interface NetTransport {
   sendInput(seq: number, input: PlayerInput, inputs?: SequencedInput[]): void;
@@ -31,7 +34,6 @@ export interface EngineCallbacks {
   onPause: () => void;
   onExitExplore?: () => void;
   onError: (message: string) => void;
-  onCameraChange?: (mode: CameraMode) => void;
 }
 
 const FIXED_STEP = 1 / 120;
@@ -66,7 +68,7 @@ export class GameEngine {
   private netInputTimer = 0;
   private lastSentInput: PlayerInput | null = null;
   private onlineWeather = new WeatherTimeline({ mode: 'clear', seed: 1 });
-  private drivingLineMode: DrivingLineMode = 'full';
+  private drivingLineMode: DrivingLineMode = 'off';
   private customGates: CheckpointGate[] | null = null;
   private prevGateIndex = -1;
   private ambientCallCount = 0;
@@ -198,6 +200,40 @@ export class GameEngine {
     }
   }
 
+  /**
+   * Loads a new course through the course boundary while keeping the legacy
+   * Track-based renderer and simulation contract intact during migration.
+   */
+  setCourse(course: VoxelCourse, route: CourseRoute): void {
+    if (this.destroyed) return;
+    const world = courseRouteToVoxelWorld(course, route);
+    this.track = world.track;
+    this.customGates = world.gates;
+    this.race = null;
+    this.mode = 'attract';
+    this.accumulator = 0;
+    this.input.clearTouch();
+    this.input.clearKeys();
+    this.renderer.dispose();
+    this.renderer = new Renderer3D(this.canvas, world.track, world.grid, world.gates, course);
+    this.renderer.setReducedMotion(this.reducedMotion);
+    this.renderer.setDrivingLineMode(this.drivingLineMode);
+    this.renderer.setDebugFreeFly(this.debugFreeFly);
+    this.renderer.setDebugRouteOverlay(this.debugRouteOverlay);
+  }
+
+  /** Starts the course through the same simulation loop used by legacy races. */
+  startCourseRace(
+    course: VoxelCourse,
+    route: CourseRoute,
+    carId: CarId,
+    playerPalette?: CarPalette,
+    tire: TireId = 'standard',
+  ): void {
+    this.setCourse(course, route);
+    this.startRace(carId, null, playerPalette, 1, tire, { mode: 'clear', seed: 1 }, 'classic', route.sectors.length);
+  }
+
   enterEditor(track: Track, voxelGrid: VoxelGrid, gates: CheckpointGate[]): void {
     if (this.destroyed) return;
     this.setTrack(track, voxelGrid, gates);
@@ -273,12 +309,6 @@ export class GameEngine {
     this.emitSnapshot();
   }
 
-  cycleCamera(): CameraMode {
-    const next = this.renderer.cycleCamera();
-    this.callbacks.onCameraChange?.(next);
-    return next;
-  }
-
   setTouchControl(action: 'left' | 'right' | 'brake' | 'nitro' | 'fire' | 'cycle', pressed: boolean): void {
     this.input.setTouch(action, pressed);
     if (pressed) void this.audio.unlock();
@@ -291,12 +321,12 @@ export class GameEngine {
   startRace(
     carId: CarId,
     previousBestLapMs: number | null,
-    cameraMode?: CameraMode,
     playerPalette?: CarPalette,
     totalLaps?: number,
     tire: TireId = 'standard',
     weather?: WeatherConfig,
     rulesMode: RaceRulesMode = 'classic',
+    courseSectorCount = 0,
   ): void {
     if (this.destroyed) return;
     void this.audio.unlock();
@@ -308,10 +338,10 @@ export class GameEngine {
       this.renderer.voxelWorld.grid,
       this.customGates ?? undefined,
     );
-    this.race = new RaceSim(voxelWorld, carId, { playerPalette, totalLaps, playerTire: tire, weather, rulesMode });
+    this.race = new RaceSim(voxelWorld, carId, { playerPalette, totalLaps, playerTire: tire, weather, rulesMode, courseSectorCount });
     this.applyDebugRaceFlags();
     this.renderer.setWeather(this.race.currentWeather.rain, this.race.currentWeather.wetness);
-    this.renderer.setRacers(this.race.racers, cameraMode);
+    this.renderer.setRacers(this.race.racers);
     this.renderer.resetMarks();
     this.renderer.clearArcade();
     this.mode = 'countdown';
@@ -326,7 +356,7 @@ export class GameEngine {
     this.emitSnapshot();
   }
 
-  startExplore(cameraMode?: CameraMode): void {
+  startExplore(): void {
     if (this.destroyed) return;
     void this.audio.unlock();
     const lead = this.renderer.getAttractLeadState(this.visualTime);
@@ -344,7 +374,7 @@ export class GameEngine {
     });
     this.applyDebugRaceFlags();
     this.renderer.setWeather(0, 0);
-    this.renderer.setRacers(this.race.racers, cameraMode, true);
+    this.renderer.setRacers(this.race.racers, true);
     this.renderer.resetMarks();
     this.renderer.clearArcade();
     this.mode = 'explore';
@@ -361,7 +391,6 @@ export class GameEngine {
     participants: RaceParticipant[],
     localPlayerId: string,
     client: NetTransport,
-    cameraMode?: CameraMode,
     totalLaps?: number,
     isSpectator = false,
     weather?: WeatherConfig,
@@ -383,7 +412,9 @@ export class GameEngine {
       isSpectator ? '__spectator__' : localPlayerId,
       totalLaps,
       isSpectator,
-      undefined,
+      this.track.id === 'voxel-ascent'
+        ? courseRouteToVoxelWorld(VOXEL_ASCENT, getVoxelAscentRoute('main-ascent'))
+        : undefined,
       weather,
     );
     this.netClient = client;
@@ -392,7 +423,7 @@ export class GameEngine {
     this.onlineWeather = new WeatherTimeline(weather ?? { mode: 'clear', seed: 1 });
     const initialWeather = this.onlineWeather.at(0);
     this.renderer.setWeather(initialWeather.rain, initialWeather.wetness);
-    this.renderer.setRacers(this.race.racers, cameraMode, false);
+    this.renderer.setRacers(this.race.racers, false);
     this.renderer.resetMarks();
     this.raceStats.reset();
     this.mode = 'online';
@@ -654,10 +685,6 @@ export class GameEngine {
     return true;
   }
 
-  debugSetCameraMode(mode: CameraMode): void {
-    this.renderer.setCameraMode(mode);
-  }
-
   debugSetReferenceOverlay(enabled: boolean, opacity: number): void {
     this.renderer.setDebugReferenceOverlay(enabled, opacity);
   }
@@ -827,14 +854,12 @@ export class GameEngine {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleWindowBlur);
-    document.addEventListener('visibilitychange', this.handleVisibility);
   }
 
   private detachWindowListeners(): void {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleWindowBlur);
-    document.removeEventListener('visibilitychange', this.handleVisibility);
   }
 
   private handleKeyDown = (event: KeyboardEvent): void => {
@@ -849,20 +874,12 @@ export class GameEngine {
       'Space',
       'Escape',
       'KeyP',
-      'KeyV',
       'KeyR',
     ];
     const isDriving =
       this.mode === 'racing' || this.mode === 'countdown' || this.mode === 'explore' || this.mode === 'online';
     if (gameKeys.includes(event.code) && isDriving) {
       event.preventDefault();
-    }
-    if (event.code === 'KeyV' && isDriving) {
-      if (!event.repeat) {
-        const next = this.renderer.cycleCamera();
-        this.callbacks.onCameraChange?.(next);
-      }
-      return;
     }
     if (event.code === 'KeyR' && (this.mode === 'racing' || this.mode === 'countdown' || this.mode === 'explore')) {
       if (!event.repeat) this.resetCar();
@@ -887,16 +904,11 @@ export class GameEngine {
     this.input.setKey(event.code, false);
   };
 
+  // Losing focus must not pause the game (by design); only drop held inputs
+  // so keys released while unfocused do not stick when focus returns.
   private handleWindowBlur = (): void => {
     this.input.clearKeys();
     this.input.clearTouch();
-    if (this.mode === 'racing' || this.mode === 'countdown') this.pause();
-  };
-
-  private handleVisibility = (): void => {
-    if (document.hidden && (this.mode === 'racing' || this.mode === 'countdown')) {
-      this.pause();
-    }
   };
 
   private frame = (now: number): void => {
@@ -908,10 +920,6 @@ export class GameEngine {
       this.input.update(frameDt);
       if (this.input.consumePauseRequest()) {
         if (this.mode === 'racing' || this.mode === 'countdown') this.pause();
-      }
-      if (this.input.consumeCameraRequest() && (this.mode === 'racing' || this.mode === 'countdown' || this.mode === 'explore' || this.mode === 'online')) {
-        const next = this.renderer.cycleCamera();
-        this.callbacks.onCameraChange?.(next);
       }
       if (this.input.consumeResetRequest() && (this.mode === 'racing' || this.mode === 'countdown' || this.mode === 'explore')) {
         this.resetCar();

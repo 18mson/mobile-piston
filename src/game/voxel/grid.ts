@@ -31,6 +31,8 @@ export type VoxelPropKind =
   | 'pit-garage'
   | 'truss-bridge'
   | 'concrete-bridge'
+  | 'wooden-bridge'
+  | 'fence'
   | 'rock';
 
 export interface VoxelPropPlacement {

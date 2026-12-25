@@ -20,9 +20,6 @@ export class InputManager {
   private gamepadNitro = false;
   private gamepadPause = false;
   private prevGamepadPause = false;
-  private gamepadCamera = false;
-  private prevGamepadCamera = false;
-  private cameraRequested = false;
   private resetRequested = false;
   private fireRequested = false;
   private cycleRequested = false;
@@ -88,12 +85,6 @@ export class InputManager {
     return true;
   }
 
-  consumeCameraRequest(): boolean {
-    if (!this.cameraRequested) return false;
-    this.cameraRequested = false;
-    return true;
-  }
-
   consumeResetRequest(): boolean {
     if (!this.resetRequested) return false;
     this.resetRequested = false;
@@ -107,7 +98,6 @@ export class InputManager {
     this.gamepadBrake = false;
     this.gamepadNitro = false;
     this.gamepadPause = false;
-    this.gamepadCamera = false;
     this.gamepadReset = false;
 
     if (pad) {
@@ -120,18 +110,15 @@ export class InputManager {
       this.gamepadBrake = Boolean(pad.buttons[6]?.pressed || pad.buttons[1]?.pressed);
       this.gamepadNitro = Boolean(pad.buttons[7]?.pressed || pad.buttons[0]?.pressed);
       this.gamepadPause = Boolean(pad.buttons[9]?.pressed);
-      this.gamepadCamera = Boolean(pad.buttons[3]?.pressed);
       this.gamepadReset = Boolean(pad.buttons[8]?.pressed || pad.buttons[12]?.pressed);
       if (padSteer !== 0 || this.gamepadBrake || this.gamepadNitro) this.lastSource = 'gamepad';
       if (this.gamepadPause && !this.prevGamepadPause) this.pauseRequested = true;
-      if (this.gamepadCamera && !this.prevGamepadCamera) this.cameraRequested = true;
       if (this.gamepadReset && !this.prevGamepadReset) this.resetRequested = true;
       const gpFire = Boolean(pad.buttons[2]?.pressed || pad.buttons[5]?.pressed);
       const gpCycle = Boolean(pad.buttons[4]?.pressed);
       if (gpFire && !this.prevGamepadFire) this.fireRequested = true;
       if (gpCycle && !this.prevGamepadCycle) this.cycleRequested = true;
       this.prevGamepadPause = this.gamepadPause;
-      this.prevGamepadCamera = this.gamepadCamera;
       this.prevGamepadReset = this.gamepadReset;
       this.prevGamepadFire = gpFire;
       this.prevGamepadCycle = gpCycle;
@@ -139,7 +126,6 @@ export class InputManager {
     } else {
       this.gamepadSteer = 0;
       this.prevGamepadPause = false;
-      this.prevGamepadCamera = false;
       this.prevGamepadReset = false;
       this.prevGamepadFire = false;
       this.prevGamepadCycle = false;

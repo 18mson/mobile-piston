@@ -284,6 +284,52 @@ export function createTireStackGeometry(voxelSize = 0.16): THREE.BufferGeometry 
   return buildMicroVoxelGeometry(grid, voxelSize);
 }
 
+/**
+ * Builds a blocky grass tuft: a small cross of tapered blades in three
+ * greens (5x6x5 micro-voxels). Replaces the smooth cone tufts.
+ */
+export function createGrassTuftGeometry(voxelSize = 0.22): THREE.BufferGeometry {
+  const grid = createMicroGrid(5, 6, 5, ['#57b93a', '#79cc52', '#3f9e2f', '#a8c256']);
+  const blades: Array<[number, number, number]> = [
+    [1, 1, 4], [3, 1, 5], [2, 3, 6], [1, 3, 3], [3, 3, 4], [2, 1, 3],
+  ];
+  for (const [bx, bz, bh] of blades) {
+    for (let y = 0; y < bh; y += 1) {
+      setMicroVoxel(grid, bx, y, bz, y >= bh - 1 ? 4 : (y % 2 === 0 ? 1 : 2));
+    }
+  }
+  return buildMicroVoxelGeometry(grid, voxelSize);
+}
+
+/**
+ * Builds a chunky voxel boulder (6x4x6 micro-voxels, tapered stack with
+ * cut corners) in three grey shades.
+ */
+export function createRockGeometry(voxelSize = 0.34): THREE.BufferGeometry {
+  const grid = createMicroGrid(6, 4, 6, ['#767e86', '#8a9299', '#9aa2a9']);
+  fillMicroBox(grid, 1, 0, 1, 4, 0, 4, 1);
+  fillMicroBox(grid, 1, 1, 1, 4, 1, 4, 2);
+  fillMicroBox(grid, 2, 2, 2, 3, 2, 3, 3);
+  fillMicroBox(grid, 2, 3, 2, 3, 3, 3, 3);
+  return buildMicroVoxelGeometry(grid, voxelSize);
+}
+
+/**
+ * Builds one run of ranch fence (posts + two rails) as a micro-voxel strip.
+ * Local +X is the run direction; length is 30 voxels, height 5 voxels.
+ */
+export function createFenceGeometry(voxelSize = 0.25): THREE.BufferGeometry {
+  const grid = createMicroGrid(30, 5, 2, ['#7a5230', '#96703f', '#5d3d22']);
+  for (let x = 0; x < 30; x += 1) {
+    if (x % 5 === 0 || x === 29) {
+      fillMicroBox(grid, x, 0, 0, x, 4, 1, 1);
+    }
+  }
+  fillMicroBox(grid, 0, 3, 0, 29, 3, 0, 2);
+  fillMicroBox(grid, 0, 1, 1, 29, 1, 1, 2);
+  return buildMicroVoxelGeometry(grid, voxelSize);
+}
+
 /** Builds a wooden crate with corner frame trim (8x7x8). */
 export function createCrateGeometry(voxelSize = 0.2): THREE.BufferGeometry {
   const grid = createMicroGrid(8, 7, 8, ['#9a6d43', '#6e4928', '#b88b5b']);
@@ -301,7 +347,7 @@ export function createCrateGeometry(voxelSize = 0.2): THREE.BufferGeometry {
 
 /** Builds a multi-voxel tree trunk and leafy canopy (11x16x11). */
 export function createVoxelTreeGeometry(conifer: boolean, voxelSize = 0.24): THREE.BufferGeometry {
-  const grid = createMicroGrid(11, 16, 11, ['#5b3d26', '#2e6939', '#3c8447', '#4ea057']);
+  const grid = createMicroGrid(11, 16, 11, ['#5b3d26', '#3f9e2f', '#57b93a', '#79cc52']);
   // Trunk
   fillMicroBox(grid, 4, 0, 4, 6, 6, 6, 1);
 
@@ -340,7 +386,7 @@ export function createVoxelTreeGeometry(conifer: boolean, voxelSize = 0.24): THR
  * on M/L grids), so the silhouette reads as big toy blocks like the terrain.
  */
 export function createBlockyTreeGeometry(conifer: boolean, blockSize = 1): THREE.BufferGeometry {
-  const grid = createMicroGrid(3, 5, 3, ['#6b4429', '#2f7a3d', '#57a24b', '#74bd5f']);
+  const grid = createMicroGrid(3, 5, 3, ['#6b4429', '#3f9e2f', '#57b93a', '#79cc52']);
   fillMicroBox(grid, 1, 0, 1, 1, 1, 1, 1);
   if (conifer) {
     fillMicroBox(grid, 0, 2, 0, 2, 2, 2, 2);

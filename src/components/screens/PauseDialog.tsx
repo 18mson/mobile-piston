@@ -51,8 +51,8 @@ export default function PauseDialog({
         onResume();
       }}
     >
-      <p className="eyebrow">Balapan dihentikan sementara</p>
-      <h2 id="pause-heading">Jeda</h2>
+      <p className="eyebrow">Summit Sprint dihentikan sementara</p>
+      <h2 id="pause-heading">Jeda pendakian</h2>
       <p className="dialog-lead">Mobil berhenti, waktu juga berhenti.</p>
 
       <div className="pause-actions">
@@ -60,7 +60,7 @@ export default function PauseDialog({
           Lanjut
         </button>
         <button className="btn" type="button" onClick={onRestart} data-nav>
-          Ulangi balapan
+           Ulangi pendakian
         </button>
         <button className="btn" type="button" onClick={onGarage} data-nav>
           Ganti mobil
@@ -75,7 +75,7 @@ export default function PauseDialog({
           Suara: {muted ? 'mati' : 'nyala'}
         </button>
         <button className="btn btn-quiet" type="button" onClick={onCycleDrivingLine} data-nav>
-          Garis balap: {DRIVING_LINE_LABELS[drivingLineMode]}
+           Panduan jalur: {DRIVING_LINE_LABELS[drivingLineMode]}
         </button>
       </div>
     </dialog>

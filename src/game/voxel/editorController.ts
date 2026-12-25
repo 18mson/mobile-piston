@@ -1,4 +1,5 @@
 import type { Track, TrackId } from '../types';
+import { nearestOnTrack } from '../track/geometry';
 import { clamp } from '../utils';
 import { ROAD_HEIGHT_WU, VOXEL_XY_SIZE, heightWuToLevel, levelToHeightWu } from './constants';
 import { createStarterWorkspace, encodeCustomTrackEntry, type CustomTrackEntry } from './customTrack';
@@ -96,8 +97,8 @@ export class VoxelEditorController {
     this.bestMs = meta?.bestMs ?? null;
   }
 
-  static createBlank(template: 'oval' | TrackId = 'oval', name = 'SIRKUIT KUSTOM'): VoxelEditorController {
-    const ws = createStarterWorkspace(template);
+  static createBlank(name = 'SIRKUIT KUSTOM'): VoxelEditorController {
+    const ws = createStarterWorkspace();
     return new VoxelEditorController(ws.track, ws.grid, ws.gates, {
       name,
       baseTrackId: ws.track.id,
@@ -274,9 +275,14 @@ export class VoxelEditorController {
       }
     }
 
-    const tx = Math.cos(yaw);
-    const ty = Math.sin(yaw);
-    const prev = this.gates[this.gates.length - 1];
+    // Anchor the gate to the nearest road point so its progress `s` and
+    // orientation follow the route (appending after the finish gate with a
+    // distance-chained `s` breaks sprint tracks, where the clicked point is
+    // usually near the start).
+    const hit = nearestOnTrack(this.track, wx, wy, this.grid.getHeightAtWorld(wx, wy));
+    const useHitTangent = Math.abs(yaw) < 1e-9 || hit.distance <= this.track.width;
+    const tx = useHitTangent ? hit.tx : Math.cos(yaw);
+    const ty = useHitTangent ? hit.ty : Math.sin(yaw);
     const nextGate: CheckpointGate = {
       index: this.gates.length,
       x: wx,
@@ -286,9 +292,17 @@ export class VoxelEditorController {
       nx: -ty,
       ny: tx,
       halfWidth: this.track.width * 0.5 + this.track.shoulder,
-      s: prev ? prev.s + Math.hypot(wx - prev.x, wy - prev.y) : 0,
+      s: hit.s,
     };
-    this.gates.push(nextGate);
+    // Insert in progress order, keeping the start gate fixed at index 0.
+    let insertAt = this.gates.length;
+    for (let i = 1; i < this.gates.length; i += 1) {
+      if (this.gates[i].s > hit.s) {
+        insertAt = i;
+        break;
+      }
+    }
+    this.gates.splice(insertAt, 0, nextGate);
     this.reindexGates();
     return true;
   }

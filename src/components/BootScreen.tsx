@@ -7,8 +7,8 @@ export function BootScreen({ progress }: { progress: { done: number; total: numb
   return (
     <div className="boot-screen" role="status" aria-live="polite">
       <div className="boot-mark" aria-hidden="true">
-        <span>MOBILE</span>
-        <strong>PISTON</strong>
+        <span>VOXEL</span>
+        <strong>RACE</strong>
       </div>
       <p className="boot-status">
         {progress

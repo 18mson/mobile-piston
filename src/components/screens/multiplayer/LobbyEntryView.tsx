@@ -82,14 +82,14 @@ export default function LobbyEntryView({
       </div>
 
       <div className="panel mp-card">
-        <span className="label">Buat atau Gabung Room</span>
+        <span className="label">Buat atau gabung race room</span>
         <button
           className="btn btn-primary"
           type="button"
           disabled={!isConnected}
           onClick={onCreateRoom}
         >
-          Buat Room Baru
+          Buat race room
         </button>
 
         <div className="mp-divider">atau gabung dengan kode</div>
@@ -116,7 +116,7 @@ export default function LobbyEntryView({
 
       <div className="panel mp-card mp-public-rooms">
         <div className="mp-public-header">
-          <span className="label">Room Aktif ({publicRooms.length})</span>
+            <span className="label">Race room aktif ({publicRooms.length})</span>
           {onRefreshRooms && (
             <button className="btn btn-small btn-quiet" type="button" onClick={onRefreshRooms} disabled={roomsLoading}>
               {roomsLoading ? 'Memuat...' : 'Muat ulang'}
@@ -140,7 +140,7 @@ export default function LobbyEntryView({
                       </span>
                     </strong>
                     <small>
-                      {getTrack(item.trackId).name} · {getTrack(item.trackId).sprint ? 'sprint' : `${item.totalLaps} putaran`} · {item.playerCount}/{item.maxPlayers} pemain
+                       {getTrack(item.trackId).name} · {getTrack(item.trackId).sprint ? 'sprint' : `${item.totalLaps} lap`} · {item.playerCount}/{item.maxPlayers} pembalap
                     </small>
                   </div>
                   <button

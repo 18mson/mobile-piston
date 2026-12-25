@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { LERENG_KOPI } from '../src/game/track/lerengKopi';
+import { getTrack } from '../src/game/track/tracks';
+import { courseRouteToVoxelWorld } from '../src/game/course/courseTrackAdapter';
+import { getVoxelAscentRoute, VOXEL_ASCENT } from '../src/game/course/voxelAscent';
+
+const LERENG_KOPI = getTrack('voxel-ascent');
 import { RaceSim } from '../src/game/race';
 import { computeAiInput } from '../src/game/ai';
 import { resolveRacerCollisions } from '../src/game/physics';
 
 function autopilotRace(car: 'mcqueen' | 'doc' | 'mater' | 'chick' = 'mater') {
-  const race = new RaceSim(LERENG_KOPI, car);
+  const world = courseRouteToVoxelWorld(VOXEL_ASCENT, getVoxelAscentRoute('main-ascent'));
+  const race = new RaceSim(world, car);
   let steps = 0;
   while (!race.playerFinished && steps < 120 * 160) {
-    const input = computeAiInput(race.player, race.racers, LERENG_KOPI, race.elapsed);
+    const input = computeAiInput(race.player, race.racers, world, race.elapsed);
     race.update(1 / 120, input);
     steps += 1;
   }
@@ -16,10 +21,10 @@ function autopilotRace(car: 'mcqueen' | 'doc' | 'mater' | 'chick' = 'mater') {
 }
 
 describe('race outcomes', () => {
-  it('records exactly three timed laps and a real finish order', () => {
+  it('records exactly one timed sprint run and a real finish order', () => {
     const { race } = autopilotRace('chick');
     expect(race.playerFinished).toBe(true);
-    expect(race.player.lapTimes).toHaveLength(3);
+    expect(race.player.lapTimes).toHaveLength(1);
     expect(race.player.bestLapMs).toBe(Math.min(...race.player.lapTimes));
     expect(race.player.finishTime).not.toBeNull();
     race.completeRace();

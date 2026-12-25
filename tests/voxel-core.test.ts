@@ -1,12 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { LERENG_KOPI } from '../src/game/track/lerengKopi';
-import { PELABUHAN } from '../src/game/track/pelabuhan';
-import { RIMBA_LUMPUR } from '../src/game/track/rimbaLumpur';
-import { TOUGE_HARUNA } from '../src/game/track/tougeHaruna';
+import { getTrack } from '../src/game/track/tracks';
+
+const CROWNLINE = getTrack('voxel-ascent');
 import { surfaceAt as splineSurfaceAt, pointAtDistance } from '../src/game/track/geometry';
 import { VOXEL_XY_SIZE } from '../src/game/voxel/constants';
 import { voxelizeTrack } from '../src/game/voxel/gen';
-import { MAT_ASPHALT, MAT_BOOST, MAT_CONCRETE, MAT_SEA } from '../src/game/voxel/materials';
+import { MAT_ASPHALT, MAT_BOOST, MAT_CONCRETE, MAT_POND, MAT_ROAD_DIRT } from '../src/game/voxel/materials';
 import { VoxelGrid } from '../src/game/voxel/grid';
 import { deserializeVoxelGrid, serializeVoxelGrid } from '../src/game/voxel/serialize';
 import { VoxelWorldQuery } from '../src/game/voxel/voxelWorldQuery';
@@ -22,33 +21,34 @@ function arraysEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 describe('Fase 1 voxel core', () => {
-  const TRACKS = [LERENG_KOPI, PELABUHAN, RIMBA_LUMPUR, TOUGE_HARUNA];
+  const TRACKS = [CROWNLINE];
   const cachedGrids = new Map<string, VoxelGrid>();
 
   beforeAll(() => {
     for (const track of TRACKS) {
-      cachedGrids.set(track.id, voxelizeTrack(track, { wetness: 0.5 }));
+      cachedGrids.set(track.id, voxelizeTrack(track, { wetness: 0.5, openWorld: true }));
     }
   }, 15000);
 
-  it('voxelizes all 4 tracks within the < 30 MB memory budget', () => {
+  it('voxelizes Crownline within the < 30 MB memory budget', () => {
     for (const track of TRACKS) {
       const grid = cachedGrids.get(track.id)!;
       const mb = grid.memoryBytes() / (1024 * 1024);
       expect(mb).toBeLessThan(30);
       expect(grid.props.length).toBeGreaterThan(0);
 
-      // Road center at startPoint must be flat asphalt at z = 0
-      expect(grid.getHeightAtWorld(track.startPoint.x, track.startPoint.y)).toBe(0);
-      expect(grid.getMaterialAtWorld(track.startPoint.x, track.startPoint.y)).toBe(MAT_ASPHALT);
+      // Road center at startPoint is asphalt at the sprint sample elevation
+      const startSample = track.samples.find((s) => s.dist >= (track.startS ?? 0)) ?? track.samples[0];
+      expect(Math.abs(grid.getHeightAtWorld(track.startPoint.x, track.startPoint.y) - (startSample.z ?? 0))).toBeLessThan(1);
+      expect(grid.getMaterialAtWorld(track.startPoint.x, track.startPoint.y)).toBe(MAT_ROAD_DIRT);
     }
 
-    const coastal = cachedGrids.get('pelabuhan')!;
-    // North edge of Pelabuhan is sea
-    expect(coastal.getMaterialAtWorld(600, 120)).toBe(MAT_SEA);
+    // The carved river runs through the open-world grid as pond water
+    const crown = cachedGrids.get('voxel-ascent')!;
+    expect(crown.getMaterialAtWorld(1330, 1080)).toBe(MAT_POND);
   });
 
-  it('matches spline surfaceAt within 1 voxel tolerance across all 4 tracks', () => {
+  it('matches spline surfaceAt within 1 voxel tolerance on Crownline', () => {
     const wetness = 0.5;
     for (const track of TRACKS) {
       const grid = cachedGrids.get(track.id)!;
@@ -89,7 +89,7 @@ describe('Fase 1 voxel core', () => {
   });
 
   it('round-trips VoxelGrid through binary RLE serialization with strong compression', () => {
-    const base = cachedGrids.get('pelabuhan')!;
+    const base = cachedGrids.get('voxel-ascent')!;
     const encoded = serializeVoxelGrid(base);
     expect(encoded.byteLength).toBeLessThan(base.memoryBytes() * 0.35);
 
@@ -108,20 +108,22 @@ describe('Fase 1 voxel core', () => {
   });
 
   it('detects voxel boundary walls, raycasts, and runs RaceSim on VoxelWorldQuery', () => {
-    const world = new VoxelWorldQuery(PELABUHAN, cachedGrids.get('pelabuhan')!);
+    const world = new VoxelWorldQuery(CROWNLINE, cachedGrids.get('voxel-ascent')!);
+    const closedWorld = new VoxelWorldQuery(CROWNLINE, voxelizeTrack(CROWNLINE, { wetness: 0.5 }));
 
-    // Raycast downward onto road hits z = 0
-    const hitRoad = world.raycast(PELABUHAN.startPoint.x, PELABUHAN.startPoint.y, 10, 0, 0, -1, 20);
+    // Raycast downward onto the road hits its elevated sprint surface
+    const startH = closedWorld.grid.getHeightAtWorld(CROWNLINE.startPoint.x, CROWNLINE.startPoint.y);
+    const hitRoad = closedWorld.raycast(CROWNLINE.startPoint.x, CROWNLINE.startPoint.y, startH + 10, 0, 0, -1, 20);
     expect(hitRoad).not.toBeNull();
-    expect(hitRoad!.z).toBeCloseTo(0, 3);
+    expect(hitRoad!.z).toBeCloseTo(startH, 0);
     expect(hitRoad!.nz).toBe(1);
 
-    // Car pushed outside shoulder hits perimeter voxel wall
-    const roadPt = pointAtDistance(PELABUHAN, PELABUHAN.length * 0.1, PELABUHAN.width / 2 + PELABUHAN.shoulder + 2);
-    const boundary = world.queryBoundary(roadPt.x, roadPt.y, 0, 7.6);
+    // Car pushed outside the shoulder hits the perimeter voxel wall (closed grids only)
+    const roadPt = pointAtDistance(CROWNLINE, CROWNLINE.length * 0.1, CROWNLINE.width / 2 + CROWNLINE.shoulder + 2);
+    const boundary = closedWorld.queryBoundary(roadPt.x, roadPt.y, startH, 7.6);
     expect(boundary.contacts.length).toBeGreaterThan(0);
 
-    // Full AI race simulation on VoxelWorldQuery stays stable and completes 3 laps
+    // Full AI sprint simulation on the open VoxelWorldQuery stays stable and finishes
     const race = new RaceSim(world, 'mcqueen');
     let steps = 0;
     while (!race.playerFinished && steps < 120 * 150) {
@@ -130,7 +132,7 @@ describe('Fase 1 voxel core', () => {
       steps += 1;
     }
     expect(race.playerFinished).toBe(true);
-    expect(race.player.lapTimes).toHaveLength(3);
+    expect(race.player.lapTimes).toHaveLength(1);
     expect(VOXEL_XY_SIZE).toBe(2);
   });
 });

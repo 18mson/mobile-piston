@@ -2,9 +2,9 @@
 
 import type { RefObject } from 'react';
 import { CARS, getCarPalette } from '../../../game/data/cars';
-import { TRACK_ORDER, getTrack } from '../../../game/track/tracks';
+import { getTrack } from '../../../game/track/tracks';
 import { WEATHER_LABELS, WEATHER_MODES } from '../../../game/weather';
-import { type CarColorOption, type CarId, type CarSpec, type LapCount, type RoomStatePacket, type TrackId, type WeatherMode } from '../../../game/types';
+import { type CarColorOption, type CarId, type CarSpec, type LapCount, type RoomStatePacket, type WeatherMode } from '../../../game/types';
 import CarThumb from '../../CarThumb';
 import ColorSwatchPicker from '../../ColorSwatchPicker';
 import StatBars from '../../StatBars';
@@ -40,7 +40,6 @@ export default function LobbyRoomView({
   onSelectColor,
   onScrollCars,
   onSyncCarScroll,
-  onSelectTrack,
   onSelectWeather,
   onSelectLaps,
   onToggleReady,
@@ -72,7 +71,6 @@ export default function LobbyRoomView({
   onSelectColor: (colorIndex: number) => void;
   onScrollCars: (dir: -1 | 1) => void;
   onSyncCarScroll: () => void;
-  onSelectTrack: (trackId: TrackId) => void;
   onSelectWeather?: (weather: WeatherMode) => void;
   onSelectLaps?: (laps: LapCount) => void;
   onToggleReady: () => void;
@@ -204,25 +202,14 @@ export default function LobbyRoomView({
         <div className="mp-car-mini">
           <TrackPreview track={getTrack(room.trackId)} />
           <div className="mp-car-pills">
-            {[...TRACK_ORDER].map((tid) => (
-              <button
-                key={tid}
-                type="button"
-                className="btn btn-small"
-                disabled={!isHost}
-                data-active={room.trackId === tid}
-                onClick={() => onSelectTrack(tid)}
-              >
-                {getTrack(tid).name}
-              </button>
-            ))}
+            <span className="btn btn-small" data-active="true">{getTrack(room.trackId).name}</span>
           </div>
         </div>
 
         <div className="mp-race-options">
           <div className="mp-race-opt-group">
             <span className="label">Cuaca {isHost ? '(Host)' : '(Dipilih Host)'}</span>
-            <div className="lap-pills mp-weather-pills" role="group" aria-label="Pilihan cuaca lintasan">
+            <div className="lap-pills mp-weather-pills" role="group" aria-label="Pilihan cuaca course">
               {WEATHER_MODES.map((mode) => (
                 <button
                   key={mode}
@@ -242,7 +229,7 @@ export default function LobbyRoomView({
 
           {!getTrack(room.trackId).sprint && (
             <div className="mp-race-opt-group">
-              <span className="label">Putaran {isHost ? '(Host)' : '(Dipilih Host)'}</span>
+              <span className="label">Lap {isHost ? '(Host)' : '(Dipilih Host)'}</span>
               <div className="lap-pills" role="group" aria-label="Jumlah putaran">
                 {LAP_OPTIONS.map((laps) => (
                   <button
@@ -252,7 +239,7 @@ export default function LobbyRoomView({
                     disabled={!isHost}
                     data-active={roomLaps === laps}
                     aria-pressed={roomLaps === laps}
-                    aria-label={`${laps} Putaran`}
+                    aria-label={`${laps} lap`}
                     onClick={() => onSelectLaps?.(laps)}
                   >
                     {laps}
@@ -271,11 +258,11 @@ export default function LobbyRoomView({
               disabled={!allGuestsReady}
               onClick={onStartRace}
             >
-              {allGuestsReady ? 'Mulai Balapan' : 'Menunggu pemain lain siap...'}
+              {allGuestsReady ? 'Mulai race' : 'Menunggu pembalap lain siap...'}
             </button>
           ) : (
             <button className="btn btn-primary" type="button" onClick={onToggleReady}>
-              {meReady ? 'Batal Siap' : 'Siap Balapan'}
+              {meReady ? 'Batal siap' : 'Siap race'}
             </button>
           )}
         </div>

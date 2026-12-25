@@ -23,7 +23,7 @@ const server = http.createServer((req, res) => {
       'Content-Type': 'application/json',
       'Access-Control-Allow-Origin': '*',
     });
-    res.end(JSON.stringify({ status: 'ok', service: 'mobile-piston-ws', rooms: rooms.roomCount }));
+    res.end(JSON.stringify({ status: 'ok', service: 'voxel-race-ws', rooms: rooms.roomCount }));
     return;
   }
   res.writeHead(404);
@@ -129,5 +129,5 @@ wss.on('connection', (socket) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Mobile Piston WebSocket server listening on http://${HOST}:${PORT}`);
+  console.log(`Voxel Race WebSocket server listening on http://${HOST}:${PORT}`);
 });

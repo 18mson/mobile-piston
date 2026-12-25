@@ -85,8 +85,11 @@ describe('Forza-style optimal racing line & speed profile', () => {
       console.log(
         `${trackId} | cLen=${line.centerLength.toFixed(0)} | lLen=${line.length.toFixed(0)} | meanC=${(sumCenterKappa / strongCorners).toFixed(4)} | meanL=${(sumLineKappa / strongCorners).toFixed(4)} | maxC=${maxCenterCornerKappa.toFixed(4)} | maxL=${maxLineCornerKappa.toFixed(4)}`,
       );
-      // Mean corner curvature and max corner curvature stay bounded without kink spikes
-      expect(sumLineKappa / strongCorners).toBeLessThan(sumCenterKappa / strongCorners * 1.65);
+      // Mean/max line curvature stay bounded without fold spikes. Crownline's
+      // switchback hairpins have ~33wu centreline radius, so a sane apex cut
+      // (radius >= ~45% of centre) bounds line kappa to roughly 2.3x centre;
+      // the old unbounded line measured 8.5x mean with a fold across the apex.
+      expect(sumLineKappa / strongCorners).toBeLessThan(sumCenterKappa / strongCorners * 2.6);
       expect(maxLineCornerKappa).toBeLessThan(maxCenterCornerKappa * 3.0);
 
       // 5. Table output
@@ -107,7 +110,7 @@ describe('Forza-style optimal racing line & speed profile', () => {
   });
 
   it('produces physically reachable speed profiles that respond to car grip and wet weather', () => {
-    const track = getTrack('lereng-kopi');
+    const track = getTrack('voxel-ascent');
     const line = computeOptimalRacingLine(track);
     const stdTire = getTire('standard');
     const lowGripCar = getCar('chick');
@@ -123,16 +126,20 @@ describe('Forza-style optimal racing line & speed profile', () => {
       expect(dryHigh.vTarget[i]).toBeLessThanOrEqual(dryHigh.vTop + 1e-4);
       expect(wetHigh.vTarget[i]).toBeLessThanOrEqual(dryHigh.vTarget[i] + 1e-3);
 
-      // Forward acceleration & backward braking limit check
-      const prev = (i - 1 + n) % n;
-      const dsPrev = mod(line.samples[i].s - line.samples[prev].s, line.length) || line.step;
-      const maxAccelReach = Math.sqrt(dryHigh.vTarget[prev] ** 2 + 2 * dryHigh.aAccel * dsPrev) + 0.05;
-      expect(dryHigh.vTarget[i]).toBeLessThanOrEqual(maxAccelReach);
-
-      const next = (i + 1) % n;
-      const dsNext = mod(line.samples[next].s - line.samples[i].s, line.length) || line.step;
-      const maxBrakeSafe = Math.sqrt(dryHigh.vTarget[next] ** 2 + 2 * dryHigh.aBrake * dsNext) + 0.05;
-      expect(dryHigh.vTarget[i]).toBeLessThanOrEqual(maxBrakeSafe);
+      // Forward acceleration & backward braking limit check (open sprint
+      // lines have free ends, so the wrap-around pair is skipped there)
+      if (!(track.sprint && i === 0)) {
+        const prev = (i - 1 + n) % n;
+        const dsPrev = mod(line.samples[i].s - line.samples[prev].s, line.length) || line.step;
+        const maxAccelReach = Math.sqrt(dryHigh.vTarget[prev] ** 2 + 2 * dryHigh.aAccel * dsPrev) + 0.05;
+        expect(dryHigh.vTarget[i]).toBeLessThanOrEqual(maxAccelReach);
+      }
+      if (!(track.sprint && i === n - 1)) {
+        const next = (i + 1) % n;
+        const dsNext = mod(line.samples[next].s - line.samples[i].s, line.length) || line.step;
+        const maxBrakeSafe = Math.sqrt(dryHigh.vTarget[next] ** 2 + 2 * dryHigh.aBrake * dsNext) + 0.05;
+        expect(dryHigh.vTarget[i]).toBeLessThanOrEqual(maxBrakeSafe);
+      }
     }
 
     const avg = (arr: Float32Array) => arr.reduce((a, b) => a + b, 0) / arr.length;

@@ -10,12 +10,11 @@ import { CloudSaveSync } from '../../game/auth/sync';
 import type { GameEngine } from '../../game/engine';
 import { defaultSave } from '../../game/save';
 import { getTrack } from '../../game/track/tracks';
-import type { SaveData, SavedCameraMode } from '../../game/types';
+import type { SaveData } from '../../game/types';
 import { loadOrCreateGuestName } from '../GameAppHelpers';
 
 export function useAuthAndCloudSave({
   engineRef,
-  setCameraMode,
   setAnnouncement,
   onAccountUsername,
   onGuestFallback,
@@ -23,7 +22,6 @@ export function useAuthAndCloudSave({
   onDisposeExtra,
 }: {
   engineRef: React.RefObject<GameEngine | null>;
-  setCameraMode: (mode: SavedCameraMode) => void;
   setAnnouncement: (msg: string) => void;
   onAccountUsername: (username: string | null) => void;
   onGuestFallback: () => void;
@@ -70,11 +68,10 @@ export function useAuthAndCloudSave({
     (nextSave: SaveData) => {
       setSave(nextSave);
       saveRef.current = nextSave;
-      if (nextSave.cameraMode) setCameraMode(nextSave.cameraMode);
       engineRef.current?.setMuted(nextSave.audioMuted);
-      engineRef.current?.setTrack(getTrack(nextSave.selectedTrackId));
+      engineRef.current?.setTrack(getTrack('voxel-ascent'));
     },
-    [engineRef, setCameraMode],
+    [engineRef],
   );
 
   useEffect(() => {

@@ -18,7 +18,7 @@ export default function ErrorPage({
       <div className="fallback-panel" role="alert">
         <p className="eyebrow">Mesin berhenti</p>
         <h1>Lintasan gagal dimuat</h1>
-        <p>Ada gangguan saat menyiapkan Mobile Piston. Coba jalankan ulang mesin.</p>
+        <p>Ada gangguan saat menyiapkan Voxel Race. Coba jalankan ulang mesin.</p>
         <div className="fallback-actions">
           <button className="btn btn-primary" type="button" onClick={reset}>
             Coba lagi

@@ -1,4 +1,4 @@
-# Plan Refactor Mobil Jadi Voxel — Mobile Piston
+# Plan Refactor Mobil Jadi Voxel — Voxel Race
 
 Refactor **render-only**: fisika, `data/cars.ts`, AI, dan multiplayer tidak berubah.
 Keputusan: voxel 0,06 unit scene = kecil dan padat, bentuknya disesuaikan

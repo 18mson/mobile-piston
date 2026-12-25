@@ -1,6 +1,6 @@
 import { CHUNK_SIZE } from './constants';
 import { FLAG_BOOST, FLAG_DECK_PILLAR, FLAG_PROTECTED, FLAG_ROAD, FLAG_SHOULDER, FLAG_WALL, type SparseOverlayBlock } from './grid';
-import { MATERIAL_COUNT, MAT_AIR, MAT_ASPHALT, MAT_BOOST, MAT_CONCRETE, MAT_DECK, MAT_GRASS, MAT_POND, MAT_PUDDLE, MAT_RIVERBED, MAT_ROCK, MAT_SAND, MAT_SEA, MAT_SHOULDER, MAT_SNOW, MAT_STEEL, MAT_WOOD, getMaterialDef } from './materials';
+import { MATERIAL_COUNT, MAT_AIR, MAT_ASPHALT, MAT_BOOST, MAT_CONCRETE, MAT_DECK, MAT_DEBUG_MAGENTA, MAT_DIRT, MAT_GRASS, MAT_POND, MAT_PUDDLE, MAT_RIVERBED, MAT_ROCK, MAT_SAND, MAT_SEA, MAT_SHOULDER, MAT_SNOW, MAT_STEEL, MAT_WOOD, getMaterialDef } from './materials';
 
 /**
  * Regional grass tint (W11 "warna per area"): subtle per-cell brightness
@@ -76,6 +76,13 @@ export interface ChunkMeshInput {
   hillStepCols?: number;
   /** Hill height quantization in levels (e.g. 4 levels = 2 wu vertical steps). */
   hillStepLevels?: number;
+  /**
+   * Hill quantization (levels) of the neighbouring chunks across the east
+   * (+X) and south (+Z) borders. Pure-neighbour border skirts span to the
+   * neighbour's rendered top (quantized with these levels) so a finer
+   * chunk next to a coarser one leaves no crack at the seam.
+   */
+  borderHillLevels?: { east?: number; south?: number };
   /** V2 cube-voxel palette + stronger AO contrast (M/L grids only). */
   cubePalette?: boolean;
   /** Extra levels added to deck-edge tops (legacy curb lip; 0 on cube grids). */
@@ -137,7 +144,7 @@ const V2_PALETTE_RGB = new Uint8Array(PALETTE_RGB);
 const V2_PALETTE_OVERRIDES: Record<number, string> = {
   [MAT_ASPHALT]: '#394047',
   [MAT_SHOULDER]: '#7d7465',
-  [MAT_GRASS]: '#63a847',
+  [MAT_GRASS]: '#6cbf2e',
   [MAT_SAND]: '#dec98f',
   [MAT_ROCK]: '#79818a',
   [MAT_POND]: '#4293b8',
@@ -168,6 +175,7 @@ export function extractChunkInput(
   lod: 0 | 1 = 0,
   overlays?: SparseOverlayBlock[],
   deckLevels?: Uint8Array,
+  debugMagenta = false,
 ): ChunkMeshInput {
   const winH = new Uint8Array(PAD_SIZE * PAD_SIZE);
   const winM = new Uint8Array(PAD_SIZE * PAD_SIZE);
@@ -185,7 +193,9 @@ export function extractChunkInput(
       const srcIdx = srcRow + gx;
       const dstIdx = dstRow + px;
       winH[dstIdx] = heights[srcIdx];
-      winM[dstIdx] = materials[srcIdx];
+      // Debug only: recolour corridor columns in the render window so any
+      // voxel top poking through the road ribbon shows up magenta.
+      winM[dstIdx] = debugMagenta && (flags[srcIdx] & (FLAG_ROAD | FLAG_SHOULDER)) !== 0 ? MAT_DEBUG_MAGENTA : materials[srcIdx];
       winF[dstIdx] = flags[srcIdx];
       if (winD && deckLevels) winD[dstIdx] = deckLevels[srcIdx];
     }
@@ -325,6 +335,13 @@ export function meshChunk(input: ChunkMeshInput): ChunkMeshOutput {
       verts[byteOffset + 4] = Math.max(0, Math.min(255, Math.round(palette[rgbOff] * tint[0])));
       verts[byteOffset + 5] = Math.max(0, Math.min(255, Math.round(palette[rgbOff + 1] * tint[1])));
       verts[byteOffset + 6] = Math.max(0, Math.min(255, Math.round(palette[rgbOff + 2] * tint[2])));
+    } else if (normalIdx >= 1 && normalIdx <= 4 && (mat === MAT_GRASS || mat === MAT_DIRT)) {
+      // Vertical risers are soil, not shaded grass: bright warm brown so
+      // sun-averted faces (ambient-only lighting) still read as earth banks
+      // instead of near-black contour lines.
+      verts[byteOffset + 4] = 210;
+      verts[byteOffset + 5] = 168;
+      verts[byteOffset + 6] = 110;
     } else {
       verts[byteOffset + 4] = palette[rgbOff];
       verts[byteOffset + 5] = palette[rgbOff + 1];
@@ -400,6 +417,15 @@ export function meshChunk(input: ChunkMeshInput): ChunkMeshOutput {
         ao1 = cornerAo(hE, hN, heights[pIdx - PAD_SIZE + 1] > h);
         ao2 = cornerAo(hE, hS, heights[pIdx + PAD_SIZE + 1] > h);
         ao3 = cornerAo(hW, hS, heights[pIdx + PAD_SIZE - 1] > h);
+        // Soften the dark foot line where a top face meets a higher riser:
+        // grass/dirt corner AO never drops below 2 here (the long-shadow
+        // bake below can still shade whole quads).
+        if (m === MAT_GRASS || m === MAT_DIRT) {
+          ao0 = Math.max(ao0, 2);
+          ao1 = Math.max(ao1, 2);
+          ao2 = Math.max(ao2, 2);
+          ao3 = Math.max(ao3, 2);
+        }
         // Long baked shadows (W11): higher terrain toward the sun azimuth
         // (+x/+z in grid space) shades this face for its whole quad.
         for (const d of [3, 6, 10, 15]) {
@@ -414,6 +440,14 @@ export function meshChunk(input: ChunkMeshInput): ChunkMeshOutput {
             break;
           }
         }
+      }
+      // Road tops stay uniformly lit so elevation-level steps do not band
+      // across the ribbon as alternating AO stripes.
+      if ((flags[pIdx] & FLAG_ROAD) !== 0) {
+        ao0 = 3;
+        ao1 = 3;
+        ao2 = 3;
+        ao3 = 3;
       }
       const aoByte = ao0 | (ao1 << 2) | (ao2 << 4) | (ao3 << 6);
       topH[cIdx] = h;
@@ -516,8 +550,9 @@ export function meshChunk(input: ChunkMeshInput): ChunkMeshOutput {
         }
         const lx0 = lx;
         const lx1 = Math.min(maxLocalX, (gx + span) * step);
-        // Bottom edge touching lower ground gets darker AO for crisp Teardown corner creases
-        const botAo = input.lod === 0 ? 1 : 2;
+        // Gentle bottom-edge AO (2 of 3): a hard crease here read as a dark
+        // contour line along every terrace foot.
+        const botAo = 2;
         const topAo = 3;
         const v0 = pushVertex(lx0, faceLy, myH, normalIdx, topAo, myM, false);
         const v1 = pushVertex(lx1, faceLy, myH, normalIdx, topAo, myM, false);
@@ -572,7 +607,7 @@ export function meshChunk(input: ChunkMeshInput): ChunkMeshOutput {
         }
         const ly0 = ly;
         const ly1 = Math.min(maxLocalY, (gy + span) * step);
-        const botAo = input.lod === 0 ? 1 : 2;
+        const botAo = 2;
         const topAo = 3;
         const v0 = pushVertex(faceLx, ly0, myH, normalIdx, topAo, myM, false);
         const v1 = pushVertex(faceLx, ly1, myH, normalIdx, topAo, myM, false);
@@ -717,9 +752,11 @@ export function meshChunk(input: ChunkMeshInput): ChunkMeshOutput {
   if (hillStep > 0 && hillLevels > 0) {
     const at = (lx: number, ly: number): number => (ly + 1) * PAD_SIZE + (lx + 1);
     const quantize = (level: number): number => Math.max(0, Math.min(255, Math.round(level / hillLevels) * hillLevels));
-    // Hill risers get gentler AO than crisp skirts: a dark bottom edge on
-    // every terrace is what read as dense contour lines from a distance.
-    const botAo = 2;
+    const quantizeWith = (levels: number, level: number): number =>
+      Math.max(0, Math.min(255, Math.round(level / Math.max(1, levels)) * Math.max(1, levels)));
+    // Hill risers get no AO gradient: a dark bottom edge on every terrace
+    // is what read as dense contour lines from a distance.
+    const botAo = 3;
 
     const emitSkirt = (face: '+x' | '-x' | '+z' | '-z', fixed: number, a0: number, a1: number, hi: number, lo: number, mat: number) => {
       if (hi <= lo) return;
@@ -819,7 +856,7 @@ export function meshChunk(input: ChunkMeshInput): ChunkMeshOutput {
             if (materials[pIdx] === MAT_AIR || isCrispColumn(materials[pIdx], flags[pIdx])) { borderMixed = true; break; }
           }
           if (!borderMixed) {
-            const nbTop = quantize(heights[at(x1, y0)]);
+            const nbTop = quantizeWith(input.borderHillLevels?.east ?? hillLevels, heights[at(x1, y0)]);
             if (nbTop !== top) {
               emitSkirt(top > nbTop ? '+x' : '-x', x1, y0, y1, Math.max(top, nbTop), Math.min(top, nbTop), top > nbTop ? mat : materials[at(x1, y0)]);
             }
@@ -861,7 +898,7 @@ export function meshChunk(input: ChunkMeshInput): ChunkMeshOutput {
             if (materials[pIdx] === MAT_AIR || isCrispColumn(materials[pIdx], flags[pIdx])) { borderMixed = true; break; }
           }
           if (!borderMixed) {
-            const nbTop = quantize(heights[at(x0, y1)]);
+            const nbTop = quantizeWith(input.borderHillLevels?.south ?? hillLevels, heights[at(x0, y1)]);
             if (nbTop !== top) {
               emitSkirt(top > nbTop ? '+z' : '-z', y1, x0, x1, Math.max(top, nbTop), Math.min(top, nbTop), top > nbTop ? mat : materials[at(x0, y1)]);
             }

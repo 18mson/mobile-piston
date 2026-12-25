@@ -27,12 +27,14 @@ import { VoxelEditorController } from '../game/voxel/editorController';
 import { warmCarPreviews } from '../game/render3d/preview';
 import { loadSave } from '../game/save';
 import { getTrack } from '../game/track/tracks';
+import { getVoxelAscentRoute, VOXEL_ASCENT } from '../game/course/voxelAscent';
+import { courseRouteToTrack } from '../game/course/courseTrackAdapter';
+import { recordCourseCompletion } from '../game/course/courseProgression';
 import type {
   CarId,
   RaceResults,
   RaceSnapshot,
   SaveData,
-  SavedCameraMode,
   TireId,
   Track,
   TrackId,
@@ -52,7 +54,7 @@ import { useMenuNavigation } from './useMenuNavigation';
 
 declare global {
   interface Window {
-    __MOBILE_PISTON__?: {
+    __VOXEL_RACE__?: {
       finishRace: () => boolean;
       getMode: () => string;
       getDebugState: () => Record<string, number | string>;
@@ -64,6 +66,9 @@ export default function GameApp() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const [screen, setScreen] = useState<AppScreen>('loading');
+  const [selectedMountainRouteId, setSelectedMountainRouteId] = useState('main-ascent');
+  const [activeCourseTrack, setActiveCourseTrack] = useState<Track | null>(null);
+  const activeCourseRouteRef = useRef<string | null>(null);
   const [snapshot, setSnapshot] = useState<RaceSnapshot | null>(null);
   const [results, setResults] = useState<RaceResults | null>(null);
   const [xpReport, setXpReport] = useState<XpReport | null>(null);
@@ -75,7 +80,6 @@ export default function GameApp() {
   const [isTouch, setIsTouch] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showHint, setShowHint] = useState(false);
-  const [cameraMode, setCameraMode] = useState<SavedCameraMode>('top');
   const [announcement, setAnnouncement] = useState('');
   const [playerName, setPlayerName] = useState('Pembalap');
   const playerNameRef = useRef('Pembalap');
@@ -147,7 +151,6 @@ export default function GameApp() {
     setControlsOpen,
     setShowHint,
     hintTimer,
-    setCameraMode,
   });
 
   const handleAccountUsername = useCallback((username: string | null) => {
@@ -175,7 +178,6 @@ export default function GameApp() {
     handleLogout,
   } = useAuthAndCloudSave({
     engineRef,
-    setCameraMode,
     setAnnouncement,
     onAccountUsername: handleAccountUsername,
     onGuestFallback: handleGuestFallback,
@@ -198,10 +200,10 @@ export default function GameApp() {
 
   const selectedColorIndex = save.selectedColors?.[save.selectedCarId] ?? 0;
   const garageUnlocked = isGarageUnlocked(save);
-  const selectedTrack = activeCustomTrackRef.current ?? getTrack(save.selectedTrackId);
+  const selectedTrack = activeCustomTrackRef.current ?? getTrack('voxel-ascent');
 
   useEffect(() => {
-    if (screen === 'title' || screen === 'tracks') {
+    if (screen === 'title') {
       void fetchTrackRecords().then(setTrackRecords);
     }
   }, [screen]);
@@ -212,9 +214,6 @@ export default function GameApp() {
     saveRef.current = loaded;
     if (!authUserIdRef.current && !hasCustomNameRef.current) {
       setPlayerName(loadOrCreateGuestName());
-    }
-    if (loaded.cameraMode) {
-      setCameraMode(loaded.cameraMode);
     }
     const touchCapable =
       window.matchMedia('(pointer: coarse)').matches ||
@@ -272,7 +271,7 @@ export default function GameApp() {
               setScreen('results');
               setShowHint(false);
               const current = saveRef.current;
-              const trackId = current.selectedTrackId;
+              const trackId: TrackId = 'voxel-ascent';
               const nextSave: SaveData = {
                 ...current,
                 bestLapMs: { ...current.bestLapMs },
@@ -286,6 +285,19 @@ export default function GameApp() {
               // Spectators earn no XP or car usage.
               const award = mp.isSpectatingRef.current ? { rows: [], total: 0 } : computeRaceXp(nextResults);
               let finalSave = nextSave;
+              if (activeCourseRouteRef.current && !mp.isSpectatingRef.current) {
+                const route = getVoxelAscentRoute(activeCourseRouteRef.current);
+                finalSave = {
+                  ...finalSave,
+                  courseProgression: recordCourseCompletion(
+                    finalSave.courseProgression ?? { completedRoutes: [], bestTotalMs: {}, bestSectorMs: {} },
+                    VOXEL_ASCENT,
+                    route,
+                    nextResults.totalTimeMs,
+                    nextResults.sectorTimesMs,
+                  ),
+                };
+              }
               let levelUpNote = '';
               const xpApplied = award.total > 0 ? applyXp(nextSave, award) : null;
               if (xpApplied) {
@@ -350,12 +362,8 @@ export default function GameApp() {
               setErrorMessage(message);
               setScreen('error');
             },
-            onCameraChange: (mode) => {
-              setCameraMode(mode);
-              commitSave({ ...saveRef.current, cameraMode: mode });
-            },
           },
-          getTrack(loaded.selectedTrackId),
+          getTrack('voxel-ascent'),
         );
       } catch (error) {
         console.error('[GameApp] engine init failed:', error);
@@ -372,14 +380,14 @@ export default function GameApp() {
 
       engineRef.current = engine;
       engine.setMuted(loaded.audioMuted);
-      engine.setDrivingLineMode(loaded.drivingLineMode ?? 'full');
+      engine.setDrivingLineMode(loaded.drivingLineMode ?? 'off');
       engine.setTouchDevice(touchCapable);
 
       window.addEventListener('pointerdown', unlockOnce, { once: true });
       window.addEventListener('keydown', unlockOnce, { once: true });
 
       if (process.env.NODE_ENV !== 'production') {
-        window.__MOBILE_PISTON__ = {
+        window.__VOXEL_RACE__ = {
           finishRace: () => engine!.debugFinishRace(),
           getMode: () => engine!.currentMode,
           getDebugState: () => engine!.debugState(),
@@ -393,7 +401,7 @@ export default function GameApp() {
       if (finishTimer) window.clearTimeout(finishTimer);
       window.removeEventListener('pointerdown', unlockOnce);
       window.removeEventListener('keydown', unlockOnce);
-      if (process.env.NODE_ENV !== 'production') delete window.__MOBILE_PISTON__;
+      if (process.env.NODE_ENV !== 'production') delete window.__VOXEL_RACE__;
       engine?.destroy();
       engineRef.current = null;
     };
@@ -405,7 +413,6 @@ export default function GameApp() {
       screen === 'garage' ||
       screen === 'customize-grid' ||
       screen === 'customize' ||
-      screen === 'tracks' ||
       screen === 'multiplayer';
     engineRef.current?.audioController.setMenuMusic(inMenu);
     const inGarageRoom = screen === 'garage' || screen === 'customize-grid' || screen === 'customize';
@@ -419,7 +426,7 @@ export default function GameApp() {
         currentSave.accessories?.[cId],
       );
       engineRef.current?.enterGarage(cId, palette, CARS[cId].number ?? 1, 'overview');
-    } else if (screen === 'title' || screen === 'tracks' || screen === 'multiplayer') {
+    } else if (screen === 'title' || screen === 'multiplayer') {
       engineRef.current?.exitGarage();
     }
   }, [saveRef, screen]);
@@ -447,74 +454,72 @@ export default function GameApp() {
     };
   }, [mp.netClientRef]);
 
-  const launchRace = useCallback(
-    (carId?: CarId) => {
-      const engine = engineRef.current;
-      if (!engine) return;
-      activeCustomIdRef.current = null;
-      activeCustomTrackRef.current = null;
-      engine.setTrack(getTrack(saveRef.current.selectedTrackId));
-      if (isTouch) void enterFullscreenLandscape();
-      const requested = carId ?? saveRef.current.selectedCarId;
-      const id: CarId = isCarUnlocked(requested, saveRef.current) ? requested : 'mcqueen';
-      const record = saveRef.current.bestLapMs[saveRef.current.selectedTrackId] ?? null;
-      const savedCam = saveRef.current.cameraMode ?? 'top';
-      const colorIdx = saveRef.current.selectedColors?.[id] ?? 0;
-      const totalLaps = saveRef.current.selectedLaps ?? 3;
-      const palette = applyCosmetics(
-        getCarPalette(id, colorIdx),
-        saveRef.current.cosmetics?.[id],
-        saveRef.current.accessories?.[id],
-      );
-      setSnapshot(null);
-      setResults(null);
-      mp.clearOnlineRaceFlags();
-      setControlsOpen(false);
-      setAnnouncement('Balapan dimulai.');
-      setShowHint(true);
-      setCameraMode(savedCam);
-      lapRef.current = 0;
-      if (hintTimer.current != null) window.clearTimeout(hintTimer.current);
-      hintTimer.current = window.setTimeout(() => setShowHint(false), 8000);
-      setScreen('racing');
-      const wantedTire = saveRef.current.selectedTire ?? 'standard';
-      const tire: TireId = isTireUnlocked(wantedTire, saveRef.current) ? wantedTire : 'standard';
-      const weather = { mode: saveRef.current.selectedWeather ?? 'clear', seed: randomWeatherSeed() };
-      const rulesMode = saveRef.current.selectedRulesMode ?? 'classic';
-      engine.startRace(id, record, savedCam, palette, totalLaps, tire, weather, rulesMode);
-      window.requestAnimationFrame(() => canvasRef.current?.focus({ preventScroll: true }));
-    },
-    [enterFullscreenLandscape, isTouch, mp, saveRef],
-  );
-
-  const startRace = useCallback(
-    (carId?: CarId) => {
-      launchRace(carId);
-    },
-    [launchRace],
-  );
-
   const startExplore = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
     activeCustomIdRef.current = null;
     activeCustomTrackRef.current = null;
-    engine.setTrack(getTrack(saveRef.current.selectedTrackId));
+    engine.setTrack(getTrack('voxel-ascent'));
     if (isTouch) void enterFullscreenLandscape();
-    const savedCam = saveRef.current.cameraMode ?? 'top';
     setSnapshot(null);
     setResults(null);
     mp.clearOnlineRaceFlags();
     setControlsOpen(false);
-    setAnnouncement('Mode Explore Map aktif. Kelilingi lintasan secara bebas.');
+    setAnnouncement('Mode jelajah aktif. Kelilingi Crownline Mountain secara bebas.');
     setShowHint(true);
-    setCameraMode(savedCam);
     if (hintTimer.current != null) window.clearTimeout(hintTimer.current);
     hintTimer.current = window.setTimeout(() => setShowHint(false), 6000);
     setScreen('explore');
-    engine.startExplore(savedCam);
+    engine.startExplore();
     window.requestAnimationFrame(() => canvasRef.current?.focus({ preventScroll: true }));
   }, [enterFullscreenLandscape, isTouch, mp, saveRef]);
+
+  const openMountainBriefing = useCallback(() => {
+    engineRef.current?.setCourse(VOXEL_ASCENT, getVoxelAscentRoute(selectedMountainRouteId));
+    setScreen('mountain');
+  }, [selectedMountainRouteId]);
+
+  const startMountainRace = useCallback(
+    (carId?: CarId) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      activeCustomIdRef.current = null;
+      activeCustomTrackRef.current = null;
+      if (isTouch) void enterFullscreenLandscape();
+      const requested =
+        typeof carId === 'string' && carId in CARS ? (carId as CarId) : saveRef.current.selectedCarId;
+      const id: CarId = isCarUnlocked(requested, saveRef.current) ? requested : 'mcqueen';
+      const palette = applyCosmetics(
+        getCarPalette(id, saveRef.current.selectedColors?.[id] ?? 0),
+        saveRef.current.cosmetics?.[id],
+        saveRef.current.accessories?.[id],
+      );
+      const tire = saveRef.current.selectedTire ?? 'standard';
+      const route = getVoxelAscentRoute(selectedMountainRouteId);
+      activeCourseRouteRef.current = route.id;
+      setActiveCourseTrack(courseRouteToTrack(VOXEL_ASCENT, route));
+      mp.clearOnlineRaceFlags();
+      setControlsOpen(false);
+      setSnapshot(null);
+      setResults(null);
+      setShowHint(true);
+      lapRef.current = 0;
+      if (hintTimer.current != null) window.clearTimeout(hintTimer.current);
+      hintTimer.current = window.setTimeout(() => setShowHint(false), 8000);
+      engine.startCourseRace(VOXEL_ASCENT, route, id, palette, tire);
+      setAnnouncement(`Summit Sprint dimulai melalui ${route.name}.`);
+      setScreen('racing');
+      window.requestAnimationFrame(() => canvasRef.current?.focus({ preventScroll: true }));
+    },
+    [enterFullscreenLandscape, isTouch, mp, saveRef, selectedMountainRouteId],
+  );
+
+  const startRace = useCallback(
+    (carId?: CarId) => {
+      startMountainRace(carId);
+    },
+    [startMountainRace],
+  );
 
   const toggleMute = () => {
     const nextSave: SaveData = { ...saveRef.current, audioMuted: !saveRef.current.audioMuted };
@@ -526,7 +531,7 @@ export default function GameApp() {
   const openNewEditor = useCallback(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    const ctrl = VoxelEditorController.createBlank('oval');
+    const ctrl = VoxelEditorController.createBlank();
     setEditorController(ctrl);
     engine.enterEditor(ctrl.track, ctrl.grid, ctrl.gates);
     setScreen('editor');
@@ -559,7 +564,6 @@ export default function GameApp() {
       if (isTouch) void enterFullscreenLandscape();
       const requested = saveRef.current.selectedCarId;
       const id: CarId = isCarUnlocked(requested, saveRef.current) ? requested : 'mcqueen';
-      const savedCam = saveRef.current.cameraMode ?? 'top';
       const colorIdx = saveRef.current.selectedColors?.[id] ?? 0;
       const totalLaps = saveRef.current.selectedLaps ?? 3;
       const palette = applyCosmetics(
@@ -572,7 +576,6 @@ export default function GameApp() {
       mp.clearOnlineRaceFlags();
       setControlsOpen(false);
       setShowHint(true);
-      setCameraMode(savedCam);
       lapRef.current = 0;
       if (hintTimer.current != null) window.clearTimeout(hintTimer.current);
       hintTimer.current = window.setTimeout(() => setShowHint(false), 6000);
@@ -581,7 +584,7 @@ export default function GameApp() {
       const tire: TireId = isTireUnlocked(wantedTire, saveRef.current) ? wantedTire : 'standard';
       const weather = { mode: saveRef.current.selectedWeather ?? 'clear', seed: randomWeatherSeed() };
       const rulesMode = saveRef.current.selectedRulesMode ?? 'classic';
-      engine.startRace(id, null, savedCam, palette, totalLaps, tire, weather, rulesMode);
+      engine.startRace(id, null, palette, totalLaps, tire, weather, rulesMode);
       window.requestAnimationFrame(() => canvasRef.current?.focus({ preventScroll: true }));
     },
     [enterFullscreenLandscape, isTouch, mp, saveRef],
@@ -618,13 +621,13 @@ export default function GameApp() {
 
   const handleExitEditor = useCallback(() => {
     engineRef.current?.exitEditor();
-    setScreen('tracks');
+    setScreen('mountain');
   }, []);
 
   const cycleDrivingLine = () => {
-    const cur = saveRef.current.drivingLineMode ?? 'full';
-    const nextMode = cur === 'full' ? 'brake' : cur === 'brake' ? 'off' : 'full';
-    const nextSave: SaveData = { ...saveRef.current, drivingLineMode: nextMode === 'full' ? undefined : nextMode };
+    const cur = saveRef.current.drivingLineMode ?? 'off';
+    const nextMode = cur === 'off' ? 'full' : cur === 'full' ? 'brake' : 'off';
+    const nextSave: SaveData = { ...saveRef.current, drivingLineMode: nextMode === 'off' ? undefined : nextMode };
     commitSave(nextSave);
     engineRef.current?.setDrivingLineMode(nextMode);
     engineRef.current?.audioController.click();
@@ -651,6 +654,8 @@ export default function GameApp() {
     setSnapshot(null);
     setResults(null);
     setShowHint(false);
+    setActiveCourseTrack(null);
+    activeCourseRouteRef.current = null;
   };
 
   useEffect(() => {
@@ -675,9 +680,6 @@ export default function GameApp() {
       } else if (screen === 'customize-grid') {
         event.preventDefault();
         garage.closeCustomizeGrid();
-      } else if (screen === 'tracks') {
-        event.preventDefault();
-        setScreen('garage');
       } else if (screen === 'multiplayer' || screen === 'results') {
         event.preventDefault();
         goToTitle();
@@ -700,12 +702,16 @@ export default function GameApp() {
   useGamepadMenu(menuNavActive);
   useMenuNavigation(menuNavActive, `${screen}:${controlsOpen ? 'c' : ''}:${authOpen ? 'a' : ''}`);
 
+  const displayTrack = activeCourseTrack && (screen === 'racing' || screen === 'paused' || screen === 'results')
+    ? activeCourseTrack
+    : selectedTrack;
+
   const showChrome =
     screen === 'title' ||
     screen === 'garage' ||
     screen === 'customize-grid' ||
     screen === 'customize' ||
-    screen === 'tracks' ||
+    screen === 'mountain' ||
     screen === 'multiplayer';
 
   return (
@@ -715,13 +721,13 @@ export default function GameApp() {
       data-touch={isTouch ? 'true' : 'false'}
       data-fullscreen={isFullscreen ? 'true' : 'false'}
     >
-      <h1 className="sr-only">Mobile Piston</h1>
+       <h1 className="sr-only">Voxel Race</h1>
 
       <AppTopBar
         hidden={!showChrome}
         authUsername={authUsername}
         playerName={playerName}
-        trackName={selectedTrack.name}
+           trackName={screen === 'title' || screen === 'mountain' ? VOXEL_ASCENT.name : displayTrack.name}
         audioMuted={save.audioMuted}
         isFullscreen={isFullscreen}
         onOpenAuth={() => setAuthOpen(true)}
@@ -739,7 +745,7 @@ export default function GameApp() {
           height={540}
           tabIndex={-1}
           role="img"
-          aria-label={`Balapan 3D di lintasan ${selectedTrack.name}. Gunakan tombol di layar, keyboard, atau gamepad untuk mengemudi.`}
+          aria-label={`Balapan 3D di lintasan ${screen === 'title' || screen === 'mountain' ? VOXEL_ASCENT.name : displayTrack.name}. Gunakan tombol di layar, keyboard, atau gamepad untuk mengemudi.`}
         />
 
         <GameScreenLayer
@@ -748,7 +754,7 @@ export default function GameApp() {
           errorMessage={errorMessage}
           save={save}
           saveRef={saveRef}
-          selectedTrack={selectedTrack}
+          selectedTrack={displayTrack}
           selectedColorIndex={selectedColorIndex}
           trackRecords={trackRecords}
           garageUnlocked={garageUnlocked}
@@ -756,7 +762,6 @@ export default function GameApp() {
           snapshot={snapshot}
           results={results}
           xpReport={xpReport}
-          cameraMode={cameraMode}
           showHint={showHint}
           isTouch={isTouch}
           engineRef={engineRef}
@@ -793,20 +798,18 @@ export default function GameApp() {
           onSelectCarColor={garage.selectCarColor}
           onSelectCosmetic={garage.selectCosmetic}
           onSelectAccessory={garage.selectAccessory}
-          onSelectTrack={garage.selectTrack}
+           onOpenMountain={openMountainBriefing}
+           onSelectMountainRoute={setSelectedMountainRouteId}
+           selectedMountainRouteId={selectedMountainRouteId}
+           onStartMountain={startMountainRace}
           onSelectLaps={garage.selectLaps}
           onSelectWeather={garage.selectWeather}
           onSelectRulesMode={garage.selectRulesMode}
           onStartRace={() => startRace()}
-          onOpenMultiplayer={mp.openMultiplayer}
           onRefreshRooms={mp.refreshPublicRooms}
           onOpenControls={() => setControlsOpen(true)}
           onReturnToLobby={mp.returnToLobby}
           onPause={() => engineRef.current?.pause()}
-          onCycleCamera={() => {
-            const next = engineRef.current?.cycleCamera();
-            if (next) setCameraMode(next);
-          }}
           onResume={resumeRace}
           onRestart={() => startRace(saveRef.current.selectedCarId)}
           onGoToGarage={goToGarage}
@@ -827,8 +830,8 @@ export default function GameApp() {
         />
       </main>
 
-      <footer className="app-footer" hidden={!showChrome}>
-        <span>Mobile Piston / {selectedTrack.name}</span>
+       <footer className="app-footer" hidden={!showChrome}>
+         <span>Voxel Race / {screen === 'title' || screen === 'mountain' ? VOXEL_ASCENT.name : displayTrack.name}</span>
         <span>
           {authUsername
             ? `Akun @${authUsername}: progres tersinkron ke cloud.`

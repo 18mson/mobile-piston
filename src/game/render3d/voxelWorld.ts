@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { type CarSpec, type Track } from '../types';
 import type { TireSpec } from '../data/tires';
 import type { DrivingLineMode } from '../racingLine';
-import { VoxelGrid, type VoxelPropPlacement } from '../voxel/grid';
-import { voxelizeTrack } from '../voxel/gen';
+import { FLAG_ROAD, FLAG_SHOULDER, FLAG_WALL, VoxelGrid, type VoxelPropPlacement } from '../voxel/grid';
+import { MAT_GRASS } from '../voxel/materials';
+import { mulberry32 } from '../utils';
+import { baseCampTerraceChunkKeys, voxelizeTrack } from '../voxel/gen';
 import { ROAD_Y, WORLD_CENTER_X, WORLD_CENTER_Y, WORLD_SCALE, toSceneX, toSceneZ } from './constants';
-import type { CameraMode } from './cameraRig';
 import { createForzaRacingLine } from './racingLineMesh';
 import { createCloudTexture, createGridTexture, createStartBannerTexture } from './textures';
 import { ChunkMeshManager } from './voxelChunks';
@@ -14,13 +15,17 @@ import { VoxelDebrisPool } from './debris';
 import {
   createBlockyTreeGeometry,
   createCrateGeometry,
+  createFenceGeometry,
+  createGrassTuftGeometry,
+  createRockGeometry,
   createTireStackGeometry,
   createVoxelTreeGeometry,
 } from '../voxel/voxObject';
 import type { QualityProfile } from './qualityProfile';
-import type { World3D } from './world';
 import type { CheckpointGate } from '../voxel/nav';
+import type { CourseLandmark, VoxelCourse } from '../course/courseTypes';
 import { PX_TO_WU, REF_H, REF_W } from '../world/worldScale';
+import { sampleAtDistance } from '../track/geometry';
 
 /** Waterfall foam points in reference-image px (plan §10). */
 export const WATERFALL_POINTS_REF = [
@@ -103,6 +108,26 @@ export function createWaterfallFoam(grid: VoxelGrid): THREE.Group {
   });
   group.userData.streakTextures = streakTextures;
   return group;
+}
+
+export interface World3D {
+  root: THREE.Group;
+  sun: THREE.DirectionalLight;
+  getSunLight: () => { dir: THREE.Vector3; strength: number };
+  update: (time: number, dt: number, focus: THREE.Vector3, reducedMotion: boolean, camera?: THREE.Camera) => void;
+  /** rain intensity and road wetness, both 0..1: darkens the sky/lights/clouds and wets the road */
+  setWeather: (rain: number, wetness: number) => void;
+  /** updates the dynamic racing line shader uniforms based on player position and speed */
+  updateRacingLine: (
+    playerX: number,
+    playerY: number,
+    playerAngle: number,
+    playerSpeed: number,
+    visible: boolean,
+  ) => void;
+  setRacingLineConfig: (spec: CarSpec, tire: TireSpec, wetness: number) => void;
+  setRacingLineMode: (mode: DrivingLineMode) => void;
+  dispose?: () => void;
 }
 
 export interface VoxelWorld3D extends World3D {
@@ -260,6 +285,37 @@ export function createLandmarkGroup(prop: VoxelPropPlacement): THREE.Group {
       }
       break;
     }
+    case 'wooden-bridge': {
+      // Plank deck with post-and-rail sides spanning the river carve.
+      const length = prop.scale * S;
+      const width = 36 * S;
+      const plankMats = [
+        new THREE.MeshLambertMaterial({ color: '#9a6d43', flatShading: true }),
+        new THREE.MeshLambertMaterial({ color: '#7d5732', flatShading: true }),
+      ];
+      const plankCount = Math.max(6, Math.round(length / 2.2));
+      const plankLen = length / plankCount;
+      for (let i = 0; i < plankCount; i += 1) {
+        group.add(
+          landmarkBox(plankLen * 0.92, 0.35, width, i % 2 === 0 ? '#9a6d43' : '#7d5732', -length / 2 + plankLen * (i + 0.5), 0.55, 0, plankMats[i % 2]),
+        );
+      }
+      const railMat = new THREE.MeshLambertMaterial({ color: '#6e4928', flatShading: true });
+      for (const side of [-1, 1]) {
+        const z = side * (width / 2 - 0.35);
+        group.add(landmarkBox(length, 0.5, 0.5, '#6e4928', 0, 0.2, z, railMat));
+        group.add(landmarkBox(length, 0.32, 0.32, '#6e4928', 0, 2.15, z, railMat));
+        group.add(landmarkBox(length, 0.26, 0.26, '#6e4928', 0, 1.25, z, railMat));
+        const postCount = Math.max(3, Math.round(length / 4));
+        for (let i = 0; i <= postCount; i += 1) {
+          group.add(landmarkBox(0.45, 2.3, 0.45, '#6e4928', -length / 2 + (length / postCount) * i, 1.15, z, railMat));
+        }
+        for (const px of [-length * 0.3, length * 0.3]) {
+          group.add(landmarkBox(0.8, 5.5, 0.8, '#5d3d22', px, -1.6, side * (width / 2 - 1.0), railMat));
+        }
+      }
+      break;
+    }
     case 'ramp-block': {
       const len = 26 * S;
       const wid = 20 * S;
@@ -288,6 +344,52 @@ export function createLandmarkGroup(prop: VoxelPropPlacement): THREE.Group {
     default:
       break;
   }
+  return group;
+}
+
+/** Diorama landmarks for the course boundary, independent of legacy prop data. */
+export function createCourseLandmarkGroup(landmark: CourseLandmark): THREE.Group {
+  const group = new THREE.Group();
+  group.name = `course-landmark-${landmark.id}`;
+  // Keep the Base Camp tower readable without placing its footprint in the
+  // launch lane. Course landmarks are navigation silhouettes, not obstacles.
+  const offsetX = landmark.id === 'start-tower' ? 56 : 0;
+  const offsetY = landmark.id === 'start-tower' ? 70 : 0;
+  group.position.set(toSceneX(landmark.x + offsetX), ROAD_Y + landmark.z * WORLD_SCALE, toSceneZ(landmark.y + offsetY));
+  const S = WORLD_SCALE;
+  const stone = new THREE.MeshLambertMaterial({ color: '#6e7b7d', flatShading: true });
+  const signal = new THREE.MeshLambertMaterial({ color: '#ff8f3d', flatShading: true });
+  const dark = new THREE.MeshLambertMaterial({ color: '#0c1820', flatShading: true });
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material): void => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+  };
+
+  // A compact silhouette is more useful for navigation than a dense prop cluster.
+  if (landmark.id === 'ravine-bridge') {
+    box(70 * S, 3 * S, 18 * S, 0, 14 * S, 0, stone);
+    box(3 * S, 28 * S, 3 * S, -28 * S, 0, 0, dark);
+    box(3 * S, 28 * S, 3 * S, 28 * S, 0, 0, dark);
+    box(76 * S, 2 * S, 2 * S, 0, 28 * S, 0, signal);
+  } else if (landmark.id === 'crown-gate') {
+    box(3 * S, 42 * S, 3 * S, -26 * S, 21 * S, 0, stone);
+    box(3 * S, 42 * S, 3 * S, 26 * S, 21 * S, 0, stone);
+    box(58 * S, 5 * S, 3 * S, 0, 40 * S, 0, signal);
+    box(44 * S, 2 * S, 2 * S, 0, 34 * S, 0, dark);
+  } else {
+    const height = landmark.id === 'start-tower' ? 32 : landmark.id === 'weather-tower' ? 38 : 26;
+    box(8 * S, height * S, 8 * S, 0, height * S / 2, 0, stone);
+    box(18 * S, 2 * S, 18 * S, 0, height * S, 0, signal);
+    box(12 * S, 2 * S, 12 * S, 0, (height - 7) * S, 0, dark);
+  }
+  return group;
+}
+
+function createCourseLandmarks(course: VoxelCourse): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'course-landmarks';
+  for (const landmark of course.landmarks) group.add(createCourseLandmarkGroup(landmark));
   return group;
 }
 
@@ -377,7 +479,7 @@ function buildInstancedVoxelProps(grid: VoxelGrid, track: Track): THREE.Group {
     group.add(mesh);
   }
 
-  // Lighthouse on Pelabuhan
+  // Lighthouse props (custom editor tracks)
   for (const p of byKind.get('lighthouse') ?? []) {
     const tower = new THREE.Group();
     tower.position.set(toSceneX(p.x), ROAD_Y + p.z * WORLD_SCALE, toSceneZ(p.y));
@@ -400,43 +502,47 @@ function buildInstancedVoxelProps(grid: VoxelGrid, track: Track): THREE.Group {
     group.add(tower);
   }
 
-  // Start Gantry & Start/Finish line (sits at actual start road elevation)
-  const roadW = track.width * WORLD_SCALE;
-  const startZ = grid.groundHeightForWorld(track.startPoint.x, track.startPoint.y, 100);
-  const startHolder = new THREE.Group();
-  startHolder.position.set(
-    toSceneX(track.startPoint.x),
-    ROAD_Y + startZ * WORLD_SCALE + 0.06,
-    toSceneZ(track.startPoint.y),
-  );
-  const startTx = Math.cos(track.startHeading);
-  const startTy = Math.sin(track.startHeading);
-  startHolder.rotation.y = Math.atan2(startTx, startTy);
+  // Legacy tracks keep their start gantry. Crownline supplies its own course
+  // landmarks and must keep the launch corridor visually open, so do not stack
+  // the old posts, banner, and checkerboard on top of the mountain start.
+  if (String(track.id) !== 'voxel-ascent') {
+    const roadW = track.width * WORLD_SCALE;
+    const startZ = grid.groundHeightForWorld(track.startPoint.x, track.startPoint.y, 100);
+    const startHolder = new THREE.Group();
+    startHolder.position.set(
+      toSceneX(track.startPoint.x),
+      ROAD_Y + startZ * WORLD_SCALE + 0.06,
+      toSceneZ(track.startPoint.y),
+    );
+    const startTx = Math.cos(track.startHeading);
+    const startTy = Math.sin(track.startHeading);
+    startHolder.rotation.y = Math.atan2(startTx, startTy);
 
-  const checker = new THREE.Mesh(
-    new THREE.PlaneGeometry(roadW, 2.8),
-    new THREE.MeshLambertMaterial({ map: createGridTexture(), color: '#ffffff' }),
-  );
-  checker.rotation.x = -Math.PI / 2;
-  startHolder.add(checker);
+    const checker = new THREE.Mesh(
+      new THREE.PlaneGeometry(roadW, 2.8),
+      new THREE.MeshLambertMaterial({ map: createGridTexture(), color: '#ffffff' }),
+    );
+    checker.rotation.x = -Math.PI / 2;
+    startHolder.add(checker);
 
-  const postMat = new THREE.MeshLambertMaterial({ color: '#d8dee4', flatShading: true });
-  const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.9, 6.2, 0.9), postMat);
-  leftPost.position.set(-roadW * 0.5 - 0.6, 3.1, 0);
-  const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.9, 6.2, 0.9), postMat);
-  rightPost.position.set(roadW * 0.5 + 0.6, 3.1, 0);
-  const banner = new THREE.Mesh(
-    new THREE.BoxGeometry(roadW + 2.0, 1.8, 0.65),
-    new THREE.MeshLambertMaterial({ map: createStartBannerTexture(track.name), color: '#ffffff' }),
-  );
-  banner.position.set(0, 5.4, 0);
-  startHolder.add(leftPost, rightPost, banner);
-  group.add(startHolder);
+    const postMat = new THREE.MeshLambertMaterial({ color: '#d8dee4', flatShading: true });
+    const leftPost = new THREE.Mesh(new THREE.BoxGeometry(0.9, 6.2, 0.9), postMat);
+    leftPost.position.set(-roadW * 0.5 - 0.6, 3.1, 0);
+    const rightPost = new THREE.Mesh(new THREE.BoxGeometry(0.9, 6.2, 0.9), postMat);
+    rightPost.position.set(roadW * 0.5 + 0.6, 3.1, 0);
+    const banner = new THREE.Mesh(
+      new THREE.BoxGeometry(roadW + 2.0, 1.8, 0.65),
+      new THREE.MeshLambertMaterial({ map: createStartBannerTexture(track.name), color: '#ffffff' }),
+    );
+    banner.position.set(0, 5.4, 0);
+    startHolder.add(leftPost, rightPost, banner);
+    group.add(startHolder);
+  }
 
   // Rocks (W8): instanced boulders
   const rocks = byKind.get('rock') ?? [];
   if (rocks.length > 0) {
-    const geo = cubeVoxel ? new THREE.BoxGeometry(1.7, 1.2, 1.7) : new THREE.DodecahedronGeometry(1, 0);
+    const geo = createRockGeometry(0.34);
     const mat = new THREE.MeshLambertMaterial({ color: '#8a9299', flatShading: true });
     const mesh = new THREE.InstancedMesh(geo, mat, rocks.length);
     rocks.forEach((p, idx) => {
@@ -450,8 +556,30 @@ function buildInstancedVoxelProps(grid: VoxelGrid, track: Track): THREE.Group {
     group.add(mesh);
   }
 
+  // Fence runs along the dirt loop: instanced post-and-rail segments aligned
+  // to each prop's heading (landmark convention: rotation.y = -yaw).
+  const fences = byKind.get('fence') ?? [];
+  if (fences.length > 0) {
+    const geo = createFenceGeometry(0.25);
+    const mat = new THREE.MeshLambertMaterial({ color: '#ffffff', vertexColors: true });
+    const mesh = new THREE.InstancedMesh(geo, mat, fences.length);
+    fences.forEach((p, idx) => {
+      dummy.position.set(toSceneX(p.x), ROAD_Y + p.z * WORLD_SCALE, toSceneZ(p.y));
+      dummy.rotation.set(0, -p.yaw, 0);
+      dummy.scale.set(p.scale, p.scale, p.scale);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(idx, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    group.add(mesh);
+  }
+
+  group.traverse((obj) => {
+    if (obj instanceof THREE.InstancedMesh) obj.castShadow = true;
+  });
+
   // Landmark structures (W8) — skip duplicate 'gantry' at startPoint since startHolder already draws it
-  for (const kind of ['grandstand', 'pit-garage', 'gantry', 'truss-bridge', 'concrete-bridge', 'ramp-block'] as const) {
+  for (const kind of ['grandstand', 'pit-garage', 'gantry', 'truss-bridge', 'concrete-bridge', 'wooden-bridge', 'ramp-block'] as const) {
     for (const p of byKind.get(kind) ?? []) {
       if (kind === 'gantry' && Math.hypot(p.x - track.startPoint.x, p.y - track.startPoint.y) < 30) continue;
       group.add(createLandmarkGroup(p));
@@ -459,6 +587,297 @@ function buildInstancedVoxelProps(grid: VoxelGrid, track: Track): THREE.Group {
   }
 
   return group;
+}
+
+const FLOWER_COLORS = ['#ffffff', '#ffd93d', '#ff5d5d', '#ff9de2', '#ffa53d'] as const;
+
+/**
+ * Scatters small colored flower blocks over grass columns for the open
+ * Crownline diorama. Visual only (no grid props), kept off roads, the dirt
+ * loop, and water by the same flag/material checks as prop scatter.
+ */
+function createFlowerScatter(grid: VoxelGrid, profile: QualityProfile, track: Track): THREE.Group | null {
+  const rng = mulberry32(20261224);
+  const group = new THREE.Group();
+  group.name = 'flower-scatter';
+  const dummy = new THREE.Object3D();
+
+  // Half of the scatter hugs the Base Camp corridor so the start sector reads
+  // inhabited; the rest spreads over the whole map.
+  const corridorPoint = (): { x: number; y: number } => {
+    const s = Math.max(0, (track.startS ?? 0) - 100 + rng() * 1050);
+    const pt = sampleAtDistance(track, s);
+    const side = rng() < 0.5 ? -1 : 1;
+    const lat = 88 + rng() * 240;
+    return { x: pt.x + pt.nx * side * lat, y: pt.y + pt.ny * side * lat };
+  };
+  const canScatter = (px: number, py: number): number | null => {
+    const cx = grid.worldToColX(px);
+    const cy = grid.worldToColY(py);
+    if (!grid.inBoundsCol(cx, cy)) return null;
+    if (grid.getMaterial(cx, cy) !== MAT_GRASS) return null;
+    if ((grid.flags[cy * grid.colsX + cx] & (FLAG_ROAD | FLAG_SHOULDER | FLAG_WALL)) !== 0) return null;
+    if (grid.deckLevels[cy * grid.colsX + cx] > 0) return null;
+    const h = grid.getHeightWu(cx, cy);
+    for (const [ox, oy] of [[2, 0], [-2, 0], [0, 2], [0, -2]] as const) {
+      const ncx = cx + ox;
+      const ncy = cy + oy;
+      if (grid.inBoundsCol(ncx, ncy) && Math.abs(grid.getHeightWu(ncx, ncy) - h) > 3.5) return null;
+    }
+    return h;
+  };
+
+  // Flowers: tiny coloured blocks over grass.
+  const flowerAttempts = profile.tier === 'mobile-low' ? 900 : 2200;
+  const flowerMatrices: THREE.Matrix4[] = [];
+  const flowerColors: THREE.Color[] = [];
+  for (let attempt = 0; attempt < flowerAttempts; attempt += 1) {
+    const pt = rng() < 0.5 ? corridorPoint() : { x: 30 + rng() * (grid.worldWidth - 60), y: 30 + rng() * (grid.worldHeight - 60) };
+    const h = canScatter(pt.x, pt.y);
+    if (h === null) continue;
+    const s = 0.8 + rng() * 0.7;
+    dummy.position.set(toSceneX(pt.x), ROAD_Y + h * WORLD_SCALE + 0.16, toSceneZ(pt.y));
+    dummy.rotation.set(0, rng() * Math.PI, 0);
+    dummy.scale.set(s, s, s);
+    dummy.updateMatrix();
+    flowerMatrices.push(dummy.matrix.clone());
+    flowerColors.push(new THREE.Color(FLOWER_COLORS[Math.floor(rng() * FLOWER_COLORS.length)]));
+  }
+  if (flowerMatrices.length > 0) {
+    const geo = new THREE.BoxGeometry(0.34, 0.24, 0.34);
+    const mat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+    const mesh = new THREE.InstancedMesh(geo, mat, flowerMatrices.length);
+    flowerMatrices.forEach((m, i) => {
+      mesh.setMatrixAt(i, m);
+      mesh.setColorAt(i, flowerColors[i]);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.frustumCulled = false;
+    group.add(mesh);
+  }
+
+  // Tall grass tufts: narrow cones biased to the Base Camp corridor.
+  const TUFT_COLORS = ['#65b32d', '#74c636', '#5da82a', '#7ccf3d'] as const;
+  const tuftAttempts = profile.tier === 'mobile-low' ? 350 : 800;
+  const tuftMatrices: THREE.Matrix4[] = [];
+  const tuftColors: THREE.Color[] = [];
+  // Tufts grow in clusters: pick a centre, then scatter a small group around it.
+  let tuftPlaced = 0;
+  let tuftGuard = 0;
+  while (tuftPlaced < tuftAttempts && tuftGuard++ < 6000) {
+    const centre = rng() < 0.65 ? corridorPoint() : { x: 30 + rng() * (grid.worldWidth - 60), y: 30 + rng() * (grid.worldHeight - 60) };
+    const clusterCount = 3 + Math.floor(rng() * 3);
+    for (let k = 0; k < clusterCount && tuftPlaced < tuftAttempts; k += 1) {
+      const pt = { x: centre.x + (rng() - 0.5) * 36, y: centre.y + (rng() - 0.5) * 36 };
+      const h = canScatter(pt.x, pt.y);
+      if (h === null) continue;
+      const s = 0.8 + rng() * 0.9;
+      dummy.position.set(toSceneX(pt.x), ROAD_Y + h * WORLD_SCALE + 0.05, toSceneZ(pt.y));
+      dummy.rotation.set((rng() - 0.5) * 0.25, rng() * Math.PI, (rng() - 0.5) * 0.25);
+      dummy.scale.set(s, s * (0.9 + rng() * 0.7), s);
+      dummy.updateMatrix();
+      tuftMatrices.push(dummy.matrix.clone());
+      tuftColors.push(new THREE.Color(TUFT_COLORS[Math.floor(rng() * TUFT_COLORS.length)]));
+      tuftPlaced += 1;
+    }
+  }
+  if (tuftMatrices.length > 0) {
+    const geo = createGrassTuftGeometry(0.22);
+    const mat = new THREE.MeshLambertMaterial({ color: '#ffffff', flatShading: true });
+    const mesh = new THREE.InstancedMesh(geo, mat, tuftMatrices.length);
+    mesh.name = 'grass-tufts';
+    tuftMatrices.forEach((m, i) => {
+      mesh.setMatrixAt(i, m);
+      mesh.setColorAt(i, tuftColors[i]);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
+  return group.children.length > 0 ? group : null;
+}
+
+const RIBBON_OFFSETS = [-74, -56, -50, -17, -11, -6, 6, 11, 17, 50, 56, 74] as const;
+
+/**
+ * 16x16 pixel dirt texture (procedural, deterministic seed): pale dirt with
+ * per-pixel value noise and occasional pebbles. Nearest filtering keeps the
+ * pixels crisp at gameplay distance instead of the previous smooth gradient.
+ */
+function createDirtRoadTexture(): THREE.CanvasTexture {
+  const size = 16;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const rng = mulberry32(1407);
+  const base = new THREE.Color('#c8944f');
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const v = (rng() - 0.5) * 0.05;
+      const c = base.clone().offsetHSL(0, 0, v);
+      ctx.fillStyle = `#${c.getHexString()}`;
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+  // Per-pixel noise only (max 5% value variation); no large dark spots.
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestMipmapLinearFilter;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * One continuous ribbon mesh over the route road: smoothed centerline
+ * heights at a small positive offset hide the per-column elevation steps
+ * (segment banding) of the voxel road tops, while the voxel columns remain
+ * underneath for shoulders, banks, and bridges. The Base Camp sector uses a
+ * pixel dirt texture with darker tire-line vertex tint; the rest is asphalt.
+ * UVs follow road length (one texture tile per 16wu in both axes).
+ */
+function createRoadRibbon(track: Track, grid: VoxelGrid): THREE.Mesh | null {
+  const samples = track.samples;
+  const n = samples.length;
+  if (n < 2) return null;
+  const closed = !track.sprint;
+  const startS = track.startS ?? 0;
+  const isCrownline = track.id === 'voxel-ascent';
+  const dirtEndDist = isCrownline ? startS + 660 : -1;
+
+  const rawH = new Float64Array(n);
+  for (let i = 0; i < n; i += 1) {
+    const s = samples[i];
+    rawH[i] = grid.groundHeightForWorld(s.x, s.y, s.z ?? 0);
+  }
+  // Smooth heights along the route so the ribbon does not inherit column steps.
+  const smoothH = new Float64Array(rawH);
+  for (let pass = 0; pass < 2; pass += 1) {
+    const next = new Float64Array(n);
+    for (let i = 0; i < n; i += 1) {
+      let sum = 0;
+      let count = 0;
+      for (let k = -2; k <= 2; k += 1) {
+        const j = closed ? ((i + k) % n + n) % n : Math.min(n - 1, Math.max(0, i + k));
+        sum += smoothH[j];
+        count += 1;
+      }
+      next[i] = sum / count;
+    }
+    smoothH.set(next);
+  }
+
+  // Extend sprint ribbons past both end samples along their tangents so the
+  // ribbon edge never cuts across the start grid or the runout.
+  const rowSamples: Array<{ x: number; y: number; nx: number; ny: number; dist: number; h: number }> = [];
+  if (!closed) {
+    const first = samples[0];
+    for (const back of [80, 40]) {
+      rowSamples.push({ x: first.x - first.tx * back, y: first.y - first.ty * back, nx: first.nx, ny: first.ny, dist: -back, h: smoothH[0] });
+    }
+  }
+  for (let i = 0; i < n; i += 1) {
+    const s = samples[i];
+    rowSamples.push({ x: s.x, y: s.y, nx: s.nx, ny: s.ny, dist: s.dist, h: smoothH[i] });
+  }
+  if (!closed) {
+    const last = samples[n - 1];
+    for (const fwd of [40, 80]) {
+      rowSamples.push({ x: last.x + last.tx * fwd, y: last.y + last.ty * fwd, nx: last.nx, ny: last.ny, dist: last.dist + fwd, h: smoothH[n - 1] });
+    }
+  } else if (rowSamples.length > 0) {
+    rowSamples.push({ ...rowSamples[0] });
+  }
+
+  const cols = RIBBON_OFFSETS.length;
+  const rowCount = rowSamples.length;
+  const positions = new Float32Array(rowCount * cols * 3);
+  const colors = new Float32Array(rowCount * cols * 3);
+  const uvs = new Float32Array(rowCount * cols * 2);
+  const indices: number[] = [];
+  let dirtIndexCount = 0;
+  for (let row = 0; row < rowCount; row += 1) {
+    const s = rowSamples[row];
+    const tire = isCrownline;
+    for (let c = 0; c < cols; c += 1) {
+      const off = RIBBON_OFFSETS[c];
+      const wx = s.x + s.nx * off;
+      const wy = s.y + s.ny * off;
+      const vi = (row * cols + c) * 3;
+      // Vertex tint: tire lines darken the dirt texture; asphalt group ignores it.
+      const absOff = Math.abs(off);
+      // Tire tint lives only on the dedicated centre vertices (±11wu) so it
+      // cannot smear into a wide soft band across neighbouring quads. No
+      // geometric groove dip: dipped vertices tilted whole quad walls away
+      // from the sun and produced the wide dark band.
+      const isTire = tire && absOff === 11;
+      const grooveDip = 0;
+      positions[vi] = toSceneX(wx);
+      positions[vi + 1] = ROAD_Y + (s.h + 0.5 - grooveDip) * WORLD_SCALE;
+      positions[vi + 2] = toSceneZ(wy);
+      const tint = isTire ? 0.56 : 1;
+      colors[vi] = tint;
+      colors[vi + 1] = isTire ? 0.47 : 1;
+      colors[vi + 2] = isTire ? 0.36 : 1;
+      const ui = (row * cols + c) * 2;
+      uvs[ui] = (off + 74) / 16;
+      uvs[ui + 1] = s.dist / 16;
+      if (row > 0 && c > 0) {
+        const a = (row - 1) * cols + (c - 1);
+        const b = (row - 1) * cols + c;
+        const d0 = row * cols + (c - 1);
+        const e = row * cols + c;
+        indices.push(a, b, d0, b, e, d0);
+        if (s.dist <= dirtEndDist) dirtIndexCount += 6;
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+
+  const dbgParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const dirtMat = new THREE.MeshStandardMaterial({
+    map: dbgParams?.has('notex') ? null : createDirtRoadTexture(),
+    vertexColors: !(dbgParams?.has('novc') ?? false),
+    roughness: 1,
+    metalness: 0,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const asphaltMat = new THREE.MeshStandardMaterial({
+    color: '#5a646e',
+    roughness: 1,
+    metalness: 0,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  let mesh: THREE.Mesh;
+  if (isCrownline && dirtIndexCount > 0 && dirtIndexCount < indices.length) {
+    geo.addGroup(0, dirtIndexCount, 0);
+    geo.addGroup(dirtIndexCount, indices.length - dirtIndexCount, 1);
+    mesh = new THREE.Mesh(geo, [dirtMat, asphaltMat]);
+  } else if (isCrownline) {
+    mesh = new THREE.Mesh(geo, dirtMat);
+  } else {
+    mesh = new THREE.Mesh(geo, asphaltMat);
+  }
+  mesh.name = 'road-ribbon';
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  return mesh;
 }
 
 /**
@@ -471,6 +890,7 @@ export function createVoxelWorld(
   profile: QualityProfile,
   existingGrid?: VoxelGrid,
   gates?: CheckpointGate[],
+  course?: VoxelCourse,
 ): VoxelWorld3D {
   const root = new THREE.Group();
   root.name = 'voxel-world';
@@ -479,7 +899,20 @@ export function createVoxelWorld(
   const sky = createVoxelSky();
   root.add(sky);
 
-  const chunks = new ChunkMeshManager(grid, profile);
+  const chunks = new ChunkMeshManager(
+    grid,
+    profile,
+    baseCampTerraceChunkKeys(track, grid.chunksX, grid.chunksY),
+  );
+  // ?wireframe=1 renders terrain as wireframe for visual debugging.
+  if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('wireframe')) {
+    chunks.material.wireframe = true;
+    chunks.material.needsUpdate = true;
+  }
+  if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('nofog')) {
+    chunks.uniforms.uFogNear.value = 100000;
+    chunks.uniforms.uFogFar.value = 100000;
+  }
   root.add(chunks.group);
   const checkpointVisuals =
     gates && gates.length > 0
@@ -502,7 +935,21 @@ export function createVoxelWorld(
     return createFarTerrain(grid, stepCols, terraceLevels);
   };
   let farTerrain = buildFarTerrain(profile);
+  farTerrain.receiveShadow = true;
   root.add(farTerrain);
+  const roadRibbon = createRoadRibbon(track, grid);
+  if (roadRibbon) {
+    // Debug: ?noribbon=1 hides the ribbon mesh for layer-isolation screenshots.
+    if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('noribbon')) {
+      roadRibbon.visible = false;
+    }
+    root.add(roadRibbon);
+  }
+  if (course) {
+    root.add(createCourseLandmarks(course));
+    const flowers = createFlowerScatter(grid, profile, track);
+    if (flowers) root.add(flowers);
+  }
 
   const debris = new VoxelDebrisPool(profile.maxActiveDebris);
   root.add(debris.mesh);
@@ -518,7 +965,8 @@ export function createVoxelWorld(
 
   const cloudTexture = createCloudTexture(41);
   const clouds: THREE.Sprite[] = [];
-  const cloudCount = profile.tier === 'mobile-low' ? 16 : 28;
+  const noClouds = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('noclouds');
+  const cloudCount = noClouds ? 0 : profile.tier === 'mobile-low' ? 16 : 28;
   for (let i = 0; i < cloudCount; i += 1) {
     const material = new THREE.SpriteMaterial({
       map: cloudTexture,
@@ -534,25 +982,28 @@ export function createVoxelWorld(
     cloud.scale.set(42 + (i % 5) * 11, 15 + (i % 4) * 5, 1);
     cloud.userData.baseX = x;
     cloud.userData.speed = 0.35 + (i % 4) * 0.14;
+    cloud.userData.baseOpacity = 0.82;
     clouds.push(cloud);
     root.add(cloud);
   }
 
-  const hemi = new THREE.HemisphereLight('#d7f1ff', '#4d5d42', 0.9);
+  const hemi = new THREE.HemisphereLight('#d7f1ff', '#6a7a52', 1.05);
   root.add(hemi);
-  const sun = new THREE.DirectionalLight('#fff1cf', 1.8);
+  const sun = new THREE.DirectionalLight('#fff1cf', 2.1);
   sun.position.set(60, 100, 40);
   sun.castShadow = profile.shadowMapEnabled;
   if (profile.shadowMapEnabled && profile.shadowMapSize > 0) {
     sun.shadow.mapSize.set(profile.shadowMapSize, profile.shadowMapSize);
-    sun.shadow.camera.left = -64;
-    sun.shadow.camera.right = 64;
-    sun.shadow.camera.top = 64;
-    sun.shadow.camera.bottom = -64;
+    sun.shadow.camera.left = -110;
+    sun.shadow.camera.right = 110;
+    sun.shadow.camera.top = 110;
+    sun.shadow.camera.bottom = -110;
     sun.shadow.camera.near = 1;
-    sun.shadow.camera.far = 240;
+    sun.shadow.camera.far = 500;
     sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.02;
+    // Scene-unit normal offset sized to the 2wu terrain columns so terrace
+    // risers do not acne under the shadow map.
+    sun.shadow.normalBias = 0.4;
   }
   root.add(sun);
   root.add(sun.target);
@@ -570,6 +1021,8 @@ export function createVoxelWorld(
   const stormFog = new THREE.Color('#76838f');
   const tint = new THREE.Color();
   const sunDirOut = new THREE.Vector3(55, 90, 45).normalize();
+  const cloudRay = new THREE.Vector3();
+  const cloudTo = new THREE.Vector3();
 
   const update = (time: number, dt: number, focus: THREE.Vector3, reducedMotion: boolean, camera?: THREE.Camera) => {
     if (grid.debrisQueue.length > 0) {
@@ -629,6 +1082,33 @@ export function createVoxelWorld(
         cloud.position.x = baseX + ((time * speed) % 1200);
       }
     }
+    // Fade clouds that loom between the camera and the ground: a sprite
+    // passing close to the top-down camera (or crossing the view axis)
+    // covers a huge screen area as a stepped cream block. Opacity fades
+    // out when the cloud is near the camera relative to its own width, or
+    // within the camera->focus corridor; distant clouds stay untouched.
+    if (camera) {
+      cloudRay.copy(focus).sub(camera.position);
+      const rayLen = cloudRay.length();
+      if (rayLen > 1e-4) {
+        cloudRay.divideScalar(rayLen);
+        for (const cloud of clouds) {
+          cloudTo.copy(cloud.position).sub(camera.position);
+          const dist = cloudTo.length();
+          const proj = cloudTo.dot(cloudRay);
+          let fade = 1;
+          const nearFull = cloud.scale.x * 1.5;
+          const nearGone = cloud.scale.x * 3.4;
+          fade = Math.min(fade, Math.max(0, Math.min(1, (dist - nearFull) / (nearGone - nearFull))));
+          if (proj > 0 && proj < 320) {
+            const perp = Math.sqrt(Math.max(0, dist * dist - proj * proj));
+            fade = Math.min(fade, Math.max(0, Math.min(1, (perp - 16) / 30)));
+          }
+          const material = cloud.material as THREE.SpriteMaterial;
+          material.opacity = ((cloud.userData.baseOpacity as number) ?? 0.82) * fade;
+        }
+      }
+    }
     sun.position.set(focus.x + 55, focus.y + 90, focus.z + 45);
     sun.target.position.copy(focus);
     sun.target.updateMatrixWorld();
@@ -650,7 +1130,10 @@ export function createVoxelWorld(
     for (const cloud of clouds) {
       const material = cloud.material as THREE.SpriteMaterial;
       material.color.copy(tint);
-      material.opacity = 0.82 + 0.15 * r;
+      // Stored base opacity; per-frame update() multiplies it by the
+      // near-camera/corridor fade so weather never resurrects a looming cloud.
+      cloud.userData.baseOpacity = 0.82 + 0.15 * r;
+      material.opacity = cloud.userData.baseOpacity;
     }
   };
 
@@ -758,8 +1241,8 @@ function createTunnelGroup(track: Track): THREE.Group | null {
   group.name = 'track-tunnels';
 
   // Dimensions in scene units (WORLD_SCALE = 0.25):
-  // Road width ~36.25 scene units; ceiling at +13.5 scene units gives 4.0 units
-  // clearance above the chase camera (9.5 scene units) so driving inside is clear.
+  // Road width ~36.25 scene units; ceiling at +13.5 scene units so driving
+  // inside the tunnel stays clear of the roof structure.
   const halfSpan = (track.width * 0.5 + track.shoulder + 4) * WORLD_SCALE;
   const wallHeight = 13.5;
   const wallThick = 2.6;

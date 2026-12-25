@@ -13,10 +13,10 @@ const pixel = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'Mobile Piston',
+  title: 'Voxel Race',
   description:
     'Balap mobil mini 3D bergaya pixel art di dua rute Teluk Sore. Keyboard, sentuh, atau gamepad.',
-  applicationName: 'Mobile Piston',
+  applicationName: 'Voxel Race',
 };
 
 export const viewport: Viewport = {

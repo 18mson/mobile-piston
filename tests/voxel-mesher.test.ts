@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { PELABUHAN } from '../src/game/track/pelabuhan';
+import { getTrack } from '../src/game/track/tracks';
+
+const PELABUHAN = getTrack('voxel-ascent');
 import { CHUNK_SIZE, VOXEL_XY_SIZE } from '../src/game/voxel/constants';
 import { voxelizeTrack } from '../src/game/voxel/gen';
 import { VoxelGrid } from '../src/game/voxel/grid';
@@ -89,7 +91,7 @@ describe('Fase 2 voxel greedy mesher & G99 profile', () => {
     }
   });
 
-  it('meshes real Pelabuhan track chunks in under 4 ms per chunk', () => {
+  it('meshes real Crownline track chunks in under 4 ms per chunk', () => {
     const grid = pelabuhanGrid;
     const chX = Math.floor(PELABUHAN.startPoint.x / (CHUNK_SIZE * VOXEL_XY_SIZE));
     const chY = Math.floor(PELABUHAN.startPoint.y / (CHUNK_SIZE * VOXEL_XY_SIZE));
@@ -177,7 +179,7 @@ describe('Fase 2 voxel greedy mesher & G99 profile', () => {
     expect(hasTop).toBe(true);
   });
 
-  it('keeps total Pelabuhan triangle count far below the old all-voxel meshing', () => {
+  it('keeps total Crownline triangle count far below the old all-voxel meshing', () => {
     const grid = pelabuhanGrid;
     let totalTris = 0;
     for (let cy = 0; cy < grid.chunksY; cy += 1) {
@@ -189,8 +191,9 @@ describe('Fase 2 voxel greedy mesher & G99 profile', () => {
         totalTris += meshChunk(input).indexCount / 3;
       }
     }
-    // All-voxel meshing produced ~700k triangles for this map; coarse hills must stay well under half
-    expect(totalTris).toBeLessThan(250_000);
+    // Crownline has ~2.2x the columns of the old Pelabuhan map (~1.5M tris all-voxel);
+    // greedy meshing with coarse hills measured ~531k, so the budget sits just above that.
+    expect(totalTris).toBeLessThan(600_000);
   });
 
   it('streams chunks around focus and disposes outside view radius', () => {
@@ -220,5 +223,50 @@ describe('Fase 2 voxel greedy mesher & G99 profile', () => {
     expect(resized).toBe(true);
     expect(scaler.currentWidth).toBeLessThan(MOBILE_LOW_PROFILE.baseWidth);
     expect(scaler.currentWidth).toBeGreaterThanOrEqual(MOBILE_LOW_PROFILE.minWidth);
+  });
+
+  it('closes the seam between hill chunks with different quantization levels', () => {
+    // Own chunk quantizes hills at 4 levels (2wu); the east/south neighbour
+    // chunk at 8 levels (mobile 4wu). Neighbour raw height level 42 renders
+    // at 40 with 8 levels but at 44 with 4 levels. Border skirts must span
+    // to the neighbour's rendered top (40) or a crack opens at the seam.
+    const buildGrid = (raisedCol: 'east' | 'south') => {
+      const grid = new VoxelGrid(128, 128, 0, MAT_GRASS);
+      for (let y = 0; y <= 32; y++) {
+        for (let x = 0; x <= 32; x++) grid.setColumn(x, y, 6, MAT_GRASS); // level 44
+      }
+      if (raisedCol === 'east') {
+        for (let y = 0; y <= 32; y++) grid.setColumn(32, y, 5, MAT_GRASS); // level 42
+      } else {
+        for (let x = 0; x <= 32; x++) grid.setColumn(x, 32, 5, MAT_GRASS); // level 42
+      }
+      return grid;
+    };
+    const findSkirtBottom = (out: ReturnType<typeof meshChunk>, axis: 'x' | 'y', normalIdx: number) => {
+      for (let v = 0; v < out.vertexCount; v++) {
+        const pos = axis === 'x' ? out.vertices[v * 8] : out.vertices[v * 8 + 1];
+        const lz = out.vertices[v * 8 + 2];
+        const nIdx = out.vertices[v * 8 + 3] >> 2;
+        if (pos === CHUNK_SIZE && lz === 40 && nIdx === normalIdx) return true;
+      }
+      return false;
+    };
+
+    for (const side of ['east', 'south'] as const) {
+      const grid = buildGrid(side);
+      const base = extractChunkInput(grid.heights, grid.materials, grid.flags, grid.colsX, grid.colsY, 0, 0, 0);
+      base.crispOnly = true;
+      base.hillStepCols = 4;
+      base.hillStepLevels = 4;
+
+      const without = meshChunk({ ...base });
+      const withBorder = meshChunk({
+        ...base,
+        borderHillLevels: side === 'east' ? { east: 8 } : { south: 8 },
+      });
+      const normalIdx = side === 'east' ? 1 : 3; // +X / +Z skirt faces
+      expect(findSkirtBottom(without, side === 'east' ? 'x' : 'y', normalIdx), `${side} without border levels`).toBe(false);
+      expect(findSkirtBottom(withBorder, side === 'east' ? 'x' : 'y', normalIdx), `${side} with border levels`).toBe(true);
+    }
   });
 });

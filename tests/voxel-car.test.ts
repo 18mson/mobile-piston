@@ -255,7 +255,19 @@ describe('Fase A voxel car pilot (McQueen)', () => {
       }
     });
     expect(voxelTris).toBeGreaterThan(300);
+    // Presentation scale is visual only; physics colliders stay in CarSpec.
+    expect(view.group.scale.x).toBe(1.5);
     expect((view as unknown as { wheels: unknown[] }).wheels).toHaveLength(4);
+    // Every car carries a default roof antenna (mast, flag, tip).
+    let antennaMeshes = 0;
+    view.group.traverse((obj) => {
+      if (obj.name === 'default-antenna' && obj instanceof THREE.Group) {
+        obj.traverse((child) => {
+          if (child instanceof THREE.Mesh) antennaMeshes += 1;
+        });
+      }
+    });
+    expect(antennaMeshes).toBeGreaterThanOrEqual(3);
     view.dispose();
     // First build per livery runs the loft builder (~1s for Sally/King)
   }, 30000);

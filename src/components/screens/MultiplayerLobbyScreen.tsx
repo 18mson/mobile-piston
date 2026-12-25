@@ -5,7 +5,7 @@ import QRCode from 'qrcode';
 import { CARS, CAR_COLORS, CAR_ORDER, getCarPalette } from '../../game/data/cars';
 import type { ConnectionStatus } from '../../game/net/client';
 import type { PublicRoomInfo } from '../../game/net/roomDirectory';
-import type { CarId, LapCount, RoomStatePacket, TrackId, WeatherMode } from '../../game/types';
+import type { CarId, LapCount, RoomStatePacket, WeatherMode } from '../../game/types';
 import LobbyEntryView from './multiplayer/LobbyEntryView';
 import LobbyRoomView from './multiplayer/LobbyRoomView';
 
@@ -18,7 +18,6 @@ export default function MultiplayerLobbyScreen({
   playerName,
   selectedCarId,
   selectedColorIndex,
-  selectedTrackId,
   initialJoinCode = '',
   publicRooms = [],
   roomsLoading = false,
@@ -27,7 +26,6 @@ export default function MultiplayerLobbyScreen({
   onSelectCar,
   carLockLevel,
   onSelectColor,
-  onSelectTrack,
   onSelectLaps,
   onSelectWeather,
   onCreateRoom,
@@ -45,7 +43,6 @@ export default function MultiplayerLobbyScreen({
   playerName: string;
   selectedCarId: CarId;
   selectedColorIndex: number;
-  selectedTrackId: TrackId;
   initialJoinCode?: string;
   publicRooms?: PublicRoomInfo[];
   roomsLoading?: boolean;
@@ -54,7 +51,6 @@ export default function MultiplayerLobbyScreen({
   onSelectCar: (carId: CarId) => void;
   carLockLevel?: (carId: CarId) => number | null;
   onSelectColor: (colorIndex: number) => void;
-  onSelectTrack: (trackId: TrackId) => void;
   onSelectLaps?: (laps: LapCount) => void;
   onSelectWeather?: (weather: WeatherMode) => void;
   onCreateRoom: () => void;
@@ -272,7 +268,6 @@ export default function MultiplayerLobbyScreen({
             onSelectColor={onSelectColor}
             onScrollCars={scrollCars}
             onSyncCarScroll={syncCarScroll}
-            onSelectTrack={onSelectTrack}
             onSelectWeather={onSelectWeather}
             onSelectLaps={onSelectLaps}
             onToggleReady={onToggleReady}

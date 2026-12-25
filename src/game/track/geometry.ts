@@ -123,7 +123,7 @@ function buildSprintTrack(options: BuildTrackOptions): Track {
   const points = options.points;
   const sprint = options.sprint as { runway: number; runout: number };
   const stepsPerSegment = 40;
-  const raw: Vec2[] = [];
+  const raw: TrackControlPoint[] = [];
   const last = points.length - 1;
   for (let i = 0; i < last; i += 1) {
     // open spline: the first / last point are repeated so the road does not curl at its ends
@@ -132,7 +132,9 @@ function buildSprintTrack(options: BuildTrackOptions): Track {
     const p2 = points[i + 1];
     const p3 = points[Math.min(last, i + 2)];
     for (let step = 0; step < stepsPerSegment; step += 1) {
-      raw.push(catmullRom(p0, p1, p2, p3, step / stepsPerSegment));
+      const t = step / stepsPerSegment;
+      const xy = catmullRom(p0, p1, p2, p3, t);
+      raw.push({ ...xy, z: catmullRomScalar(p0.z ?? 0, p1.z ?? 0, p2.z ?? 0, p3.z ?? 0, t) });
     }
   }
   raw.push(points[last]);
@@ -144,7 +146,7 @@ function buildSprintTrack(options: BuildTrackOptions): Track {
   const total = rawDistances[raw.length - 1];
   const count = Math.max(160, Math.round(total / 4) + 1);
   const uniformStep = total / (count - 1);
-  const ordered: Vec2[] = [];
+  const ordered: TrackControlPoint[] = [];
   let segment = 0;
   for (let i = 0; i < count; i += 1) {
     const target = i * uniformStep;
@@ -154,7 +156,11 @@ function buildSprintTrack(options: BuildTrackOptions): Track {
     const t = endDistance === startDistance ? 0 : Math.min(1, (target - startDistance) / (endDistance - startDistance));
     const a = raw[segment];
     const b = raw[segment + 1];
-    ordered.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    ordered.push({
+      x: a.x + (b.x - a.x) * t,
+      y: a.y + (b.y - a.y) * t,
+      z: (a.z ?? 0) + ((b.z ?? 0) - (a.z ?? 0)) * t,
+    });
   }
 
   const samples: TrackSample[] = [];
@@ -166,7 +172,7 @@ function buildSprintTrack(options: BuildTrackOptions): Track {
     const magnitude = Math.hypot(txRaw, tyRaw) || 1;
     const tx = txRaw / magnitude;
     const ty = tyRaw / magnitude;
-    samples.push({ x: ordered[i].x, y: ordered[i].y, tx, ty, nx: -ty, ny: tx, dist: i * uniformStep });
+    samples.push({ x: ordered[i].x, y: ordered[i].y, z: ordered[i].z, tx, ty, nx: -ty, ny: tx, dist: i * uniformStep });
   }
 
   // NOTE: `length` is samples.length * step (like circuits) so `length / samples.length` stays the sample step everywhere.
@@ -202,7 +208,7 @@ function buildSprintTrack(options: BuildTrackOptions): Track {
   const startSample = samples[startIndex];
   return {
     id: options.id,
-    theme: options.theme ?? 'coast',
+    theme: options.theme ?? 'mountain',
     name: options.name,
     subtitle: options.subtitle,
     width: options.width,
@@ -381,7 +387,7 @@ export function buildTrack(options: BuildTrackOptions): Track {
   });
   const track: Track = {
     id: options.id,
-    theme: options.theme ?? 'coast',
+    theme: options.theme ?? 'mountain',
     name: options.name,
     subtitle: options.subtitle,
     width: options.width,

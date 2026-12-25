@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import type { CarId, CarPalette, RacerState, Track } from '../types';
-import { type World3D } from './world';
-import { createVoxelWorld, type VoxelWorld3D } from './voxelWorld';
+import { createVoxelWorld, type VoxelWorld3D, type World3D } from './voxelWorld';
 import { AdaptiveResolutionScaler, detectQualityProfile, type QualityProfile } from './qualityProfile';
 import type { VoxelGrid } from '../voxel/grid';
 import { MAX_CLIMB_STEP_WU, VOXEL_XY_SIZE } from '../voxel/constants';
 import { MAT_DECK, getMaterialDef } from '../voxel/materials';
 import type { CheckpointGate } from '../voxel/nav';
 import { CarView } from './cars';
-import { CameraRig, type CameraMode } from './cameraRig';
+import { CameraRig } from './cameraRig';
 import { createGarageRoom, GARAGE_CAMERA_PRESETS, type GarageFocus } from './garageRoom';
 import { AI_LIVERIES, getCar } from '../data/cars';
 import { getTire } from '../data/tires';
@@ -22,8 +21,7 @@ import type { ArcadeFxEvent } from '../types';
 import type { ArcadeSimState } from '../arcade';
 import { setGlassSunLight } from './glassMaterial';
 import { PX_TO_WU, REF_H, REF_W } from '../world/worldScale';
-
-export { type CameraMode } from './cameraRig';
+import type { VoxelCourse } from '../course/courseTypes';
 
 interface RenderMode {
   paused?: boolean;
@@ -48,27 +46,6 @@ export class Renderer3D {
   private player: RacerState | null = null;
   private reducedMotion = false;
 
-  // Cockpit view overlay parts (attached to camera when in cockpit view)
-  private cockpitRoot = new THREE.Group();
-  private steeringWheel: THREE.Group | null = null;
-  private cockpitHoodMat = new THREE.MeshLambertMaterial({ color: '#ff8f3d', flatShading: true });
-  private cockpitShadeMat = new THREE.MeshLambertMaterial({ color: '#d93b2b', flatShading: true });
-  private cockpitStripeMat = new THREE.MeshLambertMaterial({ color: '#16181d', flatShading: true });
-  private cockpitRevLeds: THREE.Mesh[] = [];
-  private cockpitClosedFrame = new THREE.Group();
-  private cockpitHoodGroup = new THREE.Group();
-  private cockpitHoodScoop: THREE.Mesh | null = null;
-  private cockpitBlowerGroup = new THREE.Group();
-  private cockpitRollCageGroup = new THREE.Group();
-  private cockpitOpenWheelsGroup = new THREE.Group();
-  private cockpitPopUpsGroup = new THREE.Group();
-  private cockpitCenterHood: THREE.Mesh | null = null;
-  private cockpitConsoleGroup = new THREE.Group();
-  private cockpitDashDeck: THREE.Mesh | null = null;
-  private cockpitDashTrim: THREE.Mesh | null = null;
-  /** true = centred seat (F1, Guido), false = right-hand driver seat, null = not applied yet */
-  private seatLayoutOpen: boolean | null = null;
-
   // Skid marks on road surface when drifting or slipping
   private skidMesh: THREE.InstancedMesh;
   private skidDummy = new THREE.Object3D();
@@ -81,6 +58,8 @@ export class Renderer3D {
   private arcadeVisuals = new ArcadeWorldVisuals();
   // Rain streaks + the current weather levels (0..1)
   private weatherFx = new WeatherFx();
+  private noFogDebug = false;
+  private noFxDebug = false;
   private rainLevel = 0;
   private wetLevel = 0;
   private readonly clearFogColor = new THREE.Color('#a8cfd5');
@@ -158,6 +137,7 @@ export class Renderer3D {
     track: Track,
     voxelGrid?: VoxelGrid,
     gates?: CheckpointGate[],
+    course?: VoxelCourse,
   ) {
     this.canvas = canvas;
     this.track = track;
@@ -175,17 +155,24 @@ export class Renderer3D {
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(this.renderWidth, this.renderHeight, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.NoToneMapping;
-    this.renderer.shadowMap.enabled = this.qualityProfile.shadowMapEnabled;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
+    // Debug toggles for A/B visual diagnosis: ?noshadow=1, ?nofog=1, ?nofx=1.
+    const debugParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const noShadow = debugParams?.has('noshadow') ?? false;
+    this.renderer.shadowMap.enabled = this.qualityProfile.shadowMapEnabled && !noShadow;
+    this.noFogDebug = debugParams?.has('nofog') ?? false;
+    this.noFxDebug = debugParams?.has('nofx') ?? false;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setClearColor('#8ebfcb', 1);
     canvas.width = this.renderWidth;
     canvas.height = this.renderHeight;
-    canvas.dataset.cameraMode = this.cameraRig.mode;
+    canvas.dataset.cameraMode = 'top';
     canvas.dataset.qualityTier = this.qualityProfile.tier;
+    canvas.dataset.noShadow = String(noShadow);
 
-    this.scene.fog = new THREE.Fog('#a8cfd5', 210, 720);
-    this.world = createVoxelWorld(track, this.qualityProfile, voxelGrid, gates);
+    if (!this.noFogDebug) this.scene.fog = new THREE.Fog('#a8cfd5', 210, 720);
+    this.world = createVoxelWorld(track, this.qualityProfile, voxelGrid, gates, course);
     // V3 camera terrain clamp: deck-aware ground height at a scene point.
     const grid = this.world.grid;
     this.cameraRig.setGroundSampler((sceneX, sceneZ, hintWu) => {
@@ -208,9 +195,6 @@ export class Renderer3D {
     this.scene.add(this.carRoot);
     this.scene.add(this.attractRoot);
     this.scene.add(this.cameraRig.camera);
-
-    this.buildCockpitView();
-    this.cameraRig.camera.add(this.cockpitRoot);
 
     for (let i = 0; i < 3; i += 1) {
       const livery = AI_LIVERIES[i];
@@ -292,248 +276,17 @@ export class Renderer3D {
     this.scene.add(this.spriteFx.root);
     this.scene.add(this.arcadeVisuals.root);
     this.scene.add(this.weatherFx.mesh);
-  }
-
-  private buildCockpitView(): void {
-    // Pixel-art GT cockpit interior matching reference image (windshield frame, mirrors, dash, digital cluster, racing wheel & gloves)
-    // Positioned in camera local space (looking down -Z)
-    const interiorDarkMat = new THREE.MeshLambertMaterial({ color: '#141a20', flatShading: true });
-    const dashMat = new THREE.MeshLambertMaterial({ color: '#222b34', flatShading: true });
-    const trimAccentMat = new THREE.MeshLambertMaterial({ color: '#3b4a56', flatShading: true });
-    const screenMat = new THREE.MeshBasicMaterial({ color: '#12222d' });
-    const mirrorGlassMat = new THREE.MeshBasicMaterial({ color: '#58788a' });
-    const mirrorRoadMat = new THREE.MeshBasicMaterial({ color: '#243038' });
-    const mirrorCarMat = new THREE.MeshBasicMaterial({ color: '#ff5238' });
-    const gloveDarkMat = new THREE.MeshLambertMaterial({ color: '#1b2128', flatShading: true });
-    const gloveYellowMat = new THREE.MeshLambertMaterial({ color: '#f5c518', flatShading: true });
-
-    // 1. Right-hand driver seat: the camera sits right of the car's centre line, so only the right A-pillar,
-    //    the roof header and the right door are close; the windshield simply runs off the left edge of the screen.
-    const roofBar = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.16, 0.22), interiorDarkMat);
-    roofBar.position.set(-0.2, 0.52, -0.65);
-    this.cockpitClosedFrame.add(roofBar);
-
-    const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.0, 0.2), interiorDarkMat);
-    rightPillar.position.set(0.74, 0.1, -0.62);
-    rightPillar.rotation.z = 0.2;
-    this.cockpitClosedFrame.add(rightPillar);
-
-    // Right door: window sill + door top, beyond the pillar
-    const doorSill = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.2, 0.5), interiorDarkMat);
-    doorSill.position.set(1.18, -0.3, -0.56);
-    this.cockpitClosedFrame.add(doorSill);
-    const doorTrim = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.03, 0.5), this.cockpitShadeMat);
-    doorTrim.position.set(1.18, -0.195, -0.56);
-    this.cockpitClosedFrame.add(doorTrim);
-    const sideMirror = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, 0.05), this.cockpitHoodMat);
-    sideMirror.position.set(1.08, -0.1, -0.78);
-    this.cockpitClosedFrame.add(sideMirror);
-
-    // 3. Rear-view mirror: on the car's centre line, i.e. at the left edge of the screen
-    const mirrorGroup = new THREE.Group();
-    mirrorGroup.position.set(-0.64, 0.31, -0.70);
-    mirrorGroup.rotation.y = -0.2;
-
-    const mirrorStem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 4), interiorDarkMat);
-    mirrorStem.position.set(0, 0.08, -0.01);
-    const mirrorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.024), interiorDarkMat);
-    const mirrorSky = new THREE.Mesh(new THREE.PlaneGeometry(0.215, 0.05), mirrorGlassMat);
-    mirrorSky.position.set(0, 0, 0.013);
-    const mirrorRoad = new THREE.Mesh(new THREE.PlaneGeometry(0.215, 0.025), mirrorRoadMat);
-    mirrorRoad.position.set(0, -0.012, 0.014);
-    const mirrorTrailingCar = new THREE.Mesh(new THREE.PlaneGeometry(0.032, 0.018), mirrorCarMat);
-    mirrorTrailingCar.position.set(0.03, -0.008, 0.015);
-    mirrorGroup.add(mirrorStem, mirrorFrame, mirrorSky, mirrorRoad, mirrorTrailingCar);
-    this.cockpitClosedFrame.add(mirrorGroup);
-    this.cockpitRoot.add(this.cockpitClosedFrame);
-
-    // 4. Visible Hood & Front Fenders (color & attachments match player's selected car)
-    const centerHood = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.06, 0.68), this.cockpitHoodMat);
-    centerHood.position.set(0, -0.35, -1.06);
-    centerHood.rotation.x = 0.05;
-    this.cockpitCenterHood = centerHood;
-    this.cockpitHoodGroup.add(centerHood);
-
-    const hoodScoop = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.035, 0.36), this.cockpitShadeMat);
-    hoodScoop.position.set(0, -0.315, -1.08);
-    hoodScoop.rotation.x = 0.05;
-    this.cockpitHoodScoop = hoodScoop;
-    this.cockpitHoodGroup.add(hoodScoop);
-
-    for (const side of [-1, 1]) {
-      const fender = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.10, 0.70), this.cockpitShadeMat);
-      fender.position.set(side * 0.58, -0.31, -1.05);
-      fender.rotation.x = 0.04;
-      this.cockpitHoodGroup.add(fender);
-    }
-    this.cockpitRoot.add(this.cockpitHoodGroup);
-
-    // Car-specific cockpit features:
-    // (a) Bagas supercharger blower
-    const chromeBlowerMat = new THREE.MeshLambertMaterial({ color: '#e6ebf0', flatShading: true });
-    const blowerBlock = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.18, 0.42), chromeBlowerMat);
-    blowerBlock.position.set(0, -0.24, -1.06);
-    const blowerIntake = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.12), interiorDarkMat);
-    blowerIntake.position.set(0, -0.22, -0.84);
-    this.cockpitBlowerGroup.add(blowerBlock, blowerIntake);
-    this.cockpitRoot.add(this.cockpitBlowerGroup);
-
-    // (b) Hachi open pop-up headlight housings at front corners
-    for (const side of [-1, 1]) {
-      const popUp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.18), this.cockpitHoodMat);
-      popUp.position.set(side * 0.48, -0.28, -1.32);
-      this.cockpitPopUpsGroup.add(popUp);
-    }
-    this.cockpitRoot.add(this.cockpitPopUpsGroup);
-
-    // (c) Kepik tubular roll-cage bars
-    const cageTop = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.8, 8), this.cockpitStripeMat);
-    cageTop.rotation.z = Math.PI / 2;
-    cageTop.position.set(0, 0.45, -0.62);
-    this.cockpitRollCageGroup.add(cageTop);
-    for (const side of [-1, 1]) {
-      const cageBar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.85, 8), this.cockpitStripeMat);
-      cageBar.position.set(side * 0.72, 0.08, -0.64);
-      cageBar.rotation.z = side * 0.25;
-      this.cockpitRollCageGroup.add(cageBar);
-    }
-    this.cockpitRoot.add(this.cockpitRollCageGroup);
-
-    // (d) Kart & Kepik exposed front wheels
-    const tireMat = new THREE.MeshLambertMaterial({ color: '#181b22', flatShading: true });
-    for (const side of [-1, 1]) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.2, 10), tireMat);
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(side * 0.74, -0.34, -1.06);
-      this.cockpitOpenWheelsGroup.add(wheel);
-    }
-    this.cockpitRoot.add(this.cockpitOpenWheelsGroup);
-
-    // 5. Sculpted Dashboard & Center Console
-    const dashDeck = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.18, 0.42), dashMat);
-    dashDeck.position.set(0, -0.39, -0.68);
-    this.cockpitDashDeck = dashDeck;
-    this.cockpitRoot.add(dashDeck);
-
-    const dashTrim = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.025, 0.04), trimAccentMat);
-    dashTrim.position.set(0, -0.31, -0.50);
-    this.cockpitDashTrim = dashTrim;
-    this.cockpitRoot.add(dashTrim);
-
-    // Centre console (sits between the seats: left of a right-hand driver)
-    const consoleStack = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.32, 0.22), interiorDarkMat);
-    consoleStack.position.set(0.28, -0.44, -0.62);
-    const consoleScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.10), screenMat);
-    consoleScreen.position.set(0.28, -0.36, -0.505);
-    const consoleGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.02), new THREE.MeshBasicMaterial({ color: '#ff8f3d' }));
-    consoleGlow.position.set(0.28, -0.38, -0.503);
-    this.cockpitConsoleGroup.add(consoleStack, consoleScreen, consoleGlow);
-    this.cockpitRoot.add(this.cockpitConsoleGroup);
-
-    // 6. Instrument Binnacle & Digital Gauge Cluster behind wheel
-    const binnacleHood = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.20), interiorDarkMat);
-    binnacleHood.position.set(-0.06, -0.22, -0.60);
-    const clusterBack = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.12), screenMat);
-    clusterBack.position.set(-0.06, -0.22, -0.498);
-    this.cockpitRoot.add(binnacleHood, clusterBack);
-
-    // Rev indicator LEDs inside cluster
-    this.cockpitRevLeds = [];
-    const ledColors = ['#34d399', '#34d399', '#a3e635', '#facc15', '#fb923c', '#ef4444', '#ef4444'];
-    for (let i = 0; i < ledColors.length; i += 1) {
-      const led = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.028, 0.016),
-        new THREE.MeshBasicMaterial({ color: ledColors[i] }),
-      );
-      led.position.set(-0.15 + i * 0.032, -0.185, -0.495);
-      led.visible = false;
-      this.cockpitRoot.add(led);
-      this.cockpitRevLeds.push(led);
-    }
-
-    // Digital speedometer core graphic on cluster
-    const clusterRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.028, 0.038, 12),
-      new THREE.MeshBasicMaterial({ color: '#ff8f3d', side: THREE.DoubleSide }),
-    );
-    clusterRing.position.set(-0.06, -0.23, -0.495);
-    this.cockpitRoot.add(clusterRing);
-
-    // 7. Steering Column & Racing Wheel with Gloved Hands
-    const steeringColumn = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.22, 6), interiorDarkMat);
-    steeringColumn.position.set(-0.06, -0.34, -0.52);
-    steeringColumn.rotation.x = Math.PI / 5;
-    this.cockpitRoot.add(steeringColumn);
-
-    const wheelGroup = new THREE.Group();
-    wheelGroup.position.set(-0.06, -0.28, -0.43);
-    wheelGroup.rotation.x = Math.PI / 6.5;
-
-    // Sport rim
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.019, 6, 12), interiorDarkMat);
-    wheelGroup.add(rim);
-
-    // Center spoke + horn emblem
-    const spokeH = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.024, 0.016), trimAccentMat);
-    const spokeV = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.11, 0.016), trimAccentMat);
-    spokeV.position.y = -0.05;
-    const centerBoss = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.022, 6), interiorDarkMat);
-    centerBoss.rotation.x = Math.PI / 2;
-    const emblem = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.025), this.cockpitHoodMat);
-    wheelGroup.add(spokeH, spokeV, centerBoss, emblem);
-
-    // Driver hands at 9-and-3 wearing dark racing gloves with yellow accents (matching photo)
-    for (const side of [-1, 1]) {
-      const glove = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.058, 0.072), gloveDarkMat);
-      glove.position.set(side * 0.112, 0, 0.015);
-      wheelGroup.add(glove);
-
-      const gloveStripe = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.022, 0.045), gloveYellowMat);
-      gloveStripe.position.set(side * 0.112, 0.01, 0.022);
-      wheelGroup.add(gloveStripe);
-
-      const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.048, 0.18), interiorDarkMat);
-      sleeve.position.set(side * 0.125, -0.06, 0.11);
-      sleeve.rotation.x = -Math.PI / 6;
-      wheelGroup.add(sleeve);
-    }
-
-    this.cockpitRoot.add(wheelGroup);
-    this.steeringWheel = wheelGroup;
-    this.cockpitRoot.visible = false;
-  }
-
-  /** Moves the centre-line parts of the cockpit: right-hand driver seat for two-seaters, centred for F1 / Guido. */
-  private applySeatLayout(isOpen: boolean): void {
-    if (this.seatLayoutOpen === isOpen) return;
-    this.seatLayoutOpen = isOpen;
-    const shift = isOpen ? 0 : -0.34;
-    this.cockpitHoodGroup.position.x = shift;
-    this.cockpitBlowerGroup.position.x = shift;
-    this.cockpitPopUpsGroup.position.x = shift;
-    this.cockpitRollCageGroup.position.x = shift;
-    this.cockpitConsoleGroup.position.x = isOpen ? 0 : -0.84;
-    for (const part of [this.cockpitDashDeck, this.cockpitDashTrim]) {
-      if (!part) continue;
-      part.position.x = isOpen ? 0 : -0.3;
-      part.scale.x = isOpen ? 1 : 1.35;
+    if (this.noFxDebug) {
+      this.fx.mesh.visible = false;
+      this.spriteFx.root.visible = false;
+      this.arcadeVisuals.root.visible = false;
+      this.weatherFx.mesh.visible = false;
     }
   }
 
   setReducedMotion(reduced: boolean): void {
     this.reducedMotion = reduced;
     this.cameraRig.setReducedMotion(reduced);
-  }
-
-  cycleCamera(): CameraMode {
-    const nextMode = this.cameraRig.cycle();
-    this.canvas.dataset.cameraMode = nextMode;
-    return nextMode;
-  }
-
-  setCameraMode(mode: CameraMode): void {
-    this.cameraRig.setMode(mode, false);
-    this.canvas.dataset.cameraMode = mode;
   }
 
   setDebugReferenceOverlay(enabled: boolean, opacity = this.debugReferenceOpacity): void {
@@ -1138,11 +891,7 @@ export class Renderer3D {
     this.world.setRacingLineMode(mode);
   }
 
-  get viewMode(): CameraMode {
-    return this.cameraRig.mode;
-  }
-
-  setRacers(racers: RacerState[], cameraMode?: CameraMode, smoothFromAttract = false): void {
+  setRacers(racers: RacerState[], smoothFromAttract = false): void {
     this.disposeCars();
     for (const racer of racers) {
       const view = new CarView(racer.carId, racer.palette, racer.number, racer.isPlayer);
@@ -1151,17 +900,14 @@ export class Renderer3D {
       if (racer.isPlayer) {
         this.playerCar = view;
         this.player = racer;
-        this.cameraRig.setSeatOffset(racer.carId === 'guido' || racer.carId === 'francesco' ? 0 : 0.5);
       }
     }
-    const mode = cameraMode ?? this.cameraRig.mode;
     if (smoothFromAttract && this.attractInitialized) {
       this.cameraRig.syncFromWorld(this.attractCamPos, this.attractCamLook);
-      this.cameraRig.setMode(mode, false);
     } else {
-      this.cameraRig.setMode(mode, true);
+      this.cameraRig.reset();
     }
-    this.canvas.dataset.cameraMode = mode;
+    this.canvas.dataset.cameraMode = 'top';
   }
 
   getAttractLeadState(time: number) {
@@ -1320,7 +1066,6 @@ export class Renderer3D {
     this.world.root.visible = false;
     this.carRoot.visible = false;
     this.attractRoot.visible = false;
-    this.cockpitRoot.visible = false;
     this.skidMesh.visible = false;
     this.dirtMesh.visible = false;
     this.wakeMesh.visible = false;
@@ -1368,8 +1113,7 @@ export class Renderer3D {
     if (this.garageRoom.root.visible) this.exitGarage();
     this.carRoot.visible = false;
     this.attractRoot.visible = true;
-    this.cockpitRoot.visible = false;
-    this.world.updateRacingLine(0, 0, 0, 0, this.cameraRig.mode, false);
+    this.world.updateRacingLine(0, 0, 0, 0, false);
 
     const clock = this.reducedMotion ? 0 : time;
     const baseDistance = this.track.length * this.track.attract.fraction + clock * 36;
@@ -1432,7 +1176,7 @@ export class Renderer3D {
     this.world.update(time, dt, focus, this.reducedMotion, this.cameraRig.camera);
     this.weatherFx.update(dt, focus, this.reducedMotion ? 0 : this.rainLevel);
 
-    // Attract view: pleasant overview chase
+    // Attract view: pleasant overview follow (menu demo only)
     const desired = leadScene.clone().addScaledVector(leadForward, -26).add(new THREE.Vector3(0, 14.0, 0));
     const look = leadScene.clone().addScaledVector(leadForward, 24).add(new THREE.Vector3(0, 1.5, 0));
 
@@ -1464,8 +1208,7 @@ export class Renderer3D {
     this.world.root.visible = true;
     this.carRoot.visible = false;
     this.attractRoot.visible = false;
-    this.cockpitRoot.visible = false;
-    this.world.updateRacingLine(0, 0, 0, 0, this.cameraRig.mode, false);
+    this.world.updateRacingLine(0, 0, 0, 0, false);
 
     const sx = toSceneX(focusWorldX);
     const sz = toSceneZ(focusWorldY);
@@ -1679,53 +1422,14 @@ export class Renderer3D {
     // worlds without checkpoint visuals treat this as a no-op.
     this.world.setActiveCheckpoint(player.nextGate ?? 1);
     this.world.setRacingLineConfig(getCar(player.carId), getTire(player.tire), this.wetLevel);
-    this.world.updateRacingLine(player.x, player.y, player.angle, playerSpeed, this.cameraRig.mode, true);
+    this.world.updateRacingLine(player.x, player.y, player.angle, playerSpeed, true);
 
     const playerView = this.cars.get(player.id);
     this.playerCar = playerView ?? null;
 
-    // Cockpit visibility & clipping handling:
-    // Only switch to driver interior when the camera rig actually arrives inside (disabled on post-finish orbit)
-    const isFinished = mode === 'finished';
-    const isCockpit = this.cameraRig.inCockpit && !isFinished;
     if (this.playerCar) {
-      // Hide player's full body mesh only when fully seated in cockpit to prevent eye clipping
-      // When flying in from outside, the car body remains visible as the camera enters
-      this.playerCar.group.visible = !isCockpit;
-      this.playerCar.setTopdownHighlight(this.cameraRig.mode === 'top' && mode === 'countdown');
-    }
-    this.cockpitRoot.visible = isCockpit;
-
-    if (isCockpit) {
-      if (this.steeringWheel) {
-        this.steeringWheel.rotation.z = -player.steer * 0.95;
-      }
-      this.cockpitHoodMat.color.set(player.palette.body);
-      this.cockpitShadeMat.color.set(player.palette.shade);
-      this.cockpitStripeMat.color.set(player.palette.stripe);
-
-      const cid = player.carId;
-      const isOpen = cid === 'guido' || cid === 'francesco';
-      this.cockpitClosedFrame.visible = !isOpen;
-      this.applySeatLayout(isOpen);
-      this.cockpitHoodGroup.visible = cid !== 'guido' && cid !== 'francesco';
-      if (this.cockpitCenterHood) {
-        this.cockpitCenterHood.material = cid === 'sally' || cid === 'storm' ? this.cockpitStripeMat : this.cockpitHoodMat;
-      }
-      if (this.cockpitHoodScoop) {
-        this.cockpitHoodScoop.visible = cid === 'mcqueen' || cid === 'cruz' || cid === 'storm';
-      }
-      this.cockpitBlowerGroup.visible = cid === 'mater';
-      this.cockpitPopUpsGroup.visible = cid === 'chick';
-      this.cockpitRollCageGroup.visible = cid === 'mcqueen' || cid === 'chick';
-      this.cockpitOpenWheelsGroup.visible = isOpen;
-
-      const speed = Math.hypot(player.vx, player.vy);
-      const revRatio = Math.min(1, speed / 220);
-      const litLeds = Math.round(revRatio * this.cockpitRevLeds.length);
-      for (let i = 0; i < this.cockpitRevLeds.length; i += 1) {
-        this.cockpitRevLeds[i].visible = i < litLeds;
-      }
+      this.playerCar.group.visible = true;
+      this.playerCar.setTopdownHighlight(mode === 'countdown');
     }
 
     const playerPrevX = player.prevX ?? player.x;
@@ -1752,14 +1456,14 @@ export class Renderer3D {
     this.world.update(time, effectiveDt, focus, this.reducedMotion, this.cameraRig.camera);
     this.weatherFx.update(effectiveDt, focus, this.reducedMotion ? 0 : this.rainLevel);
 
-    // Update unified camera rig with smoothly interpolated player (orbiting dynamic angles after finish)
-    this.cameraRig.update(interpPlayer, effectiveDt, impact, isFinished);
+    // Update the top-down camera rig with the smoothly interpolated player.
+    this.cameraRig.update(interpPlayer, effectiveDt, impact);
     this.updateDebugFreeFly();
     this.updateDebugContactProbe(interpPlayer);
     this.updateDebugRouteTarget(interpPlayer);
 
     const sunInfo = this.world.getSunLight();
-    setGlassSunLight(sunInfo.dir, sunInfo.strength, !isCockpit);
+    setGlassSunLight(sunInfo.dir, sunInfo.strength, true);
 
     this.renderer.render(this.scene, this.cameraRig.camera);
   }

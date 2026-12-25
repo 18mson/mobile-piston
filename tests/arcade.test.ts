@@ -14,7 +14,7 @@ const NEUTRAL: PlayerInput = { steer: 0, brake: false, nitro: false, pause: fals
 
 describe('arcade power-up mode', () => {
   it('disables classic nitro in arcade mode and expands barge area', () => {
-    const track = getTrack('lereng-kopi');
+    const track = getTrack('voxel-ascent');
     const sim = new RaceSim(track, 'mcqueen', { rulesMode: 'arcade' });
     expect(sim.player.nitro).toBe(0);
     sim.update(1 / 60, { ...NEUTRAL, nitro: true });
@@ -38,7 +38,7 @@ describe('arcade power-up mode', () => {
   });
 
   it('enables arcade pickups in explore (free roam) mode with 0.25s respawn', () => {
-    const track = getTrack('lereng-kopi');
+    const track = getTrack('voxel-ascent');
     const sim = new RaceSim(track, 'mcqueen', { explore: true });
     expect(sim.rulesMode).toBe('arcade');
     expect(sim.arcadeState).not.toBeNull();
@@ -51,7 +51,7 @@ describe('arcade power-up mode', () => {
   });
 
   it('keeps classic mode untouched with zero arcade state', () => {
-    const track = getTrack('lereng-kopi');
+    const track = getTrack('voxel-ascent');
     const sim = new RaceSim(track, 'mcqueen', { rulesMode: 'classic' });
     expect(sim.rulesMode).toBe('classic');
     expect(sim.arcadeState).toBeNull();
@@ -61,13 +61,10 @@ describe('arcade power-up mode', () => {
     expect(snap.hp).toBeUndefined();
   });
 
-  it('generates pickups within bounds on both circuit and sprint tracks', () => {
-    const circuit = getTrack('lereng-kopi');
-    const sprint = getTrack('touge-haruna');
-    const circuitPickups = generateTrackPickups(circuit);
+  it('generates pickups within bounds on the sprint track', () => {
+    const sprint = getTrack('voxel-ascent');
     const sprintPickups = generateTrackPickups(sprint);
 
-    expect(circuitPickups.length).toBeGreaterThan(0);
     expect(sprintPickups.length).toBeGreaterThan(0);
     for (const p of sprintPickups) {
       expect(p.s).toBeGreaterThan(0);
@@ -76,7 +73,7 @@ describe('arcade power-up mode', () => {
   });
 
   it('collects up to 3 slots, cycles slots, and respects shield / damage / wreck respawn', () => {
-    const track = getTrack('lereng-kopi');
+    const track = getTrack('voxel-ascent');
     const sim = new RaceSim(track, 'mcqueen', { rulesMode: 'arcade' });
     expect(sim.arcadeState).not.toBeNull();
     const state = createArcadeState(track);
@@ -160,7 +157,7 @@ describe('arcade power-up mode', () => {
   });
 
   it('drops mines and launches homing shunts', () => {
-    const track = getTrack('lereng-kopi');
+    const track = getTrack('voxel-ascent');
     const sim = new RaceSim(track, 'mcqueen', { rulesMode: 'arcade' });
     const state = sim.arcadeState!;
     const player = sim.player;

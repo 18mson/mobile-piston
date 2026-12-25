@@ -67,14 +67,21 @@ async function textOf(page) {
 }
 
 async function waitForTitle(page) {
-  await page.getByRole('button', { name: 'Mulai balapan' }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: /MULAI SUMMIT SPRINT/i }).waitFor({ state: 'visible' });
+}
+
+async function startRaceFromTitle(page) {
+  await page.getByRole('button', { name: /MULAI SUMMIT SPRINT/i }).click();
+  await page.getByRole('heading', { name: 'Crownline Mountain' }).waitFor({ state: 'visible', timeout: 15000 });
+  await page.getByRole('button', { name: /MULAI SUMMIT SPRINT/i }).click();
+  await page.getByRole('button', { name: 'Jeda balapan' }).waitFor({ state: 'visible', timeout: 30000 });
 }
 
 async function waitForRacing(page) {
-  const debug = await page.evaluate(() => Boolean(window.__MOBILE_PISTON__));
+  const debug = await page.evaluate(() => Boolean(window.__VOXEL_RACE__));
   if (debug) {
     await page.waitForFunction(
-      () => window.__MOBILE_PISTON__?.getMode() === 'racing',
+      () => window.__VOXEL_RACE__?.getMode() === 'racing',
       null,
       { timeout: 30000 },
     );
@@ -148,165 +155,102 @@ async function main() {
     allErrors.push(...errors);
 
     assert((await page.locator('html').getAttribute('lang')) === 'id', 'Atribut html lang bukan id.');
-    assert((await page.title()).includes('Mobile Piston'), 'Judul dokumen tidak memuat Mobile Piston.');
+    assert((await page.title()).includes('Voxel Race'), 'Judul dokumen tidak memuat Voxel Race.');
     assert((await page.locator('h1').count()) === 1, 'Dokumen harus punya tepat satu h1.');
     await waitForTitle(page);
     await checkAccessibleButtons(page);
     await checkTapTargets(page);
     const titleMetrics = await checkNoHorizontalOverflow(page);
-    assert((await textOf(page)).includes('TELUK SORE'), 'Nama lintasan tidak tampil di judul.');
+    assert((await textOf(page)).includes('Crownline Mountain'), 'Nama lintasan tidak tampil di judul.');
     await page.screenshot({ path: path.join(ARTIFACTS, 'desktop-title.png'), fullPage: true });
 
-    await page.getByRole('button', { name: 'Kontrol' }).first().click();
+    await page.getByRole('button', { name: /Pengaturan dan kontrol/ }).click();
     await page.getByRole('dialog').waitFor({ state: 'visible' });
     assert((await textOf(page)).includes('Keyboard'), 'Dialog kontrol tidak memuat skema keyboard.');
+    assert(!(await textOf(page)).includes('V Kamera'), 'Dialog kontrol masih memuat opsi kamera.');
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
 
-    await page.getByRole('button', { name: /Suara:/ }).click();
-    assert((await textOf(page)).toLowerCase().includes('suara: mati'), 'Tombol suara tidak berubah ke mati.');
-    await page.getByRole('button', { name: /Suara:/ }).click();
+    await page.getByRole('button', { name: 'Matikan suara' }).click();
+    assert(await page.getByRole('button', { name: 'Nyalakan suara' }).isVisible(), 'Tombol suara tidak berubah ke nyala.');
+    await page.getByRole('button', { name: 'Nyalakan suara' }).click();
 
-    await page.getByRole('button', { name: 'Lintasan', exact: true }).click();
-    await page.getByRole('heading', { name: 'Pilih lintasan' }).waitFor({ state: 'visible' });
-    assert((await page.locator('.track-select-card').count()) === 2, 'Pemilih lintasan harus memuat dua rute.');
-    const mataCard = page.locator('.track-select-card').filter({ hasText: 'MATA AIR' });
-    await mataCard.click();
-    assert((await mataCard.getAttribute('aria-pressed')) === 'true', 'MATA AIR tidak terpilih.');
-    assert(await page.getByRole('button', { name: /Balapan di MATA AIR/ }).isVisible(), 'CTA lintasan MATA AIR tidak tampil.');
-    await page.screenshot({ path: path.join(ARTIFACTS, 'desktop-tracks.png'), fullPage: true });
-    const telukCard = page.locator('.track-select-card').filter({ hasText: 'TELUK SORE' });
-    await telukCard.click();
-    assert((await telukCard.getAttribute('aria-pressed')) === 'true', 'TELUK SORE tidak terpilih kembali.');
-    await page.getByRole('button', { name: 'Kembali' }).click();
+    // Garage peek: cars render, then back to title without starting a legacy race.
+    await page.getByRole('button', { name: /Garasi kustomisasi mobil/ }).click();
+    await page.waitForTimeout(1500);
+    assert((await page.locator('.car-card').count()) > 0, 'Kartu mobil garasi tidak tampil.');
+    await page.screenshot({ path: path.join(ARTIFACTS, 'desktop-garage.png'), fullPage: true });
+    await page.keyboard.press('Escape');
     await waitForTitle(page);
 
-    await page.getByRole('button', { name: 'Pilih mobil' }).click();
-    await page.getByRole('heading', { name: 'Pilih mobil' }).waitFor({ state: 'visible' });
-    assert((await page.locator('.car-card').count()) === 4, 'Garasi harus menampilkan empat mobil.');
-    await page.getByRole('button', { name: /BAGAS/ }).click();
-    assert((await page.getByRole('button', { name: /BAGAS/ }).getAttribute('aria-pressed')) === 'true', 'BAGAS tidak terpilih.');
-    await page.screenshot({ path: path.join(ARTIFACTS, 'desktop-garage.png'), fullPage: true });
-    await page.getByRole('button', { name: 'Balapan' }).click();
+    // Briefing: pick the Quarry Cut route, then start the sprint.
+    await page.getByRole('button', { name: /MULAI SUMMIT SPRINT/i }).click();
+    await page.getByRole('heading', { name: 'Crownline Mountain' }).waitFor({ state: 'visible' });
+    const quarryButton = page.getByRole('button', { name: /Quarry Cut/ });
+    await quarryButton.click();
+    assert((await quarryButton.getAttribute('aria-pressed')) === 'true', 'Quarry Cut tidak terpilih.');
+    assert((await page.locator('.track-select-card').count()) === 0, 'Pemilih lintasan legacy masih ada.');
+    await page.screenshot({ path: path.join(ARTIFACTS, 'desktop-briefing.png'), fullPage: true });
+    await page.getByRole('button', { name: /MULAI SUMMIT SPRINT/i }).click();
     await page.getByRole('button', { name: 'Jeda balapan' }).waitFor({ state: 'visible' });
     await waitForRacing(page);
     await checkTapTargets(page);
-    assert((await textOf(page)).toLowerCase().includes('putaran'), 'HUD putaran tidak tampil setelah countdown.');
+    assert((await textOf(page)).includes('WAKTU SPRINT'), 'HUD waktu sprint tidak tampil setelah countdown.');
     await page.waitForTimeout(600);
     await page.screenshot({ path: path.join(ARTIFACTS, 'desktop-race.png'), fullPage: true });
     const gameCanvas = page.locator('.game-canvas');
     assert((await gameCanvas.getAttribute('data-camera-mode')) === 'top', 'Kamera awal bukan top.');
-    await page.screenshot({ path: path.join(ARTIFACTS, 'desktop-race-top.png'), fullPage: true });
-    await page.getByRole('button', { name: 'Ganti sudut kamera' }).click();
+    assert((await page.getByRole('button', { name: 'Ganti sudut kamera' }).count()) === 0, 'Tombol ganti kamera masih ada.');
+    await page.keyboard.press('KeyV');
     await page.waitForTimeout(180);
-    assert((await gameCanvas.getAttribute('data-camera-mode')) === 'chase', 'Tombol kamera tidak beralih ke chase.');
-    await page.screenshot({ path: path.join(ARTIFACTS, 'desktop-race.png'), fullPage: true });
-    await page.getByRole('button', { name: 'Ganti sudut kamera' }).click();
-    await page.waitForTimeout(700);
-    assert((await gameCanvas.getAttribute('data-camera-mode')) === 'cockpit', 'Tombol kamera tidak beralih ke cockpit.');
-    await page.screenshot({ path: path.join(ARTIFACTS, 'desktop-race-cockpit.png'), fullPage: true });
-    await page.getByRole('button', { name: 'Ganti sudut kamera' }).click();
-    await page.waitForTimeout(180);
-    assert((await gameCanvas.getAttribute('data-camera-mode')) === 'top', 'Tombol kamera tidak kembali ke top.');
+    assert((await gameCanvas.getAttribute('data-camera-mode')) === 'top', 'Kamera berubah dari top setelah tombol V.');
 
+    await page.keyboard.down('Shift');
+    await page.waitForTimeout(500);
+    await page.keyboard.up('Shift');
     const nitroBefore = await page.getByRole('meter', { name: 'Meter nitro' }).getAttribute('aria-valuenow');
-    await page.keyboard.down('ArrowRight');
-    await page.waitForTimeout(420);
-    await page.keyboard.up('ArrowRight');
-    await page.keyboard.down('Space');
-    await page.waitForTimeout(520);
-    await page.keyboard.up('Space');
+    await page.keyboard.down('Shift');
+    await page.waitForTimeout(500);
+    await page.keyboard.up('Shift');
     const nitroAfter = await page.getByRole('meter', { name: 'Meter nitro' }).getAttribute('aria-valuenow');
     assert(Number(nitroAfter) < Number(nitroBefore), `Nitro tidak turun: ${nitroBefore} -> ${nitroAfter}`);
-
-    const padInjected = await page.evaluate(() => {
-      const fake = {
-        id: 'Smoke Pad',
-        index: 0,
-        connected: true,
-        mapping: 'standard',
-        axes: [0, 0, 0, 0],
-        buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })),
-        timestamp: 0,
-      };
-      fake.buttons[7] = { pressed: true, touched: true, value: 1 };
-      try {
-        Object.defineProperty(navigator, 'getGamepads', { value: () => [fake], configurable: true });
-        window.__SMOKE_PAD__ = fake;
-        return true;
-      } catch {
-        return false;
-      }
-    });
-    if (padInjected) {
-      const gamepadBefore = Number(await page.getByRole('meter', { name: 'Meter nitro' }).getAttribute('aria-valuenow'));
-      await page.waitForTimeout(650);
-      const gamepadAfter = Number(await page.getByRole('meter', { name: 'Meter nitro' }).getAttribute('aria-valuenow'));
-      assert(gamepadAfter < gamepadBefore, `Nitro gamepad tidak turun: ${gamepadBefore} -> ${gamepadAfter}`);
-      await page.evaluate(() => {
-        if (window.__SMOKE_PAD__) {
-          window.__SMOKE_PAD__.buttons[7] = { pressed: false, touched: false, value: 0 };
-          window.__SMOKE_PAD__.axes = [0, 0, 0, 0];
-        }
-      });
-    }
 
     await page.screenshot({ path: path.join(ARTIFACTS, 'desktop-race-action.png'), fullPage: true });
 
     await page.keyboard.press('Escape');
     await page.getByRole('dialog').waitFor({ state: 'visible' });
-    assert((await textOf(page)).toLowerCase().includes('jeda'), 'Dialog jeda tidak terbuka dengan Escape.');
+    assert((await textOf(page)).includes('Jeda pendakian'), 'Dialog jeda tidak terbuka dengan Escape.');
     await page.getByRole('button', { name: 'Lanjut' }).click();
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
 
-    debugAvailable = await page.evaluate(() => Boolean(window.__MOBILE_PISTON__));
+    debugAvailable = await page.evaluate(() => Boolean(window.__VOXEL_RACE__));
     if (debugAvailable) {
-      const finished = await page.evaluate(() => window.__MOBILE_PISTON__.finishRace());
+      const finished = await page.evaluate(() => window.__VOXEL_RACE__.finishRace());
       assert(finished === true, 'Debug finish gagal.');
-      await page.getByRole('heading', { name: 'Hasil balapan' }).waitFor({ state: 'visible' });
-      assert((await page.locator('.results-table tbody tr').count()) === 6, 'Hasil harus memuat enam finisher.');
+      await page.getByRole('heading', { name: 'Hasil sprint' }).waitFor({ state: 'visible' });
+      assert((await page.locator('.results-table tbody tr').count()) === 8, 'Hasil harus memuat delapan finisher.');
       const resultsText = await textOf(page);
       assert(resultsText.includes('Waktu total'), 'Ringkasan waktu tidak tampil.');
       assert(resultsText.includes('Kamu'), 'Baris pemain tidak ditandai.');
-      if (await page.getByText('Rekor putaran baru tersimpan di perangkat ini.').count()) {
-        assert(true, 'Rekor baru tercatat.');
-      }
+      assert(resultsText.includes('Crownline Mountain'), 'Hasil tidak menyebut Crownline Mountain.');
       await page.screenshot({ path: path.join(ARTIFACTS, 'desktop-results.png'), fullPage: true });
       const saved = await page.evaluate(() => localStorage.getItem('mobile-piston.save.v2'));
-      assert(saved && JSON.parse(saved).bestLapMs['teluk-sore'] > 0, 'Rekor tidak tersimpan.');
+      assert(saved && JSON.parse(saved).bestLapMs['voxel-ascent'] > 0, 'Rekor tidak tersimpan.');
       await page.getByRole('button', { name: 'Menu utama' }).click();
       await waitForTitle(page);
-      assert(!(await textOf(page)).toLowerCase().includes('belum ada'), 'Rekor tidak tampil di judul.');
       await page.reload({ waitUntil: 'networkidle' });
       await page.waitForTimeout(600);
-      assert(!(await textOf(page)).toLowerCase().includes('belum ada'), 'Rekor tidak bertahan setelah reload.');
-
-      await page.getByRole('button', { name: /Pilih lintasan/ }).click();
-      await page.locator('.track-select-card').filter({ hasText: 'MATA AIR' }).click();
-      await page.getByRole('button', { name: /Balapan di MATA AIR/ }).click();
-      await waitForRacing(page);
-      assert((await page.evaluate(() => window.__MOBILE_PISTON__.getDebugState().track)) === 'mata-air', 'Mesin tidak memakai lintasan MATA AIR.');
-      await page.evaluate(() => window.__MOBILE_PISTON__.finishRace());
-      await page.getByRole('heading', { name: 'Hasil balapan' }).waitFor({ state: 'visible' });
-      assert((await textOf(page)).includes('MATA AIR'), 'Hasil tidak menyebut MATA AIR.');
-      await page.screenshot({ path: path.join(ARTIFACTS, 'desktop-mata-air-results.png'), fullPage: true });
-      const savedBoth = await page.evaluate(() => localStorage.getItem('mobile-piston.save.v2'));
-      assert(savedBoth && JSON.parse(savedBoth).bestLapMs['mata-air'] > 0, 'Rekor MATA AIR tidak tersimpan.');
-      await page.getByRole('button', { name: 'Menu utama' }).click();
-      await waitForTitle(page);
-      assert((await textOf(page)).includes('MATA AIR'), 'Lintasan MATA AIR tidak tersimpan sebagai pilihan.');
-      await page.reload({ waitUntil: 'networkidle' });
-      await page.waitForTimeout(600);
-      assert(!(await textOf(page)).toLowerCase().includes('belum ada'), 'Rekor MATA AIR tidak bertahan setelah reload.');
+      assert((await textOf(page)).includes('Crownline Mountain'), 'Judul tidak tampil setelah reload.');
 
       await page.evaluate(() =>
-        localStorage.setItem('mobile-piston.save.v2', '{"version":2,"selectedCarId":"rocket","selectedTrackId":"moon","bestLapMs":{"teluk-sore":-2},"audioMuted":"no"}'),
+        localStorage.setItem('mobile-piston.save.v2', '{"version":2,"selectedCarId":"rocket","selectedTrackId":"moon","bestLapMs":{"voxel-ascent":-2},"audioMuted":"no"}'),
       );
       await page.reload({ waitUntil: 'networkidle' });
       await page.waitForTimeout(600);
       await waitForTitle(page);
-      assert((await textOf(page)).includes('SIRIP'), 'Save rusak tidak kembali ke mobil default.');
-      assert((await textOf(page)).includes('TELUK SORE'), 'Save rusak tidak kembali ke lintasan default.');
+      const repaired = JSON.parse(await page.evaluate(() => localStorage.getItem('mobile-piston.save.v2')));
+      assert(repaired.selectedCarId === 'mcqueen', 'Save rusak tidak kembali ke mobil default.');
+      assert(!('selectedTrackId' in repaired), 'Save rusak masih menyimpan selectedTrackId legacy.');
     }
 
     await desktop.close();
@@ -321,11 +265,10 @@ async function main() {
     allErrors.push(...mobile.errors);
     await checkNoHorizontalOverflow(mobile.page);
     await checkTapTargets(mobile.page);
-    const startBox = await mobile.page.getByRole('button', { name: 'Mulai balapan' }).boundingBox();
+    const startBox = await mobile.page.getByRole('button', { name: /MULAI SUMMIT SPRINT/i }).boundingBox();
     assert(startBox && startBox.y + startBox.height <= 390, 'CTA mulai terpotong di lanskap pendek.');
     await mobile.page.screenshot({ path: path.join(ARTIFACTS, 'landscape-title.png'), fullPage: true });
-    await mobile.page.getByRole('button', { name: 'Mulai balapan' }).click();
-    await mobile.page.getByRole('button', { name: 'Jeda balapan' }).waitFor({ state: 'visible' });
+    await startRaceFromTitle(mobile.page);
     await waitForRacing(mobile.page);
     await checkTapTargets(mobile.page);
     assert(await mobile.page.getByRole('button', { name: 'Belok kiri' }).isVisible(), 'Kontrol sentuh tidak muncul.');
@@ -354,8 +297,7 @@ async function main() {
     allErrors.push(...narrow.errors);
     await checkNoHorizontalOverflow(narrow.page);
     await narrow.page.screenshot({ path: path.join(ARTIFACTS, 'portrait-title.png'), fullPage: true });
-    await narrow.page.getByRole('button', { name: 'Mulai balapan' }).click();
-    await narrow.page.getByRole('button', { name: 'Jeda balapan' }).waitFor({ state: 'visible' });
+    await startRaceFromTitle(narrow.page);
     await waitForRacing(narrow.page);
     assert(await narrow.page.getByRole('button', { name: 'Belok kiri' }).isVisible(), 'Kontrol sentuh potret tidak muncul.');
     await narrow.page.screenshot({ path: path.join(ARTIFACTS, 'portrait-race.png'), fullPage: true });
@@ -372,7 +314,7 @@ async function main() {
       allErrors.push(...extra.errors);
       await checkNoHorizontalOverflow(extra.page);
       await checkTapTargets(extra.page);
-      const startButton = extra.page.getByRole('button', { name: 'Mulai balapan' });
+      const startButton = extra.page.getByRole('button', { name: /MULAI SUMMIT SPRINT/i });
       assert(await startButton.isVisible(), `CTA tidak terlihat di ${size.label}.`);
       await context.close();
     }

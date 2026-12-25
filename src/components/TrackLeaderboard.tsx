@@ -23,7 +23,7 @@ export default function TrackLeaderboard({
       aria-label={`Catatan rekor lintasan ${trackName}`}
     >
       <div className="track-records-head">
-        <span className="label">Rekor lintasan</span>
+        <span className="label">Rekor course</span>
         <strong>{trackName}</strong>
       </div>
       {top.length === 0 ? (

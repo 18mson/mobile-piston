@@ -66,10 +66,6 @@ export default function ControlsDialog({
               <dd><kbd>Shift</kbd></dd>
             </div>
             <div>
-              <dt>Kamera</dt>
-              <dd><kbd>V</kbd></dd>
-            </div>
-            <div>
               <dt>Jeda</dt>
               <dd><kbd>Esc</kbd> atau <kbd>P</kbd></dd>
             </div>
@@ -92,10 +88,6 @@ export default function ControlsDialog({
               <dd>Tombol nitro besar di kanan bawah</dd>
             </div>
             <div>
-              <dt>Kamera</dt>
-              <dd>Tombol KAM di HUD</dd>
-            </div>
-            <div>
               <dt>Jeda</dt>
               <dd>Tombol jeda di HUD</dd>
             </div>
@@ -116,10 +108,6 @@ export default function ControlsDialog({
             <div>
               <dt>Nitro</dt>
               <dd>RT atau A</dd>
-            </div>
-            <div>
-              <dt>Kamera</dt>
-              <dd>Y</dd>
             </div>
             <div>
               <dt>Menu</dt>

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PELABUHAN } from '../src/game/track/pelabuhan';
+import { getTrack } from '../src/game/track/tracks';
+
+const PELABUHAN = getTrack('voxel-ascent');
 import { VOXEL_Z_BASE, VOXEL_Z_SIZE } from '../src/game/voxel/constants';
 import { VoxelGrid } from '../src/game/voxel/grid';
 import { voxelizeTrack } from '../src/game/voxel/gen';

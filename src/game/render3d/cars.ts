@@ -3,7 +3,7 @@ import type { CarId, CarPalette, RacerState } from '../types';
 import { ROAD_Y, WORLD_SCALE, toSceneX, toSceneZ } from './constants';
 import { createGlassMaterial, syncGlassSunLocal } from './glassMaterial';
 import { GREENHOUSE } from './greenhouse';
-import { buildAccessories, type AccessoryHandle } from './accessories';
+import { buildAccessories, buildDefaultAntenna, type AccessoryHandle } from './accessories';
 import { CarEffects } from './cars/effects';
 import { buildCompactCab } from './cars/models/compactCab';
 import { buildCoupeRacer } from './cars/models/coupeRacer';
@@ -93,6 +93,8 @@ export class CarView {
     this.group.add(this.body);
     // Keep vertical proportion consistent with the pixel-art 3D silhouette across all camera angles.
     this.body.scale.set(1.0, 1.14, 1.0);
+    // Visual scale only: physics collision still comes from CarSpec.collision.
+    this.group.scale.setScalar(1.5);
 
     addDropShadow(this.group, carId);
 
@@ -117,6 +119,7 @@ export class CarView {
     };
     CAR_BUILDERS[carId](ctx);
     this.accessoryHandles = buildAccessories(ctx);
+    buildDefaultAntenna(ctx);
 
     this.effects = new CarEffects(this.group, this.body);
 

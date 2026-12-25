@@ -18,7 +18,6 @@ import type {
   RaceSnapshot,
   RoomStatePacket,
   SaveData,
-  SavedCameraMode,
   TireId,
   Track,
   TrackId,
@@ -35,10 +34,11 @@ import MultiplayerLobbyScreen from './screens/MultiplayerLobbyScreen';
 import PauseDialog from './screens/PauseDialog';
 import ResultsScreen from './screens/ResultsScreen';
 import TitleScreen from './screens/TitleScreen';
-import TrackSelectScreen from './screens/TrackSelectScreen';
 import TrackEditorScreen from './screens/TrackEditorScreen';
 import type { CustomTrackEntry } from '../game/voxel/customTrack';
 import type { VoxelEditorController } from '../game/voxel/editorController';
+import MountainBriefingScreen from './screens/MountainBriefingScreen';
+import { VOXEL_ASCENT } from '../game/course/voxelAscent';
 
 export type AppScreen =
   | 'loading'
@@ -46,7 +46,7 @@ export type AppScreen =
   | 'garage'
   | 'customize-grid'
   | 'customize'
-  | 'tracks'
+  | 'mountain'
   | 'editor'
   | 'multiplayer'
   | 'racing'
@@ -70,7 +70,6 @@ export default function GameScreenLayer({
   snapshot,
   results,
   xpReport,
-  cameraMode,
   showHint,
   isTouch,
   engineRef,
@@ -107,17 +106,18 @@ export default function GameScreenLayer({
   onSelectCarColor,
   onSelectCosmetic,
   onSelectAccessory,
-  onSelectTrack,
+  onOpenMountain,
+  onSelectMountainRoute,
+  selectedMountainRouteId,
+  onStartMountain,
   onSelectLaps,
   onSelectWeather,
   onSelectRulesMode,
   onStartRace,
-  onOpenMultiplayer,
   onRefreshRooms,
   onOpenControls,
   onReturnToLobby,
   onPause,
-  onCycleCamera,
   onResume,
   onRestart,
   onGoToGarage,
@@ -149,7 +149,6 @@ export default function GameScreenLayer({
   snapshot: RaceSnapshot | null;
   results: RaceResults | null;
   xpReport: XpReport | null;
-  cameraMode: SavedCameraMode;
   showHint: boolean;
   isTouch: boolean;
   engineRef: React.RefObject<GameEngine | null>;
@@ -186,17 +185,18 @@ export default function GameScreenLayer({
   onSelectCarColor: (id: CarId, colorIndex: number) => void;
   onSelectCosmetic: (carId: CarId, slot: 'rim' | 'glass', id: string | null) => void;
   onSelectAccessory: (carId: CarId, slot: AccessorySlot, id: string | null) => void;
-  onSelectTrack: (id: TrackId) => void;
+  onOpenMountain: () => void;
+  onSelectMountainRoute: (id: string) => void;
+  selectedMountainRouteId: string;
+  onStartMountain: () => void;
   onSelectLaps: (laps: LapCount) => void;
   onSelectWeather: (mode: WeatherMode) => void;
   onSelectRulesMode: (mode: RaceRulesMode) => void;
   onStartRace: () => void;
-  onOpenMultiplayer: () => void;
   onRefreshRooms: () => void;
   onOpenControls: () => void;
   onReturnToLobby: () => void;
   onPause: () => void;
-  onCycleCamera: () => void;
   onResume: () => void;
   onRestart: () => void;
   onGoToGarage: () => void;
@@ -228,14 +228,27 @@ export default function GameScreenLayer({
       )}
       {screen === 'title' && (
         <TitleScreen
-          track={selectedTrack}
-          trackRecords={trackRecords}
-          onStart={() => onEnterGarageScreen('garage')}
-          onMultiplayer={onOpenMultiplayer}
+           onStart={onOpenMountain}
+          onMountain={onOpenMountain}
           onGarage={() => onOpenCustomize('title')}
           garageUnlocked={garageUnlocked}
           onControls={onOpenControls}
           xp={save.xp ?? 0}
+        />
+      )}
+      {screen === 'mountain' && (
+        <MountainBriefingScreen
+          course={VOXEL_ASCENT}
+          routes={VOXEL_ASCENT.routes}
+          selectedRouteId={selectedMountainRouteId}
+          onSelectRoute={onSelectMountainRoute}
+          onStart={onStartMountain}
+          onBack={() => onSetScreen('title')}
+          customTracks={customTracks}
+          onOpenEditor={onOpenEditor}
+          onPlayCustomTrack={onPlayCustomTrack}
+          onEditCustomTrack={onEditCustomTrack}
+          onDeleteCustomTrack={(entry) => onDeleteCustomTrack?.(entry.id)}
         />
       )}
       {screen === 'multiplayer' && (
@@ -248,7 +261,6 @@ export default function GameScreenLayer({
           playerName={playerName}
           selectedCarId={save.selectedCarId}
           selectedColorIndex={selectedColorIndex}
-          selectedTrackId={save.selectedTrackId}
           initialJoinCode={initialJoinCode}
           publicRooms={publicRooms}
           roomsLoading={roomsLoading}
@@ -278,10 +290,6 @@ export default function GameScreenLayer({
               netClientRef.current?.updateLoadout(save.selectedCarId, colorIndex, playerName);
             }
           }}
-          onSelectTrack={(trackId) => {
-            onSelectTrack(trackId);
-            netClientRef.current?.setTrack(trackId);
-          }}
           onSelectLaps={(laps) => {
             onSelectLaps(laps);
             netClientRef.current?.setLaps(laps);
@@ -295,7 +303,7 @@ export default function GameScreenLayer({
               playerName,
               save.selectedCarId,
               selectedColorIndex,
-              save.selectedTrackId,
+              'voxel-ascent',
             );
           }}
           onJoinRoom={(code) => {
@@ -335,7 +343,7 @@ export default function GameScreenLayer({
           onSelect={onSelectCar}
           onSelectColor={onSelectCarColor}
           onBack={() => onSetScreen('title')}
-          onStart={() => onSetScreen('tracks')}
+           onStart={onOpenMountain}
         />
       )}
       {screen === 'customize-grid' && (
@@ -374,30 +382,6 @@ export default function GameScreenLayer({
           onOrbit={onGarageOrbit}
         />
       )}
-      {screen === 'tracks' && (
-        <TrackSelectScreen
-          selectedTrackId={save.selectedTrackId}
-          selectedLaps={save.selectedLaps ?? 3}
-          bestLapMs={save.bestLapMs}
-          weather={save.selectedWeather ?? 'clear'}
-          onSelectWeather={onSelectWeather}
-          rulesMode={save.selectedRulesMode ?? 'classic'}
-          onSelectRulesMode={onSelectRulesMode}
-          tireName={save.selectedTire && save.selectedTire !== 'standard' ? save.selectedTire : undefined}
-          xp={save.xp ?? 0}
-          unlocks={save.unlocks}
-          trackRecords={trackRecords}
-          customTracks={customTracks}
-          onOpenEditor={onOpenEditor}
-          onPlayCustomTrack={onPlayCustomTrack}
-          onEditCustomTrack={onEditCustomTrack}
-          onDeleteCustomTrack={onDeleteCustomTrack}
-          onSelect={onSelectTrack}
-          onSelectLaps={onSelectLaps}
-          onBack={() => onEnterGarageScreen('garage')}
-          onStart={onStartRace}
-        />
-      )}
       {screen === 'editor' && editorController && (
         <TrackEditorScreen
           controller={editorController}
@@ -414,13 +398,12 @@ export default function GameScreenLayer({
             snapshot={snapshot}
             track={onlineScreen ? getTrack(onlineTrackId) : selectedTrack}
             onPause={exploreScreen || onlineScreen ? onGoToTitle : onPause}
-            onCycleCamera={onCycleCamera}
             onResetCar={exploreScreen || onlineScreen ? undefined : () => engineRef.current?.resetCar()}
             onToggleFullscreen={onToggleFullscreen}
-            cameraMode={cameraMode}
             showHint={showHint}
             isOnline={onlineScreen}
             pingMs={netPingMs}
+            course={String(selectedTrack.id) === 'voxel-ascent' ? VOXEL_ASCENT : undefined}
           />
           {onlineScreen && netDebugEnabled && netDebugStats && (
             <NetDebugOverlay stats={netDebugStats} isTouch={isTouch} />
@@ -448,14 +431,13 @@ export default function GameScreenLayer({
             snapshot={snapshot}
             track={selectedTrack}
             onPause={() => undefined}
-            onCycleCamera={() => undefined}
-            cameraMode={cameraMode}
             showHint={false}
+            course={String(selectedTrack.id) === 'voxel-ascent' ? VOXEL_ASCENT : undefined}
           />
           <PauseDialog
             open={paused}
             muted={save.audioMuted}
-            drivingLineMode={save.drivingLineMode ?? 'full'}
+            drivingLineMode={save.drivingLineMode ?? 'off'}
             onResume={onResume}
             onRestart={onRestart}
             onGarage={onGoToGarage}
@@ -469,12 +451,14 @@ export default function GameScreenLayer({
       {screen === 'results' && results && (
         <ResultsScreen
           results={results}
-          trackName={isOnlineResult ? getTrack(onlineTrackId).name : selectedTrack.name}
+          trackName={isOnlineResult ? getTrack(onlineTrackId).name : (String(selectedTrack.id) === 'voxel-ascent' ? VOXEL_ASCENT.name : selectedTrack.name)}
           onRestart={onRestart}
           onGarage={onGoToGarage}
           onMenu={onGoToTitle}
           onReturnToLobby={isOnlineResult ? onReturnToLobby : undefined}
           xpReport={xpReport}
+          courseSectors={String(selectedTrack.id) === 'voxel-ascent' ? VOXEL_ASCENT.sectors : undefined}
+          sectorTimesMs={results.sectorTimesMs}
         />
       )}
     </div>

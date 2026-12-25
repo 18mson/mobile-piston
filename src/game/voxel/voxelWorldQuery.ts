@@ -22,6 +22,8 @@ import {
   MAT_MUD_PUDDLE,
   MAT_PUDDLE,
   MAT_SHOULDER,
+  MAT_ROAD_DIRT,
+  MAT_TRACK,
   getMaterialDef,
 } from './materials';
 import {
@@ -157,7 +159,15 @@ export class VoxelWorldQuery implements WorldQuery {
   }
 
   groundHeightFor(x: number, y: number, zHint: number): number {
-    const center = this.grid.groundHeightForWorld(x, y, zHint);
+    const roadHit = this.backbone.nearestRoadPoint(x, y, zHint);
+    const baseCenter = this.grid.groundHeightForWorld(x, y, zHint);
+    const transition = this.track.transitions?.find(
+      (item) => item.kind === 'drop' && roadHit.s > item.startS + 4 && roadHit.s < item.endS - 4,
+    );
+    // A drop is an intentional gap, not merely a steep spline. Keep the road
+    // query below the launch deck until the landing zone so physics can leave
+    // the surface and resolve a real landing impact.
+    const center = transition && Math.abs(roadHit.side) <= this.width / 2 + 8 ? baseCenter - 8 : baseCenter;
     const step = this.grid.voxelXYSizeWu;
     const fx = x / step - 0.5;
     const fy = y / step - 0.5;
@@ -233,6 +243,8 @@ export class VoxelWorldQuery implements WorldQuery {
       matId === MAT_PUDDLE ||
       matId === MAT_MUD_PUDDLE ||
       matId === MAT_GRASS ||
+      matId === MAT_TRACK ||
+      matId === MAT_ROAD_DIRT ||
       matId === MAT_BOOST;
     return {
       dirt: mat.dirt,

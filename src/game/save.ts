@@ -5,7 +5,6 @@ import type {
   CarUsage,
   LapCount,
   SaveData,
-  SavedCameraMode,
   TireId,
   TrackId,
   WeatherMode,
@@ -14,14 +13,12 @@ import { CAR_ORDER } from './data/cars';
 import { getAccessory, isAccessoryAvailable } from './data/accessories';
 import { getGlass, getRim } from './data/cosmetics';
 import { isAccessoryUnlocked, isGlassUnlocked, isRimUnlocked, MAX_CAR_USAGE_STAT } from './garage';
-import { isValidTrackId } from './track/tracks';
-import { isCarUnlocked, isTireUnlocked, isTrackUnlocked, MAX_XP } from './progression';
+import { isCarUnlocked, isTireUnlocked, MAX_XP } from './progression';
 import { TIRE_ORDER } from './data/tires';
 import { WEATHER_MODES } from './weather';
 
 export const SAVE_KEY = 'mobile-piston.save.v2';
 export const LEGACY_SAVE_KEY = 'mobile-piston.save.v1';
-const VALID_CAMERAS: SavedCameraMode[] = ['top', 'chase', 'cockpit'];
 
 const LEGACY_CAR_MAP: Record<string, CarId> = {
   sirip: 'mcqueen',
@@ -136,11 +133,10 @@ export function defaultSave(): SaveData {
   return {
     version: 2,
     selectedCarId: 'mcqueen',
-    selectedTrackId: 'lereng-kopi',
     bestLapMs: {},
     audioMuted: false,
-    cameraMode: 'top',
     selectedColors: {},
+    courseProgression: { completedRoutes: [], bestTotalMs: {}, bestSectorMs: {} },
   };
 }
 
@@ -149,20 +145,16 @@ export function normalizeSave(raw: unknown): SaveData {
   if (!raw || typeof raw !== 'object') return fallback;
   const data = raw as Partial<SaveData>;
   let selectedCarId = resolveCarId(data.selectedCarId) ?? fallback.selectedCarId;
-  let selectedTrackId = isValidTrackId(data.selectedTrackId)
-    ? data.selectedTrackId
-    : fallback.selectedTrackId;
   const bestLapMs: Partial<Record<string, number>> = {};
   if (data.bestLapMs && typeof data.bestLapMs === 'object') {
     for (const [key, value] of Object.entries(data.bestLapMs)) {
+      // Legacy per-track lap records for removed maps are dropped.
+      if (key !== 'voxel-ascent') continue;
       if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
         bestLapMs[key] = value;
       }
     }
   }
-  const cameraMode = VALID_CAMERAS.includes(data.cameraMode as SavedCameraMode)
-    ? (data.cameraMode as SavedCameraMode)
-    : fallback.cameraMode;
   const selectedColors: Partial<Record<CarId, number>> = {};
   if (data.selectedColors && typeof data.selectedColors === 'object') {
     for (const [rawKey, idx] of Object.entries(data.selectedColors as Record<string, unknown>)) {
@@ -176,7 +168,7 @@ export function normalizeSave(raw: unknown): SaveData {
     ? Array.from(
         new Set(
           data.unlocks
-            .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+            .filter((item): item is string => typeof item === 'string' && item.trim().length > 0 && !item.startsWith('track:'))
             .map((item) => {
               if (!item.startsWith('car:')) return item;
               const mapped = resolveCarId(item.slice(4));
@@ -190,22 +182,30 @@ export function normalizeSave(raw: unknown): SaveData {
     typeof data.xp === 'number' && Number.isFinite(data.xp) ? Math.min(MAX_XP, Math.max(0, Math.floor(data.xp))) : 0;
   const selectedLaps: LapCount | undefined =
     data.selectedLaps === 3 || data.selectedLaps === 4 || data.selectedLaps === 5 ? data.selectedLaps : undefined;
+  const courseProgression = data.courseProgression && typeof data.courseProgression === 'object'
+    ? {
+        completedRoutes: Array.isArray(data.courseProgression.completedRoutes)
+          ? data.courseProgression.completedRoutes.filter((item): item is string => typeof item === 'string')
+          : [],
+        bestTotalMs: data.courseProgression.bestTotalMs && typeof data.courseProgression.bestTotalMs === 'object'
+          ? Object.fromEntries(Object.entries(data.courseProgression.bestTotalMs).filter(([, value]) => typeof value === 'number' && Number.isFinite(value)))
+          : {},
+        bestSectorMs: data.courseProgression.bestSectorMs && typeof data.courseProgression.bestSectorMs === 'object'
+          ? Object.fromEntries(Object.entries(data.courseProgression.bestSectorMs).filter(([, value]) => typeof value === 'number' && Number.isFinite(value)))
+          : {},
+      }
+    : fallback.courseProgression;
 
   if (!isCarUnlocked(selectedCarId, { xp, unlocks })) {
     selectedCarId = fallback.selectedCarId;
   }
-  if (!isTrackUnlocked(selectedTrackId, { xp, unlocks })) {
-    selectedTrackId = fallback.selectedTrackId;
-  }
-
   const normalized: SaveData = {
     version: 2,
     selectedCarId,
-    selectedTrackId,
     bestLapMs,
     audioMuted: typeof data.audioMuted === 'boolean' ? data.audioMuted : false,
-    cameraMode,
     selectedColors,
+    courseProgression,
   };
   if (unlocks && unlocks.length > 0) {
     normalized.unlocks = unlocks;

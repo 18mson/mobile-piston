@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { LERENG_KOPI } from '../src/game/track/lerengKopi';
+import { getTrack } from '../src/game/track/tracks';
+
+const LERENG_KOPI = getTrack('voxel-ascent');
 import { RaceSim } from '../src/game/race';
 import type { PlayerInput } from '../src/game/types';
 

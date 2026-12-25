@@ -1,10 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { computeAiInput } from '../src/game/ai';
 import { RaceSim } from '../src/game/race';
-import { LERENG_KOPI } from '../src/game/track/lerengKopi';
-import { PELABUHAN } from '../src/game/track/pelabuhan';
-import { RIMBA_LUMPUR } from '../src/game/track/rimbaLumpur';
-import { TOUGE_HARUNA } from '../src/game/track/tougeHaruna';
+import { getTrack } from '../src/game/track/tracks';
+
+const CROWNLINE = getTrack('voxel-ascent');
 import { pointAtDistance } from '../src/game/track/geometry';
 import type { CarId, WeatherMode } from '../src/game/types';
 import { FLAG_WALL, VoxelGrid } from '../src/game/voxel/grid';
@@ -13,7 +12,7 @@ import { MAT_CONCRETE } from '../src/game/voxel/materials';
 import { VoxelWorldQuery } from '../src/game/voxel/voxelWorldQuery';
 
 describe('Fase 4 voxel navigation & checkpoint gates', () => {
-  const TRACKS = [LERENG_KOPI, PELABUHAN, RIMBA_LUMPUR, TOUGE_HARUNA];
+  const TRACKS = [CROWNLINE];
   const baseGrids = new Map<string, VoxelGrid>();
 
   beforeAll(() => {
@@ -22,7 +21,7 @@ describe('Fase 4 voxel navigation & checkpoint gates', () => {
     }
   }, 15000);
 
-  it('validates sequential gate connectivity on all 4 tracks and detects blocked roads', () => {
+  it('validates sequential gate connectivity on Crownline and detects blocked roads', () => {
     for (const track of TRACKS) {
       const grid = baseGrids.get(track.id)!;
       const world = new VoxelWorldQuery(track, grid);
@@ -30,9 +29,9 @@ describe('Fase 4 voxel navigation & checkpoint gates', () => {
       expect(res.connected).toBe(true);
     }
 
-    // Clone Pelabuhan grid and build an impassable wall across the road between gate 1 and gate 2
-    const brokenGrid = voxelizeTrack(PELABUHAN);
-    const blockPt = pointAtDistance(PELABUHAN, PELABUHAN.length * 0.16, 0);
+    // Clone the Crownline grid and build an impassable wall across the road between gates
+    const brokenGrid = voxelizeTrack(CROWNLINE);
+    const blockPt = pointAtDistance(CROWNLINE, CROWNLINE.length * 0.16, 0);
     const minCx = brokenGrid.worldToColX(blockPt.x - 100);
     const maxCx = brokenGrid.worldToColX(blockPt.x + 100);
     const minCy = brokenGrid.worldToColY(blockPt.y - 100);
@@ -43,14 +42,14 @@ describe('Fase 4 voxel navigation & checkpoint gates', () => {
       }
     }
 
-    const brokenWorld = new VoxelWorldQuery(PELABUHAN, brokenGrid);
+    const brokenWorld = new VoxelWorldQuery(CROWNLINE, brokenGrid);
     const brokenRes = brokenWorld.validateConnectivity();
     expect(brokenRes.connected).toBe(false);
     expect(brokenRes.brokenGateIndex).toBeDefined();
   });
 
   it('prevents lap skipping when gates are bypassed and respawns stuck cars at last gate', () => {
-    const world = new VoxelWorldQuery(PELABUHAN, baseGrids.get('pelabuhan')!);
+    const world = new VoxelWorldQuery(CROWNLINE, baseGrids.get('voxel-ascent')!);
     const race = new RaceSim(world, 'mcqueen', { totalLaps: 2 });
 
     // Start lap by crossing Gate 0 (player starts at P8 behind the line, ~1.5-2s to cross)
@@ -59,6 +58,11 @@ describe('Fase 4 voxel navigation & checkpoint gates', () => {
       race.update(1 / 120, input);
     }
     expect(race.player.startedLap).toBe(true);
+    // Let sprint gate bookkeeping settle on the first checkpoint target.
+    for (let i = 0; i < 30; i += 1) {
+      const input = computeAiInput(race.player, race.racers, world, race.elapsed);
+      race.update(1 / 120, input);
+    }
     const gateBeforeTeleport = race.player.nextGate;
 
     // Teleport right before Gate 0 without passing intermediate gates -> lap must NOT increment
@@ -82,9 +86,9 @@ describe('Fase 4 voxel navigation & checkpoint gates', () => {
   });
 
   it('steers AI cars smoothly around new voxel obstacles placed on the racing line', () => {
-    const grid = voxelizeTrack(PELABUHAN);
+    const grid = voxelizeTrack(CROWNLINE);
     const obstacleS = 300;
-    const obstaclePt = pointAtDistance(PELABUHAN, obstacleS, 0);
+    const obstaclePt = pointAtDistance(CROWNLINE, obstacleS, 0);
     // Place a 16x16 concrete pillar right on the centerline
     for (let dy = -8; dy <= 8; dy += 2) {
       for (let dx = -8; dx <= 8; dx += 2) {
@@ -94,7 +98,7 @@ describe('Fase 4 voxel navigation & checkpoint gates', () => {
       }
     }
 
-    const world = new VoxelWorldQuery(PELABUHAN, grid);
+    const world = new VoxelWorldQuery(CROWNLINE, grid);
     const race = new RaceSim(world, 'mcqueen', { totalLaps: 1 });
     let clearedObstacle = false;
     for (let i = 0; i < 120 * 10; i += 1) {
@@ -108,7 +112,7 @@ describe('Fase 4 voxel navigation & checkpoint gates', () => {
     expect(clearedObstacle).toBe(true);
   });
 
-  it('completes 20 full AI races across all 4 tracks with zero stalls or NaNs', () => {
+  it('completes full AI races on Crownline with zero stalls or NaNs', () => {
     const cars: CarId[] = ['mcqueen', 'doc', 'chick', 'sally', 'king'];
     const weathers: WeatherMode[] = ['clear', 'rain', 'dynamic', 'clear', 'rain'];
     let completedRaces = 0;
@@ -138,6 +142,6 @@ describe('Fase 4 voxel navigation & checkpoint gates', () => {
         completedRaces += 1;
       }
     }
-    expect(completedRaces).toBe(20);
+    expect(completedRaces).toBe(5);
   }, 45000);
 });

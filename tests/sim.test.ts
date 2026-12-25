@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { LERENG_KOPI } from '../src/game/track/lerengKopi';
-import { PELABUHAN } from '../src/game/track/pelabuhan';
+import { getTrack } from '../src/game/track/tracks';
+import { courseRouteToVoxelWorld } from '../src/game/course/courseTrackAdapter';
+import { getVoxelAscentRoute, VOXEL_ASCENT } from '../src/game/course/voxelAscent';
+
+const LERENG_KOPI = getTrack('voxel-ascent');
 import { nearestOnTrack, pointAtDistance, sampleAtDistance } from '../src/game/track/geometry';
 import { RaceSim } from '../src/game/race';
 import { computeAiInput } from '../src/game/ai';
 
 describe('track geometry', () => {
-  it('builds a closed, ordered spline with sane length', () => {
+  it('builds the Crownline sprint as an ordered open spline', () => {
+    expect(LERENG_KOPI.sprint).toBe(true);
     expect(LERENG_KOPI.samples.length).toBeGreaterThan(200);
     expect(LERENG_KOPI.length).toBeGreaterThan(2500);
     const start = sampleAtDistance(LERENG_KOPI, 0);
@@ -14,13 +18,10 @@ describe('track geometry', () => {
     expect(Math.hypot(nearStart.x - start.x, nearStart.y - start.y)).toBeLessThan(1);
   });
 
-  it('builds the Mata Air circuit as a closed spline', () => {
-    expect(PELABUHAN.id).toBe('pelabuhan');
-    expect(PELABUHAN.samples.length).toBeGreaterThan(200);
-    expect(PELABUHAN.length).toBeGreaterThan(1500);
-    const start = sampleAtDistance(PELABUHAN, 0);
-    const headingDot = Math.cos(PELABUHAN.startHeading) * start.tx + Math.sin(PELABUHAN.startHeading) * start.ty;
-    expect(headingDot).toBeGreaterThan(0.95);
+  it('aligns the sprint start heading with the road tangent', () => {
+    const start = sampleAtDistance(LERENG_KOPI, LERENG_KOPI.startS ?? 0);
+    const headingDot = Math.cos(LERENG_KOPI.startHeading) * start.tx + Math.sin(LERENG_KOPI.startHeading) * start.ty;
+    expect(headingDot).toBeGreaterThan(0.9);
   });
 
   it('projects points to the road and reports the side', () => {
@@ -34,18 +35,19 @@ describe('track geometry', () => {
 });
 
 describe('race simulation', () => {
-  it('runs eight cars through three laps without NaNs or stalls', () => {
-    const race = new RaceSim(LERENG_KOPI, 'mcqueen');
+  it('runs eight cars through the summit sprint without NaNs or stalls', () => {
+    const world = courseRouteToVoxelWorld(VOXEL_ASCENT, getVoxelAscentRoute('main-ascent'));
+    const race = new RaceSim(world, 'mcqueen');
     expect(race.racers).toHaveLength(8);
     let steps = 0;
     while (!race.playerFinished && steps < 120 * 180) {
-      const autopilot = computeAiInput(race.player, race.racers, LERENG_KOPI, race.elapsed);
+      const autopilot = computeAiInput(race.player, race.racers, world, race.elapsed);
       race.update(1 / 120, autopilot);
       steps += 1;
     }
     expect(race.playerFinished).toBe(true);
     expect(steps).toBeLessThan(120 * 150);
-    expect(race.player.lapTimes).toHaveLength(3);
+    expect(race.player.lapTimes).toHaveLength(1);
     expect(race.player.bestLapMs).not.toBeNull();
     expect(race.player.bestLapMs!).toBeGreaterThan(12000);
     for (const racer of race.racers) {
@@ -59,24 +61,6 @@ describe('race simulation', () => {
     expect(results.results).toHaveLength(8);
     expect(results.results.every((result) => result.timeMs != null)).toBe(true);
     expect(new Set(results.results.map((result) => result.position)).size).toBe(8);
-  });
-
-  it('runs the Mata Air circuit through three timed laps', () => {
-    const race = new RaceSim(PELABUHAN, 'doc');
-    let steps = 0;
-    while (!race.playerFinished && steps < 120 * 150) {
-      const autopilot = computeAiInput(race.player, race.racers, PELABUHAN, race.elapsed);
-      race.update(1 / 120, autopilot);
-      steps += 1;
-    }
-    expect(race.playerFinished).toBe(true);
-    expect(race.player.lapTimes).toHaveLength(3);
-    expect(race.player.bestLapMs).not.toBeNull();
-    expect(race.player.bestLapMs!).toBeGreaterThan(8000);
-    race.completeRace();
-    const results = race.results(null);
-    expect(results.results).toHaveLength(8);
-    expect(results.results.every((result) => result.timeMs != null)).toBe(true);
   });
 
   it('accelerates straight from the grid', () => {

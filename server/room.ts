@@ -1,4 +1,6 @@
 import { getTrack } from '../src/game/track/tracks';
+import { courseRouteToVoxelWorld } from '../src/game/course/courseTrackAdapter';
+import { getVoxelAscentRoute, VOXEL_ASCENT } from '../src/game/course/voxelAscent';
 import { RaceSim, type RaceParticipant } from '../src/game/race';
 import { clamp } from '../src/game/utils';
 import { WEATHER_MODES, randomWeatherSeed } from '../src/game/weather';
@@ -263,6 +265,7 @@ export class GameRoom {
     if (this.members.size === 0) return false;
 
     const track = getTrack(this.trackId);
+    const world = this.trackId === 'voxel-ascent' ? courseRouteToVoxelWorld(VOXEL_ASCENT, getVoxelAscentRoute('main-ascent')) : track;
     const participants: RaceParticipant[] = [];
     let idx = 1;
     for (const member of this.members.values()) {
@@ -289,7 +292,7 @@ export class GameRoom {
       totalLaps: this.totalLaps,
       weather: { mode: this.weather, seed: weatherSeed },
     } as const;
-    this.sim = new RaceSim(track, participants[0].carId, simOptions);
+    this.sim = new RaceSim(world, participants[0].carId, simOptions);
 
     this.status = 'countdown';
     this.countdownRemaining = 3;

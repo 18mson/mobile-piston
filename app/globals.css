@@ -154,6 +154,71 @@ p {
   pointer-events: auto;
 }
 
+/* Crownline uses a solid ink board so the route choices remain readable over the
+   active 3D diorama. Orange is reserved for the start action and selected route. */
+.mountain-briefing {
+  min-height: 100%;
+  padding: clamp(22px, 5vw, 64px);
+  background: #0c1820;
+  color: #f5ebd2;
+  overflow: auto;
+}
+
+.mountain-briefing__header {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 24px;
+  align-items: start;
+  max-width: 1120px;
+  margin: 0 auto 34px;
+}
+
+.mountain-briefing__header h1 {
+  margin: 0;
+  font-size: clamp(30px, 5vw, 64px);
+  line-height: 0.95;
+}
+
+.mountain-briefing__header p { max-width: 560px; margin: 12px 0 0; color: #d7d0be; }
+.mountain-briefing__eyebrow { color: #ff8f3d !important; font-family: Silkscreen, monospace; text-transform: uppercase; letter-spacing: .08em; font-size: 12px; }
+.mountain-briefing__layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr); gap: 28px; max-width: 1120px; margin: 0 auto; }
+.mountain-briefing__route-map { min-height: 460px; padding: 32px; background: #35434a; border: 2px solid #f5ebd2; position: relative; clip-path: polygon(0 0, 98% 0, 100% 4%, 100% 100%, 2% 100%, 0 96%); }
+.mountain-briefing__route-map::before { content: ''; position: absolute; inset: 24px; border: 1px solid rgba(245, 235, 210, .35); pointer-events: none; }
+.mountain-briefing__summit-mark { position: absolute; top: 38px; right: 38px; color: #ff8f3d; font-family: Silkscreen, monospace; font-size: 12px; }
+.mountain-briefing__route-map ol { list-style: none; margin: 56px 0 0; padding: 0; position: relative; }
+.mountain-briefing__route-map li { display: grid; grid-template-columns: 32px 1fr; gap: 14px; align-items: center; min-height: 68px; position: relative; }
+.mountain-briefing__sector-line { width: 16px; height: 16px; border: 3px solid #ff8f3d; background: #0c1820; position: relative; z-index: 1; }
+.mountain-briefing__route-map li:not(:last-child) .mountain-briefing__sector-line::after { content: ''; position: absolute; top: 13px; left: 4px; width: 2px; height: 62px; background: #f5ebd2; opacity: .6; }
+.mountain-briefing__route-map strong, .mountain-briefing__route-map span { display: block; }
+.mountain-briefing__route-map span { margin-top: 4px; color: #d7d0be; font-size: 13px; }
+.mountain-briefing__route-note { position: absolute; bottom: 28px; left: 32px; max-width: 330px; color: #d7d0be; font-size: 13px; }
+.mountain-briefing__choices { padding: 28px; border-top: 4px solid #ff8f3d; background: #f5ebd2; color: #0c1820; }
+.mountain-briefing__choices h2 { margin: 0 0 18px; font-size: 22px; }
+.mountain-briefing__route-list { display: grid; gap: 12px; }
+.mountain-route { min-height: 82px; text-align: left; padding: 14px; border: 2px solid #35434a; background: transparent; color: #0c1820; cursor: pointer; }
+.mountain-route:hover, .mountain-route:focus-visible { border-color: #ff8f3d; }
+.mountain-route--active { background: #0c1820; color: #f5ebd2; border-color: #ff8f3d; }
+.mountain-route__name, .mountain-route__risk, .mountain-route__detail { display: block; }
+.mountain-route__name { font-weight: 700; font-size: 18px; }
+.mountain-route__risk { margin-top: 5px; color: #b54f22; font-size: 12px; text-transform: uppercase; }
+.mountain-route--active .mountain-route__risk { color: #ff8f3d; }
+.mountain-route__detail { margin-top: 8px; font-size: 12px; opacity: .78; }
+.mountain-briefing__selected { margin: 26px 0; border-top: 1px solid #35434a; padding-top: 18px; }
+.mountain-briefing__selected span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.mountain-briefing__selected strong { display: block; margin-top: 5px; font-size: 24px; }
+.mountain-briefing__selected p { margin: 6px 0 0; }
+.mountain-briefing__start { width: 100%; min-height: 48px; }
+.mountain-briefing__custom { margin-top: 22px; border-top: 1px solid #35434a; padding-top: 16px; }
+.mountain-custom-row { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.mountain-custom-row > span { flex: 1; font-weight: 700; }
+
+@media (max-width: 760px) {
+  .mountain-briefing { padding: 18px; }
+  .mountain-briefing__header { grid-template-columns: 1fr; gap: 14px; }
+  .mountain-briefing__layout { grid-template-columns: 1fr; }
+  .mountain-briefing__route-map { min-height: 390px; }
+}
+
 /* top bar and footer */
 
 .topbar {
@@ -580,24 +645,24 @@ p {
 
 .wordmark-emblem {
   width: clamp(54px, 7vw, 84px);
-  height: auto;
-  color: #cfe0ef;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.65));
+  height: clamp(54px, 7vw, 84px);
+  display: grid;
+  place-items: center;
+  color: var(--orange);
+  font-size: clamp(42px, 6vw, 70px);
+  filter: drop-shadow(3px 3px 0 #0c1820);
   flex: 0 0 auto;
 }
 
-.wordmark-mobile {
+.wordmark-kicker {
   color: var(--orange);
   font-size: clamp(13px, 1.8vw, 16px);
   font-weight: 700;
   letter-spacing: 0.14em;
 }
 
-.wordmark-piston {
-  background: var(--chrome-grad);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+.wordmark-title {
+  color: var(--bone);
   font-size: clamp(46px, 7.6vw, 82px);
   letter-spacing: 0.02em;
   font-style: italic;
@@ -1808,7 +1873,6 @@ p {
 }
 
 .pause-button,
-.camera-button,
 .fullscreen-button,
 .reset-button,
 .hud-action-btn {
@@ -1832,7 +1896,6 @@ p {
 }
 
 .pause-button:hover,
-.camera-button:hover,
 .fullscreen-button:hover,
 .reset-button:hover {
   background: var(--bone);
@@ -2629,7 +2692,7 @@ kbd {
     width: 100%;
   }
 
-  .wordmark-piston {
+  .wordmark-title {
     font-size: clamp(50px, 15vw, 76px);
   }
 
@@ -2775,7 +2838,7 @@ kbd {
     width: 44px;
   }
 
-  .wordmark-piston {
+  .wordmark-title {
     font-size: clamp(36px, 10.5vw, 50px);
   }
 
@@ -3224,11 +3287,11 @@ kbd {
     width: 40px;
   }
 
-  .wordmark-piston {
+  .wordmark-title {
     font-size: 36px;
   }
 
-  .wordmark-mobile {
+  .wordmark-kicker {
     font-size: 11px;
   }
 
@@ -3491,7 +3554,7 @@ kbd {
     padding: 14px;
   }
 
-  .wordmark-piston {
+  .wordmark-title {
     font-size: clamp(44px, 14vw, 60px);
   }
 

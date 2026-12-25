@@ -84,24 +84,22 @@ describe('cloud save merge & offline sync', () => {
       ...defaultSave(),
       selectedCarId: 'sally',
       selectedColors: { sally: 2 },
-      bestLapMs: { 'lereng-kopi': 21500, 'pelabuhan': 18900 },
-      unlocks: ['track-lereng'],
+      bestLapMs: { 'voxel-ascent': 21500 },
+      unlocks: ['badge-1'],
     };
     const remoteSave: SaveData = {
       ...defaultSave(),
       selectedCarId: 'guido',
       selectedColors: { guido: 1 },
-      bestLapMs: { 'lereng-kopi': 22400, 'rimba-lumpur': 25100 },
+      bestLapMs: { 'voxel-ascent': 22400 },
       unlocks: ['car-guido'],
     };
 
     const merged = mergeSaves(localSave, 1000, remoteSave, 2000);
     expect(merged.bestLapMs).toEqual({
-      'lereng-kopi': 21500,
-      'pelabuhan': 18900,
-      'rimba-lumpur': 25100,
+      'voxel-ascent': 21500,
     });
-    expect(merged.unlocks).toEqual(['track-lereng', 'car-guido']);
+    expect(merged.unlocks).toEqual(['badge-1', 'car-guido']);
     expect(merged.selectedCarId).toBe('guido');
     expect(merged.selectedColors).toEqual({ guido: 1 });
   });
@@ -128,7 +126,7 @@ describe('cloud save merge & offline sync', () => {
     } as unknown as SupabaseClient;
 
     const sync = new CloudSaveSync({ client: mockClient });
-    const save = { ...defaultSave(), selectedCarId: 'luigi' as const, bestLapMs: { 'lereng-kopi': 20100 } };
+    const save = { ...defaultSave(), selectedCarId: 'luigi' as const, bestLapMs: { 'voxel-ascent': 20100 } };
 
     // Guest or offline save still persists locally
     expect(sync.saveLocalAndSchedule(save, 'user-a')).toBe(true);
@@ -145,19 +143,19 @@ describe('cloud save merge & offline sync', () => {
     expect(await sync.flushPending('user-a')).toBe(true);
     expect(upserts).toHaveLength(1);
     expect(upserts[0].user_id).toBe('user-a');
-    expect(upserts[0].data.bestLapMs['lereng-kopi']).toBe(20100);
+    expect(upserts[0].data.bestLapMs['voxel-ascent']).toBe(20100);
     expect(window.localStorage.getItem(PENDING_SYNC_KEY)).toBeNull();
     sync.dispose();
   });
 
   it('clears account cache on logout so account progress never leaks to guest mode', async () => {
-    const guestSave: SaveData = { ...defaultSave(), selectedCarId: 'sally', bestLapMs: { 'lereng-kopi': 29000 } };
+    const guestSave: SaveData = { ...defaultSave(), selectedCarId: 'sally', bestLapMs: { 'voxel-ascent': 29000 } };
     persistSave(guestSave);
 
     const accountRemote: SaveData = {
       ...defaultSave(),
       selectedCarId: 'doc',
-      bestLapMs: { 'lereng-kopi': 19500 },
+      bestLapMs: { 'voxel-ascent': 19500 },
       unlocks: ['vip'],
     };
 
@@ -177,13 +175,13 @@ describe('cloud save merge & offline sync', () => {
 
     const sync = new CloudSaveSync({ client: mockClient });
     const merged = await sync.syncOnLogin('user-a');
-    expect(merged.bestLapMs['lereng-kopi']).toBe(19500);
+    expect(merged.bestLapMs['voxel-ascent']).toBe(19500);
     expect(window.localStorage.getItem(GUEST_BACKUP_KEY)).not.toBeNull();
 
     // Logout restores guest save and removes account progress from SAVE_KEY
     const afterLogout = sync.handleLogout();
     expect(afterLogout.selectedCarId).toBe('sally');
-    expect(afterLogout.bestLapMs['lereng-kopi']).toBe(29000);
+    expect(afterLogout.bestLapMs['voxel-ascent']).toBe(29000);
     expect(afterLogout.unlocks).toBeUndefined();
     expect(JSON.parse(window.localStorage.getItem(SAVE_KEY)!).selectedCarId).toBe('sally');
     sync.dispose();

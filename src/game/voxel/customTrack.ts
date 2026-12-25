@@ -1,5 +1,5 @@
 import { buildTrack } from '../track/geometry';
-import { getTrack } from '../track/tracks';
+import { getTrack, isValidTrackId } from '../track/tracks';
 import type { Track, TrackId } from '../types';
 import { voxelizeTrack } from './gen';
 import { VoxelGrid } from './grid';
@@ -45,7 +45,9 @@ export function base64ToUint8(b64: string): Uint8Array {
 }
 
 /**
- * Builds a clean starter oval `Track` descriptor (2000x1400) for blank custom tracks.
+ * Builds the legacy starter-oval `Track` descriptor (2000x1400). Retained only
+ * so custom tracks saved from the old oval template still load with matching
+ * dimensions; new editor workspaces always start from Crownline.
  */
 export function createStarterOvalTemplate(): Track {
   const cx = 1000;
@@ -63,8 +65,8 @@ export function createStarterOvalTemplate(): Track {
   }
 
   return buildTrack({
-    id: 'pelabuhan',
-    theme: 'highland',
+    id: 'voxel-ascent',
+    theme: 'mountain',
     name: 'SIRKUIT KUSTOM',
     subtitle: 'Lintasan voxel buatan pemain.',
     worldWidth: 2000,
@@ -89,20 +91,21 @@ export function createStarterOvalTemplate(): Track {
   });
 }
 
-export function createStarterWorkspace(
-  template: 'oval' | TrackId = 'oval',
-): { track: Track; grid: VoxelGrid; gates: CheckpointGate[] } {
-  const track = template === 'oval' ? createStarterOvalTemplate() : getTrack(template);
+export function createStarterWorkspace(): { track: Track; grid: VoxelGrid; gates: CheckpointGate[] } {
+  const track = getTrack('voxel-ascent');
   const grid = voxelizeTrack(track, { wetness: 0 });
   const gates = buildGatesFromTrack(track);
   return { track, grid, gates };
 }
 
 export function buildTrackDescriptorForCustom(entry: CustomTrackEntry): Track {
+  // Legacy entries saved from the old oval starter (baseTrackId 'pelabuhan'
+  // in storage) keep their 2000x1400 descriptor so decoded grids still match.
+  const rawBaseId = entry.baseTrackId as string;
   const base =
-    entry.baseTrackId === 'pelabuhan' && entry.gates.length <= 12
+    rawBaseId === 'pelabuhan' && entry.gates.length <= 12
       ? createStarterOvalTemplate()
-      : getTrack(entry.baseTrackId);
+      : getTrack(isValidTrackId(rawBaseId) ? rawBaseId : 'voxel-ascent');
   return {
     ...base,
     name: entry.name,

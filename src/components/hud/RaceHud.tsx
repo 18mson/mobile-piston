@@ -7,6 +7,7 @@ import { type PowerUpId, type RaceSnapshot, type Track } from '../../game/types'
 import { formatTime } from '../../game/utils';
 import TrackMinimap from '../TrackMinimap';
 import CountdownSprite from './CountdownSprite';
+import type { VoxelCourse } from '../../game/course/courseTypes';
 
 function PowerUpIcon({ id }: { id: PowerUpId }) {
   switch (id) {
@@ -55,25 +56,32 @@ export default function RaceHud({
   snapshot,
   track,
   onPause,
-  onCycleCamera,
   onResetCar,
   onToggleFullscreen,
-  cameraMode,
   showHint,
   isOnline,
   pingMs,
+  course,
 }: {
   snapshot: RaceSnapshot | null;
   track: Track;
   onPause: () => void;
-  onCycleCamera: () => void;
   onResetCar?: () => void;
   onToggleFullscreen?: () => void;
-  cameraMode?: string;
   showHint: boolean;
   isOnline?: boolean;
   pingMs?: number | null;
+  course?: VoxelCourse;
 }) {
+  const nextGateForFlash = snapshot?.nextGateIndex ?? 0;
+  const [gateFlash, setGateFlash] = useState(false);
+  useEffect(() => {
+    if (nextGateForFlash <= 0) return;
+    setGateFlash(true);
+    const timer = setTimeout(() => setGateFlash(false), 600);
+    return () => clearTimeout(timer);
+  }, [nextGateForFlash]);
+
   if (!snapshot) return null;
   const countdown = snapshot.countdown;
   const nitro = Math.round(snapshot.nitro);
@@ -101,15 +109,6 @@ export default function RaceHud({
   const speedArcLen = maxArc * speedRatio;
   const rpmArcLen = maxArc * rpmRatio;
 
-  const cameraLabel =
-    cameraMode === 'top'
-      ? 'KAM: TOP'
-      : cameraMode === 'cockpit'
-        ? 'KAM: KOKPIT'
-        : cameraMode === 'chase'
-          ? 'KAM: CHASE'
-          : 'KAM';
-
   const isExplore = snapshot.mode === 'explore';
   const isOpenWorld = false;
   // sprint tracks have no laps: show how far along the run the player is instead
@@ -118,18 +117,15 @@ export default function RaceHud({
   const nextCheckpointLabel = 'Checkpoint';
   const checkpointDenominator = Math.max(1, (snapshot.gateCount ?? 2) - 1);
   // Checkpoint-pass flash (W6): brief highlight when the target gate advances.
-  const [gateFlash, setGateFlash] = useState(false);
-  useEffect(() => {
-    if (nextGateIdx <= 0) return;
-    setGateFlash(true);
-    const timer = setTimeout(() => setGateFlash(false), 600);
-    return () => clearTimeout(timer);
-  }, [nextGateIdx]);
   const runStart = track.startS ?? 0;
   const runEnd = track.finishS ?? track.length;
   const runPercent = snapshot.playerFinished
     ? 100
     : Math.max(0, Math.min(100, Math.floor((((playerRow?.s ?? 0) - runStart) / Math.max(1, runEnd - runStart)) * 100)));
+  const courseProgress = course
+    ? Math.max(0, Math.min(course.sectors.length - 1, Math.floor((runPercent / 100) * course.sectors.length)))
+    : -1;
+  const activeSector = course?.sectors[courseProgress];
 
   return (
     <div className="race-hud">
@@ -181,6 +177,12 @@ export default function RaceHud({
                 </span>
               </strong>
             </div>
+          ) : course ? (
+            <div className="hud-plate hud-lap" aria-live="polite">
+              <span className="hud-label">Sektor</span>
+              <strong>{activeSector?.name ?? 'Base Camp'}</strong>
+              <span className="hud-total">{runPercent}% menuju summit</span>
+            </div>
           ) : track.sprint ? (
             <div className="hud-plate hud-lap">
               <span className="hud-label">Jarak</span>
@@ -191,7 +193,7 @@ export default function RaceHud({
             </div>
           ) : (
             <div className="hud-plate hud-lap">
-              <span className="hud-label">Putaran</span>
+              <span className="hud-label">Lap</span>
               <strong>
                 {snapshot.lap}
                 <span className="hud-total">/{snapshot.laps}</span>
@@ -202,6 +204,19 @@ export default function RaceHud({
             <div className={`hud-plate ${styles.hudWeather}`} aria-live="polite">
               <span className="hud-label">Cuaca</span>
               <strong>{snapshot.weather.rain > 0.55 ? 'HUJAN' : snapshot.weather.rain > 0.04 ? 'GERIMIS' : 'BASAH'}</strong>
+            </div>
+          )}
+          {course && snapshot.airborne && (
+            <div className="hud-plate hud-lap" role="status" aria-live="polite">
+               <span className="hud-label">Di udara</span>
+              <strong>{Math.round(snapshot.playerZ ?? 0)}m</strong>
+               <span className="hud-total">Siapkan pendaratan</span>
+            </div>
+          )}
+          {course && snapshot.landingQuality && !snapshot.airborne && (
+            <div className="hud-plate hud-lap" role="status" aria-live="polite">
+               <span className="hud-label">Pendaratan</span>
+              <strong>{snapshot.landingQuality === 'clean' ? 'CLEAN' : snapshot.landingQuality === 'rough' ? 'ROUGH' : 'FAILED'}</strong>
             </div>
           )}
         </div>
@@ -225,18 +240,6 @@ export default function RaceHud({
               <rect x="14" y="5" width="4" height="14" fill="currentColor" />
             </svg>
           )}
-        </button>
-        <button
-          className="btn btn-icon camera-button hud-action-btn"
-          type="button"
-          onClick={onCycleCamera}
-          aria-label={`Ganti sudut kamera. Tampilan sekarang: ${cameraLabel}`}
-          title={`Kamera: ${cameraLabel}`}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 8H8L10 5H14L16 8H20V19H4V8Z" stroke="currentColor" strokeWidth="2" fill="none" strokeLinejoin="miter" />
-            <circle cx="12" cy="13.5" r="3" stroke="currentColor" strokeWidth="2" fill="none" />
-          </svg>
         </button>
         {onToggleFullscreen && (
           <button
@@ -268,8 +271,8 @@ export default function RaceHud({
         {showHint && (
           <p className="race-hint">
             {isExplore
-              ? 'Explore Map: W/Gas, Space/Rem, Shift/Nitro, V Kamera, Esc Menu'
-              : 'W/Gas, Space/Rem, Shift/Nitro, V Kamera, R Reset'}
+               ? 'Jelajah: W/Gas, Space/Rem, Shift/Nitro, Esc Menu'
+              : 'W/Gas, Space/Rem, Shift/Nitro, R Reset'}
           </p>
         )}
       </div>
@@ -278,11 +281,11 @@ export default function RaceHud({
         <div className="hud-right">
           <div className="hud-plate hud-timer">
             <span className="hud-label">
-              {isOnline ? `Online${pingMs != null ? ` (${pingMs} ms)` : ''}` : 'Waktu'}
+               {isOnline ? `Online${pingMs != null ? ` (${pingMs} ms)` : ''}` : course ? 'Waktu sprint' : 'Waktu'}
             </span>
             <strong>{formatTime(snapshot.time)}</strong>
             <span className="hud-best">
-              Terbaik {snapshot.bestLapMs == null ? '--:--.--' : formatTime(snapshot.bestLapMs)}
+               {course ? 'Rekor sprint' : 'Lap terbaik'} {snapshot.bestLapMs == null ? '--:--.--' : formatTime(snapshot.bestLapMs)}
             </span>
           </div>
         </div>

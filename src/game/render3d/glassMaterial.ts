@@ -75,7 +75,7 @@ export function createGlassMaterial(
   };
   instanceUniformMap.set(mat, instanceUniforms);
 
-  mat.customProgramCacheKey = () => 'mobile-piston-glass-toon-v2';
+  mat.customProgramCacheKey = () => 'voxel-race-glass-toon-v2';
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uSunDir = sharedGlassUniforms.uSunDir;
     shader.uniforms.uSunStrength = sharedGlassUniforms.uSunStrength;

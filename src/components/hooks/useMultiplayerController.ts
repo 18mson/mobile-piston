@@ -17,7 +17,6 @@ import type {
   RaceSnapshot,
   RoomStatePacket,
   SaveData,
-  SavedCameraMode,
   TrackId,
 } from '../../game/types';
 import { loadOrCreateGuestName } from '../GameAppHelpers';
@@ -40,7 +39,6 @@ export function useMultiplayerController({
   setControlsOpen,
   setShowHint,
   hintTimer,
-  setCameraMode,
 }: {
   screen: string;
   engineRef: React.RefObject<GameEngine | null>;
@@ -58,7 +56,6 @@ export function useMultiplayerController({
   setControlsOpen: (open: boolean) => void;
   setShowHint: (show: boolean) => void;
   hintTimer: React.RefObject<number | null>;
-  setCameraMode: (mode: SavedCameraMode) => void;
 }) {
   const netClientRef = useRef<PeerNetClient | null>(null);
   const [netStatus, setNetStatus] = useState<ConnectionStatus>('disconnected');
@@ -69,8 +66,8 @@ export function useMultiplayerController({
   const [roomsLoading, setRoomsLoading] = useState(false);
   const hostedRoomCodeRef = useRef<string | null>(null);
   const [mpError, setMpError] = useState('');
-  const [onlineTrackId, setOnlineTrackId] = useState<TrackId>('lereng-kopi');
-  const onlineTrackIdRef = useRef<TrackId>('lereng-kopi');
+  const [onlineTrackId, setOnlineTrackId] = useState<TrackId>('voxel-ascent');
+  const onlineTrackIdRef = useRef<TrackId>('voxel-ascent');
   const [isOnlineResult, setIsOnlineResult] = useState(false);
   const isOnlineResultRef = useRef(false);
   const [isSpectating, setIsSpectating] = useState(false);
@@ -149,14 +146,12 @@ export function useMultiplayerController({
         const engine = engineRef.current;
         if (!engine) return;
         if (isTouch) void enterFullscreenLandscape();
-        const savedCam = saveRef.current.cameraMode ?? 'top';
         const track = getTrack(payload.trackId);
         setOnlineTrackId(payload.trackId);
         setSnapshot(null);
         setResults(null);
         setControlsOpen(false);
         setShowHint(true);
-        setCameraMode(savedCam);
         if (hintTimer.current != null) window.clearTimeout(hintTimer.current);
         hintTimer.current = window.setTimeout(() => setShowHint(false), 6000);
         setScreen('online-racing');
@@ -175,7 +170,6 @@ export function useMultiplayerController({
           })),
           client.playerId ?? payload.participants[0]?.id ?? 'player',
           client,
-          savedCam,
           payload.totalLaps,
           spectating,
           payload.weather ? { mode: payload.weather, seed: payload.weatherSeed ?? 1 } : undefined,
@@ -211,7 +205,6 @@ export function useMultiplayerController({
     hintTimer,
     isTouch,
     saveRef,
-    setCameraMode,
     setControlsOpen,
     setPlayerName,
     setResults,

@@ -3,7 +3,7 @@ import { mergeRecordLists, type TrackRecordEntry } from '../src/game/records';
 
 function rec(overrides: Partial<TrackRecordEntry>): TrackRecordEntry {
   return {
-    trackId: 'lereng-kopi',
+    trackId: 'voxel-ascent',
     playerKey: 'u:1',
     playerName: '@vansyson',
     carId: 'mcqueen',
@@ -26,17 +26,16 @@ describe('track records leaderboard', () => {
       [
         // Slower run for @vansyson should NOT overwrite faster run
         rec({ playerKey: 'u:1', playerName: '@vansyson', carId: 'luigi', bestLapMs: 21_000 }),
-        // Faster run on another track keeps separate entry
-        rec({ trackId: 'rimba-lumpur', playerKey: 'u:1', playerName: '@vansyson', carId: 'cruz', bestLapMs: 39_100 }),
+        // A third player keeps a separate entry on the same (only) track
+        rec({ playerKey: 'u:3', playerName: '@third', carId: 'cruz', bestLapMs: 39_100 }),
       ],
     ]);
 
-    expect(merged['lereng-kopi']?.map((e) => [e.playerName, e.carId, e.bestLapMs])).toEqual([
+    expect(merged['voxel-ascent']?.map((e) => [e.playerName, e.carId, e.bestLapMs])).toEqual([
       ['@rival', 'storm', 16_200],
       ['@vansyson', 'mcqueen', 18_500],
+      ['@third', 'cruz', 39_100],
     ]);
-    expect(merged['rimba-lumpur']?.[0]?.carId).toBe('cruz');
-    expect(merged['rimba-lumpur']?.[0]?.bestLapMs).toBe(39_100);
   });
 
   it('keeps distinct numbered guest names separate on the leaderboard', () => {
@@ -47,7 +46,7 @@ describe('track records leaderboard', () => {
       ],
     ]);
 
-    expect(merged['lereng-kopi']?.map((e) => [e.playerName, e.bestLapMs])).toEqual([
+    expect(merged['voxel-ascent']?.map((e) => [e.playerName, e.bestLapMs])).toEqual([
       ['Cheetah7390', 18_400],
       ['Cheetah4821', 19_100],
     ]);

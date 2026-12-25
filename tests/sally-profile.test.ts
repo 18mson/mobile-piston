@@ -65,6 +65,8 @@ describe('sally fastback 3D profile verification', () => {
     ensureMockCanvas();
     const spec = CARS.sally;
     const view = new CarView('sally', spec.palette, spec.number ?? 99, false);
+    // Profile assertions are in model units; presentation scale is asserted in voxel-car.
+    view.group.scale.setScalar(1);
     view.group.updateMatrixWorld(true);
 
     const bodyMeshes: THREE.Mesh[] = [];

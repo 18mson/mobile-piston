@@ -150,7 +150,23 @@ export function computeOptimalRacingLine(trackOrWorld: WorldLike): OptimalRacing
   const d = new Float64Array(n);
   const dNext = new Float64Array(n);
 
-  const clampCusp = (_i: number, val: number): number => clamp(val, -maxD, maxD);
+  // Peak centreline curvature near each sample (chord smoothing underestimates
+  // tight-hairpin peaks, so apex limits use the windowed maximum).
+  const kappaPeak = new Float64Array(n);
+  for (let i = 0; i < n; i += 1) {
+    let peak = 0;
+    for (let j = i - kStep; j <= i + kStep; j += 1) {
+      peak = Math.max(peak, Math.abs(kappaCenter[wrap(j)]));
+    }
+    kappaPeak[i] = peak;
+  }
+  const clampCusp = (i: number, val: number): number => {
+    // Inside-apex offset must stay below the corner radius, otherwise the
+    // line folds across the turn centre and gains a curvature spike.
+    const k = kappaPeak[i];
+    const limit = k > 1e-4 ? Math.min(maxD, 0.55 / k) : maxD;
+    return clamp(val, -limit, limit);
+  };
 
   const clampWithSurfaces = (i: number, val: number): number => {
     let clamped = clampCusp(i, val);

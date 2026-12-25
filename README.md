@@ -1,4 +1,4 @@
-# Mobile Piston
+# Voxel Race
 
 Balap mobil mini 3D bergaya pixel art di dua rute **Teluk Sore**. Dibangun dengan Next.js 16, React 19, TypeScript, dan Three.js, dengan simulasi balap 2D yang tetap dipakai untuk fisika, AI, dan lap.
 
@@ -55,11 +55,11 @@ Menu dapat dioperasikan dengan keyboard dan gamepad: D-pad memindah fokus, A mem
 - Judul dengan tiga mobil demo yang mengikuti lintasan, serta thumbnail mobil 3D di garasi.
 - Hasil balapan dengan waktu nyata, rekor putaran lokal, dan dukungan keyboard, sentuh, serta gamepad.
 - UI responsif untuk desktop, ponsel lanskap, dan ponsel potret.
-- Pengaturan suara, mobil, lintasan terpilih, dan rekor per lintasan disimpan di perangkat dengan key `mobile-piston.save.v2`. Save v1 lama dimigrasikan otomatis.
+- Pengaturan suara, mobil, course terpilih, dan rekor per course disimpan di perangkat. Save lama dimigrasikan otomatis melalui compatibility layer.
 
 ## Multiplayer Online (WebSocket Server + Render)
 
-Mobile Piston mendukung balapan multiplayer online hingga 6 pemain (sisa slot otomatis diisi Bot AI) dengan *full-contact collision*, prediksi lokal, interpolasi lawan, serta *auto-reconnect* (grace window 15 detik).
+Voxel Race mendukung balapan multiplayer online hingga 6 pemain, dengan slot tambahan yang diisi Bot AI, *full-contact collision*, prediksi lokal, interpolasi lawan, serta *auto-reconnect*.
 
 Menjalankan server multiplayer secara lokal:
 

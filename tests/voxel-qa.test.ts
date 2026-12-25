@@ -7,7 +7,7 @@ import { extractChunkInput, meshChunk } from '../src/game/voxel/mesher';
 
 describe('Fase 8 fuzz QA & grid invariants', () => {
   it('survives 1,500 randomized seeded editor & explosion edits with valid grid and mesher invariants', () => {
-    const ctrl = VoxelEditorController.createBlank('oval', 'FUZZ TRACK');
+    const ctrl = VoxelEditorController.createBlank('FUZZ TRACK');
     const rng = mulberry32(20261214);
     const tools: EditorToolMode[] = ['paint', 'raise', 'lower', 'flatten', 'ramp', 'prop'];
     const paints: EditorPaintKind[] = ['asphalt', 'dirt', 'puddle', 'ice', 'sand', 'boost', 'grass', 'wall'];
