@@ -1189,7 +1189,7 @@ function placeTrackProps(grid: VoxelGrid, track: Track, seed: number, openWorld 
       if (px < 16 || py < 16 || px >= track.worldWidth - 16 || py >= track.worldHeight - 16) continue;
       const mat = grid.getMaterialAtWorld(px, py);
       if (mat === MAT_SEA || mat === MAT_POND) continue;
-      const r = hash2d(Math.round(px), Math.round(py));
+      const r = hash2d(Math.round(px), Math.round(py)) + rng() * 0.1;
       if (r < 0.28 && !s.openEdge && !openWorld && !isOnProtectedSurface(px, py, track.samples, track.width / 2)) {
         grid.addProp({
           kind: 'tire-stack',
@@ -1276,22 +1276,17 @@ function placeTrackProps(grid: VoxelGrid, track: Track, seed: number, openWorld 
       // Never place a colliding prop on a protected road/loop surface (own
       // route, the other Crownline branch, or the dirt loop, plus margin).
       if (isOnProtectedSurface(px, py, track.samples, track.width / 2)) continue;
-      // Variety is a pure function of position (hash), not sequential RNG:
-      // a rejection inside the terrace zone must not shift later placements.
-      const ix = Math.round(px);
-      const iy = Math.round(py);
-      const r = hash2d(ix, iy, 101);
-      const yaw = hash2d(ix, iy, 202) * Math.PI * 2;
-      const jitter = hash2d(ix, iy, 303);
+      const r = rng();
+      const yaw = rng() * Math.PI * 2;
       if (r < 0.42) {
-        grid.addProp({ kind: 'tree', x: px, y: py, z: h, yaw, scale: 1.1 + jitter * 0.7, radius: 5.5, height: 18, destructible: true, hp: 45, material: MAT_GRASS });
+        grid.addProp({ kind: 'tree', x: px, y: py, z: h, yaw, scale: 1.1 + rng() * 0.7, radius: 5.5, height: 18, destructible: true, hp: 45, material: MAT_GRASS });
       } else if (r < 0.6) {
-        grid.addProp({ kind: 'conifer', x: px, y: py, z: h, yaw, scale: 1.0 + jitter * 0.6, radius: 5.5, height: 18, destructible: true, hp: 45, material: MAT_GRASS });
+        grid.addProp({ kind: 'conifer', x: px, y: py, z: h, yaw, scale: 1.0 + rng() * 0.6, radius: 5.5, height: 18, destructible: true, hp: 45, material: MAT_GRASS });
       } else if (r < 0.8) {
-        grid.addProp({ kind: 'rock', x: px, y: py, z: h, yaw, scale: 1.8 + jitter * 3.0, radius: 7, height: 8, destructible: false, hp: 999, material: MAT_ROCK });
+        grid.addProp({ kind: 'rock', x: px, y: py, z: h, yaw, scale: 1.8 + rng() * 3.0, radius: 7, height: 8, destructible: false, hp: 999, material: MAT_ROCK });
       } else {
         // Bush: a small broadleaf canopy reads as a shrub at map scale.
-        grid.addProp({ kind: 'tree', x: px, y: py, z: h, yaw, scale: 0.38 + jitter * 0.2, radius: 3.5, height: 6, destructible: true, hp: 12, material: MAT_GRASS });
+        grid.addProp({ kind: 'tree', x: px, y: py, z: h, yaw, scale: 0.38 + rng() * 0.2, radius: 3.5, height: 6, destructible: true, hp: 12, material: MAT_GRASS });
       }
     }
 
@@ -1343,14 +1338,14 @@ function placeTrackProps(grid: VoxelGrid, track: Track, seed: number, openWorld 
         const py = ccy + Math.sin(ang) * rad;
         const h = canPlaceCluster(px, py);
         if (h === null) continue;
-        grid.addProp({ kind: 'tree', x: px, y: py, z: h, yaw: hash2d(Math.round(px), Math.round(py), 404) * Math.PI * 2, scale: 2.2 + hash2d(Math.round(px), Math.round(py), 405) * 1.0, radius: 7, height: 26, destructible: true, hp: 45, material: MAT_GRASS });
+        grid.addProp({ kind: 'tree', x: px, y: py, z: h, yaw: rng() * Math.PI * 2, scale: 2.2 + rng() * 1.0, radius: 7, height: 26, destructible: true, hp: 45, material: MAT_GRASS });
       }
       for (let k = 0; k < 2; k += 1) {
         const px = ccx + (rng() - 0.5) * 130;
         const py = ccy + (rng() - 0.5) * 130;
         const h = canPlaceCluster(px, py);
         if (h !== null) {
-          grid.addProp({ kind: 'rock', x: px, y: py, z: h, yaw: hash2d(Math.round(px), Math.round(py), 406) * Math.PI * 2, scale: 2.8 + hash2d(Math.round(px), Math.round(py), 407) * 3.2, radius: 8, height: 10, destructible: false, hp: 999, material: MAT_ROCK });
+          grid.addProp({ kind: 'rock', x: px, y: py, z: h, yaw: rng() * Math.PI * 2, scale: 2.8 + rng() * 3.2, radius: 8, height: 10, destructible: false, hp: 999, material: MAT_ROCK });
         }
       }
       for (let k = 0; k < 3; k += 1) {
@@ -1358,7 +1353,7 @@ function placeTrackProps(grid: VoxelGrid, track: Track, seed: number, openWorld 
         const py = ccy + (rng() - 0.5) * 120;
         const h = canPlaceCluster(px, py);
         if (h !== null) {
-          grid.addProp({ kind: 'tree', x: px, y: py, z: h, yaw: hash2d(Math.round(px), Math.round(py), 408) * Math.PI * 2, scale: 0.5 + hash2d(Math.round(px), Math.round(py), 409) * 0.3, radius: 4, height: 7, destructible: true, hp: 12, material: MAT_GRASS });
+          grid.addProp({ kind: 'tree', x: px, y: py, z: h, yaw: rng() * Math.PI * 2, scale: 0.5 + rng() * 0.3, radius: 4, height: 7, destructible: true, hp: 12, material: MAT_GRASS });
         }
       }
     }
